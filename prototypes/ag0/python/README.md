@@ -39,7 +39,7 @@ Test-only hooks (not part of the shared CLI; never relax auth or write scope):
 
 | Operation | Success | Errors |
 | --- | --- | --- |
-| `POST /api/v1/transfer` `{version:1,transferId,document}` | `200 {version:1,status:"committed",transferId,document}` after durable commit; byte-stable replays | `409 {error:"conflict"}`, `400 {error:"bad-request",detail}`, `413`, `415`, `401`, `403` |
+| `POST /api/v1/transfer` `{version:1,transferId,document}` | `200 {version:1,status:"committed",transferId,document}` after durable commit; byte-stable replays | `409 {error:"conflict"}`, `400 {error:"bad-request",detail}`, `413`, `415`, `401`, `403`, `507 {error:"storage-limit"}` |
 | `GET /api/v1/document?transferId=…` | `200` committed record (identical JSON to the POST result) | `404 {error:"not-found"}` absent **or pending**, `400` |
 | `POST /api/v1/save` `{version:1,name,bytesBase64}` | `200 {version:1,status:"saved",name}` only after atomic replace | `503 {error:"save-failed"}` (fault), `400`, `403` (link/outside-root) |
 | `GET /api/v1/file?name=…` | `200 {version:1,name,bytesBase64}` | `404 {error:"not-found"}`, `400`, `403` |
@@ -59,18 +59,39 @@ decide the first successful write path).
 - `Host` must equal the exact `127.0.0.1:<port>` (DNS-rebinding guard); any mismatched `Origin` → 403;
   POST requires the shell origin exactly; all `/api/` requests require the per-run `X-AG0-Session`
   token (constant-time compare); no CORS headers anywhere; unknown `/api/*` routes 404/405/501 with JSON.
-- Document validation per contract: `[A-Za-z0-9_-]{1,64}` ids, positive integer revisions, exact key
-  set, `encoding:"utf-8"`, explicit `lf|crlf|none`, canonical padded base64 decoding to valid UTF-8.
+- Document validation per contract v2: `[A-Za-z0-9_-]{1,64}` ids, revisions capped at
+  `9007199254740991` (JS safe max), `format` matching `[A-Za-z0-9._-]{1,32}`, exact key set,
+  `encoding:"utf-8"`, explicit `lf|crlf|none`, canonical padded base64 decoding to valid UTF-8.
   Original bytes/metadata are stored and replayed verbatim.
-- Workspace: only the CLI scratch root is writable; names must be single components matching
-  `ag0-*.txt` / `ag0-*.md` (no `..`, no separators, restricted charset); symlink/junction/reparse
-  roots and targets are refused (Windows `st_file_attributes` + `os.path.isjunction` + `islink`);
-  containment re-checked via normalized realpaths (case-folded on Windows).
+- `transferId` additionally rejects the reserved ids `__proto__`, `constructor`, `prototype`
+  on POST and GET (same rule as the Node service; QA correction F3).
+- Workspace: only the CLI scratch root is writable; names must match
+  `^ag0-[A-Za-z0-9_-]+\.(txt|md)$` (no dots in the stem; QA correction F4, same charset as the Node
+  service). No component of the root path may be a symlink/junction/reparse point (checked at start-up
+  and re-validated per API request plus per state/save write/read; the resolved identity must still
+  equal the approved path). **Disclosed limit:** these checks are check-then-use, so they fail closed
+  against accidental or single-step link swaps, not against an actively racing local user who can
+  mutate the approved tree between the check and the syscall (stdlib offers no handle-relative
+  `O_NOFOLLOW` open on Windows). Link targets are refused; containment is re-checked via normalized
+  realpaths (case-folded on Windows).
+- The start-up writability probe uses an exclusive random name (`.ag0-probe-*`, removed immediately);
+  it never creates, truncates, or deletes the legacy fixed `.ag0-write-probe` or any other pre-existing
+  entry (auditor correction; the old probe clobbered such files).
 - Hidden state files `.ag0-transfers.json` (and temp prefix `.ag0-tmp-`) are service-reserved and not
   reachable through the name API; the state file is verified to be an ordinary, non-reparse file
   before every load/rewrite; corrupt or tampered state fails startup (exit 2) rather than silently
   discarding evidence.
-- JSON bodies capped at 128 KiB (`413`), POST bodies must be `application/json` (`415`).
+- JSON bodies capped at 128 KiB (`413`), POST bodies must be `application/json` (`415`). On every
+  rejection that closes the connection, the still-unread body is discarded within a strict budget
+  (≤ 256 KiB, ≤ 1.5 s per read, ≤ 5 s total) **before** the response is written, and any response that
+  closes carries an explicit `Connection: close` header (QA corrections F1/F2). Without the bounded
+  drain Windows resets the close with queued receive data and swallows the 413; without the header a
+  keep-alive client reuses a dead socket. Ordinary successful requests keep working keep-alive.
+- Serialized transfer journal capped at 8 MiB (contract v2): the size check runs before the atomic
+  replacement and neither file nor memory state changes on overflow (`507 storage-limit`, previous
+  state intact, including for `defer`). Restart reads the file with the same bound — a journal above
+  8 MiB fails startup (exit 2) and a journal between 128 KiB and 8 MiB loads correctly (auditor
+  correction of the old `MAX_BODY + 1` truncated read).
 - Atomic durable replacement: temp file → `fsync` → `os.replace` (+ directory fsync on POSIX) for
   both workspace saves and the transfer journal; a failed/restarted write leaves the previous bytes
   intact and pending transfers retryable (three contract interruption points).
@@ -91,20 +112,38 @@ SHA-256 identities), and covers: fixed CLI validation, exact readiness line, std
 signals + stdin-EOF exit, shell serving (stub dir and the real neighboring shell), Host/Origin/session/
 CORS defenses, full transfer/save/document/file semantics, the three runner faults, name and link
 rejection, hidden-state protection, concurrency (6 parallel transfers), and hard-kill restart
-durability. Exit code 0 ⇔ no FAIL. `--keep` retains scratch evidence.
+durability. The QA-correction round added: **D10** staggered raw-socket oversized POST (declared just
+over 128 KiB) must be answered with a clean `413` + `Connection: close` + FIN, never a reset; **D11**
+error closes announce `Connection: close`, the raw stream ends in FIN, and the follow-up request on
+the client succeeds; **D12** ordinary keep-alive success requests still reuse one socket; **D13**
+reserved `transferId`s refused on POST+GET with nothing persisted; E4 now pins the contract-v2 name
+rule (dotted stem refused, long plain stem accepted); D6 pins the revision ceiling. The audit round
+added **H1** non-destructive start-up write probe (pre-existing files intact, no leftovers),
+**H2** symlink/junction refusal in an intermediate `--workspace` component, **H3** runtime root
+revalidation (link swapped over the approved root → API 403, decoy untouched, service alive),
+**H4** journal > 128 KiB surviving restart, **H5** 8 MiB journal cap answering `507 storage-limit`
+with the journal byte-identical. Exit code 0 ⇔ no FAIL. `--keep` retains scratch evidence.
 
-Last full run (Windows): **38/38 PASS** — see evidence below.
+## Evidence (this contribution, corrections included)
 
-## Evidence (this contribution)
-
-- Repository: `C:\Git\unified_studio` @ base `702930b31a6ac157bcf1ddef52f7cde430cd9c1b` plus baseline
-  working-tree inputs; my changes add files under `prototypes/ag0/python/` only.
-- Runtime under test: CPython **3.14.6** (`pythoncore-3.14-64`) on Windows 10.0.26300, Node v24.20.0
-  not required here. WSL2 (Python 3.14.4) runs of `selftest.py` are QA/architect follow-ups; the
-  scripts avoid Windows-only APIs except guarded reparse checks (skip, not fail, if links cannot be
-  created).
-- Checks: `python prototypes/ag0/python/selftest.py` → `counts: PASS=38`, exit 0
-  (scratch auto-cleaned; rerun any time). Shell cross-read only: `prototypes/ag0/shell/app.js` uses
-  exactly this contract (`application/json` POSTs, `X-AG0-Session`, the four `/api/v1` operations).
-- Model disclosure (role: secondary coder): provider `alibaba-token-plan`, model `qwen3.8-flash`
-  (Qwen3.8 Flash); implementation and self-test above were produced in that session on 2026-12-05/06.
+- Repository: `C:\Git\unified_studio` @ base `702930b31a6ac157bcf1ddef52f7cde430cd9c1b`; all changes
+  stay under `prototypes/ag0/python/` (working tree; uncommitted per phase instructions). Prototype
+  sources were blob-identical to the reviewed candidate `cb2ba6b` before this revision.
+- Original run (pre-correction): 38/38 PASS on Windows, 2026-12-05/06. Independent QA later observed
+  the historical **D7 FAIL on Windows at `cb2ba6b`** (`ConnectionAbortedError WinError 10053`,
+  QA artifact `win-selftest.log`, kept as-is); the race is host/timing-dependent and reproduced as
+  **D10** deterministically (staggered sends).
+- Correction runs at this revision (raw outcomes):
+  - `selftest.py`: Windows (CPython 3.14.6) `counts: PASS=47`; WSL2 Ubuntu (CPython 3.14.4)
+    `counts: PASS=47`.
+  - Same extended selftest against the `cb2ba6b` worktree: `FAIL=10, PASS=37` on **both** platforms
+    (D6, D10, D11, D13, E4, H1–H5) — the new checks discriminate exactly the QA/auditor findings.
+  - Shared `verify.mjs`: Windows 33 pass / 0 fail / 2 blocked (`EPERM` linked-save-target, unchanged
+    environment limit) / 1 unrun (static-mode by construction); WSL2 35 pass / 0 fail / 1 unrun.
+  - QA-owned probes re-run against this tree: `probe-service.mjs` python 35/35 (was 23/35) and node
+    35/35 on both platforms; `probe-http.mjs` python 5/5 (H3 was failing) and node 5/5 on both
+    platforms; `probe-rollback.mjs` 22/22 (Windows). Targeted repro `ag0-repro.mjs`: 24/24 (Windows
+    and WSL2). Artifacts: `C:\Users\jmc53\AppData\Local\Temp\opencode\ag0-fix-2026-12-06\`.
+- Model disclosure (role: coder on assigned paths): provider `alibaba-token-plan`, model
+  `qwen3.8-flash` (Qwen3.8 Flash); original implementation 2026-12-05/06 and the F1–F4 + audit
+  correction round 2026-12-06 were produced in that model's sessions.

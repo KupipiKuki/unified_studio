@@ -181,6 +181,8 @@ Content SHA-256 is of the `content` string bytes. Envelopes reuse the frozen wir
 
 ## 6. Real-UI baseline procedures
 
+Prototype-only US-005 fixture `AG0-NB-INERT`: UTF-8 bytes of `print('inert AG0 notebook source')` without a final newline (34 bytes, SHA-256 `ffcad56c7f48475c8f6cc7ac5bf65f488df8b0ad91701dd790312f68cabc2769`). Transfer with `format: "notebook"` and `lineEndings: "none"`. Reopen as literal text, with execution disabled. This additional fixture does not change the baseline generator or its manifest.
+
 All runs: fresh Chromium and Firefox contexts; one actual peer per UI test; a second receiving tab for duplicates; all three pinned apps served from one loopback HTTP origin for bus routes (`file://` never hosts a cross-app route — opaque origins). Standalone `file://` launch is a separate scenario per app. Windows and Linux both run the matrix; a platform unavailable now is a recorded blocker with impact ([ag0.md](ag0.md) exit criteria).
 
 ### 6.1 Standalone launch and startup (US-002; feeds AG0 work 1)

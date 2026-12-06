@@ -1,6 +1,6 @@
 # AG0 disposable prototype and comparison handoff
 
-**State:** Disposable prototype implementation underway. AG0 remains open. MG1 starts after the architecture decision is recorded.
+**State:** First frozen prototype reviewed; corrections are underway. AG0 remains open. MG1 starts after the architecture decision is recorded.
 
 ## Starting point and scope
 
@@ -9,7 +9,7 @@
 - Requirements: **US-001, US-002, US-004, US-005, US-008**. The [SysML model](../../model/unified-studio.sysml) last changed at `f2c64542de9b4366ae8bff7256e3e951ae76b27d`; use the [verification trace](../../model/README.md). Failure and restart probes inform the decision; US-003 remains a Cross-Studio verification obligation.
 - Implementation boundary: `prototypes/ag0/` for the disposable comparison, shared fixtures, and runner; document results and the draft ADR under `docs/`. Use synthetic data and a user-approved scratch workspace. Legacy repos and standalone releases remain pinned inputs. Production migration, peer fixes, distribution, and the final shared contracts are outside this assignment.
 
-Baseline input fingerprints (`git hash-object --no-filters`): `docs/handoffs/ag0-baseline.md` `6119d63baa911bb064e32c914a4425499081cac2`; `docs/handoffs/ag0-fixtures.md` `3293f43bf878289d7dfb0e9d02862afce08fdbaf`; `scripts/ag0-baseline-startup.mjs` `6cf6414d6407e7367a5448dee0069a651e8cae0d`.
+Original baseline input fingerprints (`git hash-object --no-filters`, before the prototype-only inert fixture note): `docs/handoffs/ag0-baseline.md` `6119d63baa911bb064e32c914a4425499081cac2`; `docs/handoffs/ag0-fixtures.md` `3293f43bf878289d7dfb0e9d02862afce08fdbaf`; `scripts/ag0-baseline-startup.mjs` `6cf6414d6407e7367a5448dee0069a651e8cae0d`.
 
 ## Build and comparison plan
 
@@ -64,3 +64,48 @@ Rollback for this work: stop the disposable launcher and loopback services, keep
 - **Updated static shell and Node service, Windows and Ubuntu WSL2:** `node prototypes/ag0/verify.mjs --mode static --mode node` passed the browser flows in Chromium and Firefox, including the new inert Notebook transfer and reopen. The Node service passed the exact-byte workspace save, failed-save preservation, post-write acknowledgment loss and retry, pending transfer recovery after restart, and shutdown checks on both platforms. It rejected a linked workspace root on both platforms and rejected a linked file target on WSL2. The Windows linked-file control was **blocked** by `EPERM` when creating the fixture; the Windows run exited `1` for that blocker with no failed assertions. Reports with source fingerprints: Windows OpenCode scratch `ag0-prototype-win-node-228d8aee-27b3-4d85-8acc-2754c2f0f4d0.json`; WSL2 `~/.cache/unified-studio-ag0/prototype-node.4hh6QX.json`.
 - **Python service implementation:** the secondary coder ran `python prototypes/ag0/python/selftest.py` twice on Windows (38 passed each run), including hard-kill/restart, six parallel transfers, and launcher shutdown. The initial integrated Python run passed the browser, file, and restart checks but failed the verifier's session-denial assertion: Python returned `401` and the verifier required Node's `403`. The verifier now accepts both denial statuses and continues to check the unchanged outside sentinel. The initial failed reports are Windows OpenCode scratch `ag0-prototype-win-python-1132ac27-cfd4-4b54-b4a6-cc6895a649ae.json` and WSL2 `~/.cache/unified-studio-ag0/prototype-python.LVEeAy.json`.
 - **Consolidated rerun:** Windows recorded 29 passes, two blocked linked-file checks (`EPERM` creating the fixture), and one unrun static workspace-service case. Ubuntu WSL2 recorded 31 passes and the same one unrun static case. Both platforms had zero failed assertions. The corrected origin/session/path denial check passed for both services on both platforms. Raw `results.json` files include the suite parent, source hashes, and peer pins: Windows OpenCode scratch `ag0-prototype-win-integrated-18e8f79e-e9ee-418c-9ec1-32b4728dedb0/`; WSL2 `~/.cache/unified-studio-ag0/prototype-integrated.ArkyOX/`.
+
+## Independent review
+
+- Frozen suite candidate: `cb2ba6bea87b19ea7ee35de9e2dc4579445ac8b8` (`review/ag0-prototype-1`), parent `702930b31a6ac157bcf1ddef52f7cde430cd9c1b`. The local review branch was created without switching or staging the working branch. The candidate includes the pinned scope and fixtures, but no later review observations.
+- QA (`studio-qaqc`, configured `opencode-go/minimax-m3.1-flash`) was commissioned to verify this revision on Windows and Ubuntu WSL2, including the linked-target blocker and standalone rollback. The Auditor (`studio-auditor`, configured `opencode/deepseek-v4.1-flash-free`) receives the same revision after QA reports. The Architect remains responsible for comparison and the gate decision.
+- Before scoring, the Architect adopts the handoff's proposed weights and tolerances above. Do not infer process-memory suitability from the baseline's page JavaScript heap. Missing comparisons remain unscored, and both the Windows link control and offline peer packaging retain their actual evidence status.
+- **Independent QA on `cb2ba6b`: changes required.** The common verifier returned Windows 29 pass / 2 blocked / 1 unrun and WSL2 31 pass / 1 unrun. Independent standalone rollback passed 22 checks. The Python self-test independently reproduced a Windows reset instead of HTTP `413` (37 pass / 1 fail, despite the earlier coder's 38-pass run; WSL2 38 pass). QA also found that Python errors close a keep-alive connection without declaring it, and that Python and Node disagree on reserved transfer IDs and dotted filenames. These are distinct from the Windows fixture creation limit. Evidence: OpenCode scratch `ag0-qa-2026-12-06/QA-REPORT-ag0-prototype-cb2ba6b.md`, SHA-256 `98498561648f91dc98d69a93d3f698727481bcd0622db4dda5eec1d38a93b580`.
+- The Auditor was commissioned on `cb2ba6b` with that QA report. The Python changes proceed in the working copy and will be frozen as a new revision for independent retest. Full real-peer routes, packaged peer offline readiness, native Linux packaging, and scored comparison remain outstanding. QA's rollback and suite results are not evidence for those checks.
+- **Independent audit on `cb2ba6b`: changes required.** Actual Auditor model: `opencode/deepseek-v4.1-flash-free`. It confirmed QA's HTTP findings and identified additional parity, Python workspace-path revalidation, and transfer-journal restart gaps. It classified US-001/002/004/005/008 as partial for the gate. The 22 rollback outcomes apply to Windows/Node launch, reopen, and pinned hash preservation; editor text was LF-normalized and WSL2/Python rollback was not run. SysML v2 syntax and semantic validation remain **blocked**; no usable validator was available for this review. The foundation check is only a trace and link check.
+- Primary coder `openai/gpt-6-luna` tested the shell and Node implementation in the working copy based on `702930b` before the `cb2ba6b` freeze; the independent browser runs bind to `cb2ba6b`. Secondary coder `alibaba-token-plan/qwen3.8-flash` implemented Python. Architect `openai/gpt-6.2-sol` owns the runner, scope, and decision. Both service owners have been assigned behavior alignment; Python also owns the audited workspace and journal fixes. The [draft ADR](../adr/ag0-architecture.md) records proposed boundaries and outstanding evidence. The gate decision is **keep AG0 open**.
+- **Model validator follow-up:** The Auditor was blocked at review time. The Architect subsequently ran [MontiCore SysMLv2Tool](https://github.com/MontiCore/sysmlv2) `7.10.0-SNAPSHOT` (Java Temurin `25.0.5.1`, JAR SHA-256 `c495de1da16c16eefd707be8270119a5a92e085f435d8f767bc88dd0490386b3`) with `java -jar MCSysMLv2.jar -i unified-studio.sysml -ex` on the exact `cb2ba6b` model blob `7891347144a3d495cb5b88beac07cff69a84590d`. It exited `0` with no errors and warnings about abstract parts without ports or explicit behavior. A control referring to a nonexistent part definition produced semantic error `0xCOCO002` and exited `-1`. The working model still has the same blob hash. Logs: OpenCode scratch `ag0-sysml-85cf49e5-b9cd-4479-a8a5-ac82bf9eb086/model.log` and `negative-control.log`. The validation evidence is available for the next audit; it does not resolve the prototype behavior findings.
+- **Node correction preflight (working copy):** Windows returned 13 passes and one blocked file-link fixture (`EPERM`); WSL2 returned 14 passes. This includes the shared error, oversized `413` response before closure, linked-workspace-ancestor denial, browser, and restart checks with a transfer journal larger than a single request. Evidence: OpenCode scratch `ag0-parity-win-node-3aa6b9d8-aead-472f-a04e-2c6d549b429d/results.json` and `ag0-parity-wsl-node-0526bf2c-135a-455e-8a93-17406ee130c5/results.json`. This is not an independent QA verdict.
+- **Python correction preflight (working copy):** The secondary coder addressed HTTP framing, shared input rules, workspace-path revalidation and the bounded journal. The updated self-test reported 47 passes on both platforms. The shared verifier returned Windows 33 pass / 2 blocked / 1 unrun and WSL2 35 pass / 1 unrun, with no failed assertions. The coder's runs of the existing QA probes also passed, but remain implementation evidence. Raw results: OpenCode scratch `ag0-fix-2026-12-06/`. The original independent D7 failure at `cb2ba6b` stays in the earlier candidate's record.
+
+## Comparison measurement preparation
+
+The Windows and WSL2 loopback controls each completed three cold/warm pairs per browser. Summed process-tree RSS medians (idle / observed peak, MiB):
+
+| Platform and control | Chromium | Firefox |
+| --- | ---: | ---: |
+| Windows standalone (`file://`) | 686.4 / 722.9 | 924.8 / 924.8 |
+| Windows loopback | 727.5 / 754.9 | 1147.9 / 1157.6 |
+| WSL2 standalone (`file://`) | 918.0 / 959.3 | 1100.8 / 1117.8 |
+| WSL2 loopback | 972.1 / 991.4 | 1431.4 / 1448.1 |
+
+The harness samples the browser and loopback launcher trees, excluding the verifier. Shared pages can be counted twice, so these are same-platform control measurements, not totals for system memory. The observed peak is limited by sampling frequency, which is lower on Windows. Idle is sampled one second after the last view is ready. Candidate overhead and architecture scores are not established by these controls.
+
+Measurement source and control reports are in OpenCode scratch `ag0-architect-99b93129-e356-47e5-9819-f57b610e76f7/`: `measure.mjs` (SHA-256 `9e0146f8b2dcadffe07ee148bd7ab6d354df9e53bc6a5b55d907ccdebb1e9d91`), `win-loopback-control.json` (`941a6e11910f2a323ef623df512532f8b341e410957977343fb728c4203dfa3c`), and `wsl-loopback-control.json` (`70ee05317dd2650401f2542a88618592055df65d47f221ec184c260f2ecfcd31`). The source takes the frozen candidate's archive as input. Run the same browser, origin, and fixture protocol against the revised candidate before scoring.
+
+All twelve standalone (`file://`) control runs passed. Reports in the same directory are `win-standalone.json` (SHA-256 `7a23d292655f468b218fe9da95978da05febaccca867aad2badcd9e8cd945599e`) and `wsl-standalone.json` (`d877cc65f69a93e1bfb4c075baa12449590d91638c33d699fcd42078bb665dcc`).
+
+Static and Node results on `cb2ba6b` (three repetitions per row; milliseconds except RSS in MiB). All 24 runs passed. Peer navigation and idle RSS remained within the adopted budgets in every row against the same-platform loopback control. The largest navigation overhead is the worst median difference across the three peers and cold/warm launches. Launcher readiness includes process startup and pin extraction; shell navigation is measured separately.
+
+| Platform/browser | Mode | Launcher | Shell cold / warm | Largest peer overhead | Idle / observed peak RSS | Idle RSS overhead |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Windows Chromium | Static | 242 | 138 / 25 | +17 | 816 / 836 | +89 |
+| Windows Chromium | Node | 298 | 123 / 29 | +6 | 875 / 903 | +147 |
+| Windows Firefox | Static | 204 | 498 / 116 | +110 | 1247 / 1263 | +99 |
+| Windows Firefox | Node | 302 | 549 / 94 | +202 | 1312 / 1328 | +164 |
+| WSL2 Chromium | Static | 489 | 93 / 43 | +16 | 1089 / 1106 | +117 |
+| WSL2 Chromium | Node | 728 | 104 / 91 | +7 | 1151 / 1170 | +179 |
+| WSL2 Firefox | Static | 480 | 240 / 142 | +12 | 1578 / 1595 | +146 |
+| WSL2 Firefox | Node | 709 | 324 / 159 | +52 | 1642 / 1661 | +211 |
+
+Raw reports in the same scratch directory: `win-static.json`, `win-node.json`, `wsl-static.json`, and `wsl-node.json`. Python measurements await the corrected revision. Carry these Static and Node measurements forward only if their measured source files are unchanged.

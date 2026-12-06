@@ -15,4 +15,6 @@
 
 Use `node scripts/check-foundation.mjs` to check requirement trace coverage and relative links. Use a SysML v2 parser or modeler for syntax and semantic validation. Record the validator and version in the phase evidence. The trace lists verification intent until QA records actual results.
 
+The table identifies each requirement's primary verification handoff. [AG0](../docs/handoffs/ag0.md) also uses US-002, US-004, and US-008 for the architecture comparison; the primary Cross-Studio checks still govern their release claims. US-005 requires evidence of inert opening and a proposed execution boundary at AG0. The [roadmap](../docs/architecture.md#migration-gates) assigns runtime isolation, cancellation, and resource-limit verification to MG6. AG0's transfer interruption probes inform the design without closing US-003.
+
 [OMG SysML 2.0 specification](https://www.omg.org/spec/SysML/2.0/About-SysML/)

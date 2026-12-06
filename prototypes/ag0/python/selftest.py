@@ -41,8 +41,42 @@ RT02 = b"alpha\r\nbeta\r\n"                       # sha256 98ab4d3a...fc80
 RT02_SHA = "98ab4d3aeab1e120560e942e2df6a0db1147bf94bafcf1590000ffb3c2b6fc80"
 
 MAX_BODY = 128 * 1024
+JOURNAL_LIMIT = 8 * 1024 * 1024
 STATE_NAME = ".ag0-transfers.json"
 PEER = "http://127.0.0.1:41001"
+
+
+def make_dir_link(link, target):
+    """Create a directory link at ``link`` -> ``target``; return the kind used.
+
+    Windows developer shells often cannot make real symlinks (EPERM) but can
+    make junctions, so try symlink first and fall back to a junction on nt.
+    Raises Skipped when neither mechanism is available."""
+    try:
+        os.symlink(target, link, target_is_directory=True)
+        return "symlink"
+    except OSError:
+        if os.name == "nt":
+            r = subprocess.run(["cmd", "/c", "mklink", "/J", link, target],
+                               capture_output=True, timeout=20)
+            if r.returncode == 0 and os.path.lexists(link):
+                return "junction"
+        raise Skipped("cannot create a directory link/junction here")
+
+
+def remove_dir_link(link):
+    """Remove a directory symlink/junction without touching its target."""
+    try:
+        if os.path.isdir(link) and not os.path.islink(link) and os.name == "nt" \
+                and hasattr(os.path, "isjunction") and os.path.isjunction(link):
+            os.rmdir(link)
+        else:
+            os.unlink(link)
+    except OSError:
+        try:
+            os.rmdir(link)
+        except OSError:
+            pass
 
 
 def sha256(data):
@@ -405,6 +439,8 @@ def make_transfer_checks(s):
         "revision-negative": make_doc(revision=-3),
         "revision-bool": make_doc(revision=True),
         "revision-float": make_doc(revision=1.5),
+        "revision-above-safe": make_doc(revision=2 ** 53),
+        "revision-huge": make_doc(revision=10 ** 30),
         "format-empty": make_doc(format=""),
         "format-bad": make_doc(format="md*!"),
         "encoding-ascii": make_doc(encoding="ascii"),
@@ -430,8 +466,14 @@ def make_transfer_checks(s):
         # The probe id must not have been created by any rejected attempt.
         st_get, _, _ = request(s.port, "GET", "/api/v1/document?transferId=bad-doc-probe",
                                token=s.token, origin=s.origin)
-        ok = not fails and st_get == 404
-        return ok, f"{len(bad_cases)} invalid documents; violations: {fails or 'none'}; probe id absent: {st_get == 404}"
+        # Contract v2: the top valid revision is exactly 2**53 - 1 (JS safe max).
+        st_edge, _, p_edge = request(s.port, "POST", "/api/v1/transfer",
+                                     body={"version": 1, "transferId": "edge-rev",
+                                           "document": make_doc(raw=b"edge", revision=2 ** 53 - 1)},
+                                     token=s.token, origin=s.origin)
+        ok = not fails and st_get == 404 and st_edge == 200 and json_of(p_edge)["status"] == "committed"
+        return ok, (f"{len(bad_cases)} invalid documents; violations: {fails or 'none'}; "
+                    f"probe id absent: {st_get == 404}; revision 2**53-1 commits: {st_edge == 200}")
 
     def t7_framing():
         results = []
@@ -517,6 +559,129 @@ def make_transfer_checks(s):
         return ok, (f"no ack; durable commit visible (GET {st_get}); retry replayed identical record ({st_retry}); "
                     f"single committed entry; total entries={len(entries)}")
 
+    def t10_oversize_raw_socket():
+        # Correction F1 (Windows reset): declared length just over 128 KiB,
+        # body written in staggered chunks so a service that closes without
+        # reading always races the sender.  Expect a clean 413 that also
+        # announces Connection: close, then an orderly FIN (no reset).
+        import socket
+        body = json.dumps({"version": 1, "transferId": "big-raw", "document": make_doc(raw=b"x" * 8),
+                           "pad": "A" * (MAX_BODY + 100)}).encode("ascii")
+        head = (f"POST /api/v1/transfer HTTP/1.1\r\nHost: 127.0.0.1:{s.port}\r\nOrigin: {s.origin}\r\n"
+                f"X-AG0-Session: {s.token}\r\nContent-Type: application/json\r\n"
+                f"Content-Length: {len(body)}\r\n\r\n").encode("ascii")
+        chunks = []
+        outcome = "ok"
+        try:
+            with socket.create_connection(("127.0.0.1", s.port), timeout=8) as sock:
+                sock.sendall(head + body[:96 * 1024])
+                time.sleep(0.4)          # an unread-body close lands here
+                sock.sendall(body[96 * 1024:])
+                while True:
+                    try:
+                        d = sock.recv(65536)
+                    except ConnectionError as exc:
+                        chunks.append(b"")
+                        outcome = f"reset {exc.__class__.__name__}: {exc}"
+                        break
+                    if not d:
+                        break
+                    chunks.append(d)
+        except OSError as exc:
+            outcome = f"send/recv error {exc.__class__.__name__}: {exc}"
+        data = b"".join(chunks)
+        first = data.split(b"\r\n", 1)[0].decode(errors="replace")
+        clean_413 = outcome == "ok" and data.startswith(b"HTTP/1.1 413") and b"connection: close" in data.lower()
+        st_after, _, _ = request(s.port, "GET", "/api/v1/document?transferId=big-raw", token=s.token, origin=s.origin)
+        ok = clean_413 and st_after == 404
+        return ok, f"{outcome}; status line: {first!r}; oversized transfer not persisted: {st_after == 404}"
+
+    def t11_close_announce_and_followup():
+        # Correction F2: an error response that closes the socket must emit
+        # Connection: close (raw-socket FIN, not a reset) and a client that
+        # honours it must get a successful follow-up request answered.
+        import socket
+        body = json.dumps({"version": 1, "name": "../x.txt", "bytesBase64": "eA=="}).encode("ascii")
+        req = (f"POST /api/v1/save HTTP/1.1\r\nHost: 127.0.0.1:{s.port}\r\nOrigin: {s.origin}\r\n"
+               f"X-AG0-Session: {s.token}\r\nContent-Type: application/json\r\n"
+               f"Content-Length: {len(body)}\r\n\r\n").encode("ascii") + body
+        data = b""
+        outcome = "ok"
+        with socket.create_connection(("127.0.0.1", s.port), timeout=8) as sock:
+            sock.sendall(req)
+            try:
+                while True:
+                    d = sock.recv(65536)
+                    if not d:
+                        break
+                    data += d
+            except ConnectionError as exc:
+                outcome = f"reset {exc.__class__.__name__}: {exc}"
+        raw_clean_close = outcome == "ok" and data.startswith(b"HTTP/1.1 400") and b"connection: close" in data.lower()
+        conn = http.client.HTTPConnection("127.0.0.1", s.port, timeout=8)
+        reuse_status = 0
+        try:
+            conn.request("POST", "/api/v1/save", body=req.split(b"\r\n\r\n", 1)[1],
+                         headers={"Content-Type": "application/json", "Origin": s.origin,
+                                  "X-AG0-Session": s.token})
+            r1 = conn.getresponse()
+            r1.read()
+            announced_close = (r1.getheader("Connection") or "").lower() == "close"
+            conn.request("GET", "/config.json")
+            r2 = conn.getresponse()
+            r2.read()
+            reuse_status = r2.status
+        except (http.client.HTTPException, OSError) as exc:
+            announced_close = False
+            reuse_status = -1
+            outcome = f"{outcome}; reuse exception {exc.__class__.__name__}: {exc}"
+        finally:
+            conn.close()
+        ok = raw_clean_close and announced_close and reuse_status == 200
+        return ok, f"raw {outcome}; close-announced={announced_close}; follow-up after explicit close={reuse_status}"
+
+    def t12_keepalive_success_path():
+        # Preserved behavior guard: ordinary successful requests remain on
+        # one keep-alive connection and do not announce close.
+        conn = http.client.HTTPConnection("127.0.0.1", s.port, timeout=8)
+        try:
+            conn.request("GET", "/config.json")
+            r1 = conn.getresponse()
+            p1 = r1.read()
+            conn.request("GET", "/config.json")
+            r2 = conn.getresponse()
+            p2 = r2.read()
+        finally:
+            conn.close()
+        ok = (r1.status == 200 and r2.status == 200 and p1 == p2
+              and (r1.getheader("Connection") or "").lower() != "close")
+        return ok, f"two same-socket GETs -> {r1.status}/{r2.status}, connection unchanged, no close header"
+
+    def t13_reserved_transfer_ids():
+        # Correction F3: __proto__ / constructor / prototype are reserved and
+        # refused on POST /api/v1/transfer and GET /api/v1/document, like the
+        # Node service.  Ordinary ids must still commit.
+        import socket  # noqa: F401  (kept symmetric with other raw checks; unused)
+        fails = []
+        for tid in ("__proto__", "constructor", "prototype"):
+            st_post, _, p_post = request(s.port, "POST", "/api/v1/transfer",
+                                         body={"version": 1, "transferId": tid, "document": make_doc(raw=b"reserved")},
+                                         token=s.token, origin=s.origin)
+            st_get, _, p_get = request(s.port, "GET", f"/api/v1/document?transferId={tid}",
+                                       token=s.token, origin=s.origin)
+            if st_post != 400 or json_of(p_post).get("error") != "bad-request":
+                fails.append(f"POST {tid}->{st_post}")
+            if st_get != 400 or json_of(p_get).get("error") != "bad-request":
+                fails.append(f"GET {tid}->{st_get}")
+        with open(os.path.join(s.workspace, STATE_NAME), "rb") as fh:
+            state = json_of(fh.read())
+        leaked = [tid for tid in ("__proto__", "constructor", "prototype") if tid in state["transfers"]]
+        st_ok, _, p_ok = request(s.port, "POST", "/api/v1/transfer",
+                                 body={"version": 1, "transferId": "proto-adjacent", "document": make_doc(raw=b"fine")},
+                                 token=s.token, origin=s.origin)
+        ok = not fails and not leaked and st_ok == 200 and json_of(p_ok)["status"] == "committed"
+        return ok, f"violations: {fails or 'none'}; persisted reserved ids: {leaked or 'none'}; control id commits: {st_ok == 200}"
+
     return [
         ("D1 POST transfer AG0-TF-03 -> 200 committed, bytes/metadata preserved", t1_happy),
         ("D2/D3 GET document = committed record, idempotent retry byte-identical", t2_get_same),
@@ -526,6 +691,10 @@ def make_transfer_checks(s):
         ("D7 body framing: 413 over 128KiB, 415, invalid JSON/version/keys/fault -> 400", t7_framing),
         ("D8 fault defer -> 202 pending (hidden from GET), retry commits once", t8_defer),
         ("D9 fault drop-ack -> no ack, durable commit, retry replays same record", t9_drop_ack),
+        ("D10 oversized declared body (just over 128 KiB, raw socket) -> clean 413 + FIN (F1)", t10_oversize_raw_socket),
+        ("D11 error close announces Connection: close; follow-up after close succeeds (F2)", t11_close_announce_and_followup),
+        ("D12 ordinary keep-alive success path reused on one socket, no close header (F2 guard)", t12_keepalive_success_path),
+        ("D13 reserved transferIds __proto__/constructor/prototype refused on POST+GET (F3)", t13_reserved_transfer_ids),
     ]
 
 
@@ -567,7 +736,7 @@ def make_save_checks(s):
 
     bad_names = ["evil.txt", "ag0-x.exe", "../ag0-a.txt", "ag0-a..b.txt", "ag0-a/b.txt",
                  "ag0-a\\b.txt", "ag0-.txt", "ag0-", "ag0-a.TXT", "ag0-a.txt ", STATE_NAME,
-                 ".ag0-hidden", "ag0-" + "z" * 100 + ".txt", "ag0-tab\tname.txt"]
+                 ".ag0-hidden", "ag0-tab\tname.txt", "ag0-a.b.txt"]
 
     def e4_bad_names():
         fails = []
@@ -579,7 +748,16 @@ def make_save_checks(s):
             st_get, _, _ = request(s.port, "GET", f"/api/v1/file?name={enc}", token=s.token, origin=s.origin)
             if st_post != 400 or st_get != 400:
                 fails.append(f"{name!r}:{st_post}/{st_get}")
-        created = [n for n in os.listdir(s.workspace) if n not in saved_names + [STATE_NAME] and not n.startswith(".ag0-tmp-")]
+        # Contract v2 positive control: the stem charset is [A-Za-z0-9_-] with
+        # no length cap (same as the Node service), so a long plain stem saves.
+        long_name = "ag0-" + "z" * 100 + ".txt"
+        st_long, _, _ = request(s.port, "POST", "/api/v1/save",
+                                body={"version": 1, "name": long_name, "bytesBase64": "eA=="},
+                                token=s.token, origin=s.origin)
+        if st_long != 200:
+            fails.append(f"long-plain-stem:{st_long}")
+        created = [n for n in os.listdir(s.workspace)
+                   if n not in saved_names + [STATE_NAME, long_name] and not n.startswith(".ag0-tmp-")]
         return not fails and not created, f"violations: {fails or 'none'}; unexpected files: {created or 'none'}"
 
     def e5_fail_save_existing():
@@ -860,6 +1038,179 @@ def make_persistence_checks():
     ]
 
 
+def make_hardening_checks():
+    # Auditor follow-up corrections on cb2ba6b (non-destructive start-up probe,
+    # path-component link denial, runtime root revalidation, journal bounds).
+
+    def h1_startup_probe_nondestructive():
+        ws = os.path.join(SCRATCH, "ws-probe")
+        os.makedirs(ws, exist_ok=True)
+        sentinel = os.path.join(ws, ".ag0-write-probe")
+        with open(sentinel, "wb") as fh:
+            fh.write(b"legacy sentinel bytes")
+        with open(os.path.join(ws, "ag0-keep.txt"), "wb") as fh:
+            fh.write(b"keep me")
+        s = Server("probe-h1", ws)
+        try:
+            with open(sentinel, "rb") as fh:
+                intact = fh.read() == b"legacy sentinel bytes"
+            with open(os.path.join(ws, "ag0-keep.txt"), "rb") as fh:
+                keep = fh.read() == b"keep me"
+            leftovers = [n for n in os.listdir(ws) if n.startswith(".ag0-probe-")]
+        finally:
+            s.graceful_stop()
+        ok = intact and keep and not leftovers
+        return ok, (f"legacy fixed-name sentinel intact={intact}; pre-existing file intact={keep}; "
+                    f"random probe leftovers: {leftovers or 'none'}")
+
+    def h2_parent_component_link():
+        base = os.path.join(SCRATCH, "h2-base")
+        os.makedirs(os.path.join(base, "ws"), exist_ok=True)
+        link = os.path.join(SCRATCH, "h2-link")
+        kind = make_dir_link(link, base)
+        try:
+            try:
+                cli = run_cli(["--workspace", os.path.join(link, "ws"), "--peer-origin", PEER], timeout=10)
+                refused = cli.returncode == 2 and not cli.stdout.strip()
+                note = f"rc={cli.returncode} err={cli.stderr.decode(errors='replace').strip()[:70]!r}"
+            except subprocess.TimeoutExpired:
+                refused = False
+                note = "server started (still running past 10s) instead of refusing"
+        finally:
+            remove_dir_link(link)
+        return refused, f"{kind} intermediate component in --workspace refused at start; {note}"
+
+    def h3_root_revalidate_runtime():
+        real = os.path.join(SCRATCH, "h3-root")
+        os.makedirs(real, exist_ok=True)
+        decoy = os.path.join(SCRATCH, "h3-decoy")
+        os.makedirs(decoy, exist_ok=True)
+        s = Server("h3-revalidate", real)
+        try:
+            os.rename(real, real + "-moved")
+            try:
+                kind = make_dir_link(real, decoy)
+            except Skipped:
+                os.rename(real + "-moved", real)
+                raise
+            try:
+                st_save, _, p_save = request(s.port, "POST", "/api/v1/save",
+                                             body={"version": 1, "name": "ag0-h3.txt", "bytesBase64": "eA=="},
+                                             token=s.token, origin=s.origin)
+                st_tr, _, _ = request(s.port, "POST", "/api/v1/transfer",
+                                      body={"version": 1, "transferId": "h3-tr", "document": make_doc(raw=b"swap")},
+                                      token=s.token, origin=s.origin)
+                st_cfg, _, _ = request(s.port, "GET", "/config.json")
+                wrote = [n for n in os.listdir(decoy)]
+            finally:
+                remove_dir_link(real)
+                try:
+                    os.rename(real + "-moved", real)
+                except OSError:
+                    pass
+        except Exception:
+            s.graceful_stop()
+            raise
+        rc = s.graceful_stop()
+        ok = st_save == 403 and st_tr == 403 and st_cfg == 200 and not wrote
+        return ok, (f"{kind} swapped over approved root mid-run: save={st_save} "
+                    f"{p_save.decode(errors='replace')[:40]}; transfer={st_tr}; config={st_cfg} (rc={rc}); "
+                    f"decoy contents: {wrote or 'none'}")
+
+    def h4_journal_over_128kib_restart():
+        ws = os.path.join(SCRATCH, "ws-journal-restart")
+        os.makedirs(ws, exist_ok=True)
+        s1 = Server("journal1", ws)
+        statuses = {}
+        try:
+            for tid in ("j-big-1", "j-big-2"):
+                st, _, _ = request(s1.port, "POST", "/api/v1/transfer",
+                                   body={"version": 1, "transferId": tid, "document": make_doc(raw=b"x" * 75000)},
+                                   token=s1.token, origin=s1.origin)
+                statuses[tid] = st
+            journal_bytes = os.path.getsize(os.path.join(ws, STATE_NAME))
+            s1.graceful_stop()
+        except Exception:
+            s1.exit_now()
+            raise
+        ok_commit = all(v == 200 for v in statuses.values()) and journal_bytes > MAX_BODY
+        s2 = Server("journal2", ws)
+        try:
+            st1, _, _ = request(s2.port, "GET", "/api/v1/document?transferId=j-big-1", token=s2.token, origin=s2.origin)
+            st2, _, _ = request(s2.port, "GET", "/api/v1/document?transferId=j-big-2", token=s2.token, origin=s2.origin)
+        finally:
+            s2.graceful_stop()
+        ok = ok_commit and st1 == 200 and st2 == 200
+        return ok, (f"commits={statuses}; journal={journal_bytes} bytes (>128 KiB, old read bound "
+                    f"MAX_BODY+1 truncated it); restart replays: {st1}/{st2}")
+
+    def h5_journal_limit_507():
+        ws = os.path.join(SCRATCH, "ws-journal-limit")
+        os.makedirs(ws, exist_ok=True)
+        jp = os.path.join(ws, STATE_NAME)
+        rec_doc = make_doc(raw=b"y" * 75000)
+        transfers = {}
+        i = 0
+        while True:
+            transfers[f"rec{i:03d}"] = {"status": "committed", "document": rec_doc}
+            payload = json.dumps({"version": 1, "transfers": transfers}, separators=(",", ":")).encode("ascii")
+            if len(payload) > JOURNAL_LIMIT - 5000:
+                del transfers[f"rec{i:03d}"]
+                payload = json.dumps({"version": 1, "transfers": transfers}, separators=(",", ":")).encode("ascii")
+                break
+            i += 1
+            if i > 400:
+                raise Skipped("journal crafting did not converge")
+        with open(jp, "wb") as fh:
+            fh.write(payload)
+        size_before = len(payload)
+        digest_before = sha256(payload)
+        s = Server("jlimit", ws)
+        try:
+            st_load, _, _ = request(s.port, "GET", "/api/v1/document?transferId=rec000", token=s.token, origin=s.origin)
+            big_doc = make_doc(raw=b"z" * 90000, id="ag0-over-limit")
+            st_new, _, p_new = request(s.port, "POST", "/api/v1/transfer",
+                                       body={"version": 1, "transferId": "over-limit", "document": big_doc},
+                                       token=s.token, origin=s.origin)
+            obj_new = json_of(p_new) if p_new else {}
+            st_retry, _, _ = request(s.port, "POST", "/api/v1/transfer",
+                                     body={"version": 1, "transferId": "over-limit", "document": big_doc},
+                                     token=s.token, origin=s.origin)
+            st_absent, _, _ = request(s.port, "GET", "/api/v1/document?transferId=over-limit",
+                                      token=s.token, origin=s.origin)
+            st_defer, _, _ = request(s.port, "POST", "/api/v1/transfer",
+                                     body={"version": 1, "transferId": "over-limit-2", "document": big_doc,
+                                           "fault": "defer"},
+                                     token=s.token, origin=s.origin)
+            with open(jp, "rb") as fh:
+                raw_after = fh.read()
+            st_old, _, _ = request(s.port, "GET", "/api/v1/document?transferId=rec000", token=s.token, origin=s.origin)
+            st_cfg, _, _ = request(s.port, "GET", "/config.json")
+        finally:
+            s.graceful_stop()
+        ok = (st_load == 200 and st_new == 507 and obj_new.get("error") == "storage-limit"
+              and st_retry == 507 and st_absent == 404 and st_defer == 507
+              and len(raw_after) == size_before and sha256(raw_after) == digest_before
+              and st_old == 200 and st_cfg == 200)
+        return ok, (f"crafted journal={size_before} bytes ({len(transfers)} records, under 8 MiB); "
+                    f"load {st_load}; commit at limit -> {st_new} {obj_new.get('error')}; "
+                    f"retry {st_retry}; rejected id GET {st_absent}; defer {st_defer}; "
+                    f"journal unchanged={len(raw_after) == size_before}; existing record {st_old}; config {st_cfg}")
+
+    return [
+        ("H1 start-up write probe non-destructive: legacy fixed-name sentinel and files intact (audit)",
+         h1_startup_probe_nondestructive),
+        ("H2 symlink/junction in an intermediate --workspace component refused at start (audit)",
+         h2_parent_component_link),
+        ("H3 runtime root revalidation: link swap over approved root -> API 403, decoy untouched (audit)",
+         h3_root_revalidate_runtime),
+        ("H4 journal over 128 KiB survives restart (read-bound fix, audit)",
+         h4_journal_over_128kib_restart),
+        ("H5 serialized journal capped at 8 MiB: 507 storage-limit keeps previous state intact (contract v2)",
+         h5_journal_limit_507),
+    ]
+
+
 def main():
     global SCRATCH
     keep = "--keep" in sys.argv
@@ -895,6 +1246,8 @@ def main():
     for name, fn in make_static_checks(None):
         check(name, fn)
     for name, fn in make_persistence_checks():
+        check(name, fn)
+    for name, fn in make_hardening_checks():
         check(name, fn)
 
     counts = {}

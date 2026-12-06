@@ -24,12 +24,24 @@ Behavior required by the contract:
   ``/api/v1/save``, ``/api/v1/file`` plus runner-only faults ``defer``,
   ``drop-ack`` (transfer) and ``fail-save`` (save).
 - Only the CLI-selected scratch root is writable.  File names are safe
-  single components matching ``ag0-*.txt`` / ``ag0-*.md`` with no ``..``.
-  Symlink/junction/reparse roots and targets are rejected; the hidden state
-  file is reserved for the service and verified to be an ordinary file
-  before use.  JSON bodies are bounded to 128 KiB.  Replacements are atomic
-  (temp file + ``os.replace`` + fsync) so a failed save preserves original
-  bytes and a restart cannot expose partial state.
+  single components matching ``^ag0-[A-Za-z0-9_-]+\\.(txt|md)$`` (same rule
+  as the Node service; no dots in the stem, no ``..``, no separators).
+  ``transferId`` follows ``[A-Za-z0-9_-]{1,64}`` and rejects the reserved
+  ids ``__proto__``, ``constructor`` and ``prototype`` on POST and GET,
+  like the Node service.  No component of the root path may be a
+  symlink/junction/reparse point (start-up and re-checked per API request
+  and per state/save write/read); link targets are rejected; the hidden
+  state file is reserved for the service and verified to be an ordinary
+  file before use.  JSON bodies are bounded to 128 KiB and the serialized
+  transfer journal to 8 MiB (``507 storage-limit`` keeps the previous
+  state intact; restart reads with the same bound).  A rejected request's
+  unread body is discarded within a strict byte/time budget before the
+  error response is written and the socket is closed with an explicit
+  ``Connection: close`` header, so a clean 413/415/4xx is delivered
+  instead of a reset (Windows resets a close that still has queued receive
+  data).  Replacements are atomic (temp file + ``os.replace`` + fsync) so
+  a failed save preserves original bytes and a restart cannot expose
+  partial state.
 - Shutdown: Ctrl+C (SIGINT/KeyboardInterrupt), SIGTERM (POSIX) / SIGBREAK
   (Windows CTRL_BREAK_EVENT), or stdin EOF when the launcher sets
   ``AG0_EXIT_ON_STDIN_CLOSE=1``.  The stdin monitor calls
@@ -56,6 +68,7 @@ import stat
 import sys
 import tempfile
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -68,8 +81,28 @@ TMP_PREFIX = ".ag0-tmp-"
 
 MAX_BODY = 128 * 1024  # 128 KiB contract bound for JSON bodies
 
+# Bounded discard of a rejected request's unread body (correction F1/F2):
+# never chase more than DRAIN_LIMIT bytes, one read for more than
+# DRAIN_READ_TIMEOUT seconds, or the whole drain for DRAIN_TOTAL_TIMEOUT.
+DRAIN_LIMIT = 2 * MAX_BODY
+DRAIN_READ_TIMEOUT = 1.5
+DRAIN_TOTAL_TIMEOUT = 5.0
+
+# Transfer ids the contract reserves (correction F3; the Node service
+# refuses the same set on POST /api/v1/transfer and GET /api/v1/document).
+RESERVED_IDS = frozenset(("__proto__", "constructor", "prototype"))
+
+# Contract v2 (auditor corrections): serialized transfer journal limit,
+# enforced before every replacement and read with the same bound on restart.
+JOURNAL_LIMIT = 8 * 1024 * 1024
+JS_MAX_REVISION = 9007199254740991  # 2**53 - 1
+
+# Workspace write probe uses an exclusive random name (never the fixed
+# legacy ".ag0-write-probe", which clobbered pre-existing files).
+PROBE_PREFIX = ".ag0-probe-"
+
 ID_RE = re.compile(r"\A[A-Za-z0-9_-]{1,64}\Z")
-NAME_RE = re.compile(r"\Aag0-[A-Za-z0-9._-]{1,96}\.(?:txt|md)\Z")
+NAME_RE = re.compile(r"\Aag0-[A-Za-z0-9_-]+\.(?:txt|md)\Z")
 FORMAT_RE = re.compile(r"\A[A-Za-z0-9._-]{1,32}\Z")
 LINE_ENDINGS = ("lf", "crlf", "none")
 
@@ -93,6 +126,7 @@ ERROR_LABELS = {
     501: "not-implemented",
     503: "save-failed",
     505: "http-version-not-supported",
+    507: "storage-limit",
 }
 
 SHELL_CONTENT_TYPES = {
@@ -139,6 +173,32 @@ def is_link_or_reparse(path):
     return bool(attrs & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400))
 
 
+def path_component_chain(path):
+    """Cumulative absolute prefixes of ``path``, outermost first.
+
+    The drive/root boundary itself is excluded (it cannot be a link)."""
+    chain = []
+    cur = os.path.normpath(path)
+    while True:
+        parent, name = os.path.split(cur)
+        if name in ("", "\\", "/"):
+            break
+        chain.append(cur)
+        if parent == cur:
+            break
+        cur = parent
+    chain.reverse()
+    return chain
+
+
+def first_link_component(path):
+    """First component of ``path`` that is a link/junction/reparse point, else None."""
+    for component in path_component_chain(path):
+        if is_link_or_reparse(component):
+            return component
+    return None
+
+
 def is_int(value):
     return isinstance(value, int) and not isinstance(value, bool)
 
@@ -149,7 +209,7 @@ def validate_document_strict(doc):
         raise RequestError(400, "bad-request", "document-keys")
     if not isinstance(doc["id"], str) or not ID_RE.match(doc["id"]):
         raise RequestError(400, "bad-request", "document-id")
-    if not is_int(doc["revision"]) or not (1 <= doc["revision"] <= 2 ** 53):
+    if not is_int(doc["revision"]) or not (1 <= doc["revision"] <= JS_MAX_REVISION):
         raise RequestError(400, "bad-request", "document-revision")
     if not isinstance(doc["format"], str) or not FORMAT_RE.match(doc["format"]):
         raise RequestError(400, "bad-request", "document-format")
@@ -177,7 +237,8 @@ def decode_b64(value):
 
 
 def validate_name(name):
-    """Single-component ``ag0-*.txt`` / ``ag0-*.md`` name with no ``..``."""
+    """Single-component ``^ag0-[A-Za-z0-9_-]+\\.(txt|md)$`` name (correction
+    F4: same charset as the Node service; no dots in the stem, no ``..``)."""
     if not isinstance(name, str):
         raise RequestError(400, "bad-request", "name")
     if (".." in name) or ("/" in name) or ("\\" in name) or ("\x00" in name):
@@ -219,8 +280,16 @@ class TransferStore:
         self.check_state_file_ordinary()
         try:
             with open(self.state_path, "rb") as fh:
-                data = json.loads(fh.read(MAX_BODY + 1).decode("utf-8"))
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+                raw = fh.read(JOURNAL_LIMIT + 1)
+        except OSError:
+            raise StartupError(f"cannot read state file: {self.state_path}") from None
+        # Consistent read bound (auditor correction): a journal larger than
+        # the contract limit is refused, never truncated-and-parsed.
+        if len(raw) > JOURNAL_LIMIT:
+            raise StartupError(f"state file exceeds the {JOURNAL_LIMIT}-byte journal limit: {self.state_path}")
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
             raise StartupError(f"corrupt state file: {self.state_path}") from None
         if not isinstance(data, dict) or data.get("version") != 1 or not isinstance(data.get("transfers"), dict):
             raise StartupError(f"corrupt state file: {self.state_path}")
@@ -236,15 +305,46 @@ class TransferStore:
                 raise StartupError(f"corrupt state file entry: {tid!r}") from None
             self.transfers[tid] = {"status": entry["status"], "document": entry["document"]}
 
-    def persist_locked(self):
-        """Atomic durable rewrite of the hidden state file. Caller holds the lock."""
-        payload = json_bytes({"version": 1, "transfers": self.transfers})
+    def persist_candidate_locked(self, tid, entry):
+        """Replace the journal with ``tid`` set to ``entry`` (caller holds the lock).
+
+        Contract v2: the serialized journal is limited to ``JOURNAL_LIMIT``;
+        the size check runs before the replacement, and neither the file nor
+        the in-memory map changes when the next record would exceed it
+        (``507 storage-limit`` keeps the previous state intact)."""
+        candidate = dict(self.transfers)
+        candidate[tid] = entry
+        payload = json_bytes({"version": 1, "transfers": candidate})
+        if len(payload) > JOURNAL_LIMIT:
+            raise RequestError(507, "storage-limit")
         self._atomic_replace(self.state_path, payload, reserved=True)
+        self.transfers[tid] = entry
 
     # -- shared primitives -------------------------------------------------
 
+    def revalidate_root(self):
+        """Re-check the approved root at use time (auditor correction).
+
+        No component of the root path may be a symlink/junction/reparse
+        point, and the resolved identity must still equal what startup
+        approved.  Limits (disclosed): a local user who can rename/create
+        entries inside the approved tree can still race between a check and
+        the subsequent syscall (TOCTOU); stdlib open() has no
+        handle-relative/O_NOFOLLOW mode on Windows.  These checks make an
+        accidental or single-step link swap fail closed, not an actively
+        racing local attacker fail safe."""
+        if not os.path.isdir(self.root):
+            raise RequestError(500, "internal", "workspace-missing")
+        offender = first_link_component(self.root)
+        if offender is not None:
+            raise RequestError(403, "forbidden", "root-component-reparse")
+        current = os.path.normcase(os.path.realpath(self.root))
+        if current != self.root_real:
+            raise RequestError(403, "forbidden", "root-moved")
+
     def target_path(self, name):
         validate_name(name)
+        self.revalidate_root()
         target = os.path.join(self.root, name)
         if os.path.lexists(target):
             if is_link_or_reparse(target):
@@ -350,13 +450,22 @@ class Ag0Handler(BaseHTTPRequestHandler):
         sys.stderr.flush()
 
     def _send(self, status, payload, content_type, extra=None, head_only=False):
-        """Send a complete response with exact Content-Length (HTTP/1.1 safe)."""
+        """Send a complete response with exact Content-Length (HTTP/1.1 safe).
+
+        Whenever the connection is marked for closing (error responses,
+        framework failures, explicit client ``close``), announce it with a
+        ``Connection: close`` header so well-behaved keep-alive clients do
+        not reuse a socket that is about to go away (correction F2).
+        """
+        headers = dict(extra or {})
+        if self.close_connection:
+            headers.setdefault("Connection", "close")
         try:
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(payload)))
             self.send_header("Cache-Control", "no-store")
-            for key, value in (extra or {}).items():
+            for key, value in headers.items():
                 self.send_header(key, value)
             self.end_headers()
             if not head_only:
@@ -376,6 +485,51 @@ class Ag0Handler(BaseHTTPRequestHandler):
         """Close without any response (lost acknowledgment simulation)."""
         self.close_connection = True
         self.log_event(f"{self.command} {self.path} -> (connection dropped: {why})")
+
+    def _drain_request_body(self):
+        """Discard an unread POST body before closing (correction F1).
+
+        Bounded three ways: at most ``DRAIN_LIMIT`` bytes are ever chased
+        (an unknown or hostile declared length is capped, never followed
+        off-list), one read waits at most ``DRAIN_READ_TIMEOUT`` seconds,
+        and the whole drain is bounded by ``DRAIN_TOTAL_TIMEOUT``.  A slow,
+        stalled, or oversized sender therefore still ends in a close after
+        the budget instead of pinning a worker thread.
+        """
+        if getattr(self, "command", None) != "POST":
+            return
+        if getattr(self, "_body_unknown", False):
+            remaining = DRAIN_LIMIT          # framing broken: bounded blind discard
+        else:
+            remaining = min(getattr(self, "_body_remaining", 0), DRAIN_LIMIT)
+        if remaining <= 0:
+            return
+        sock = self.connection
+        try:
+            previous = sock.gettimeout()
+        except OSError:
+            return
+        deadline = time.monotonic() + DRAIN_TOTAL_TIMEOUT
+        try:
+            while remaining > 0:
+                budget = deadline - time.monotonic()
+                if budget <= 0:
+                    return
+                try:
+                    sock.settimeout(min(DRAIN_READ_TIMEOUT, budget))
+                    chunk = self.rfile.read1(min(remaining, 65536))
+                except OSError:
+                    return
+                if not chunk:
+                    return  # peer stopped sending early
+                remaining -= len(chunk)
+                if not getattr(self, "_body_unknown", False):
+                    self._body_remaining = max(0, self._body_remaining - len(chunk))
+        finally:
+            try:
+                sock.settimeout(previous)
+            except OSError:
+                pass
 
     def send_error(self, code, message=None, explain=None):
         """All framework-level failures answer with contract-shaped JSON."""
@@ -397,17 +551,28 @@ class Ag0Handler(BaseHTTPRequestHandler):
         self.dispatch("POST")
 
     def dispatch(self, method):
+        # Per-request body bookkeeping for the bounded reject-drain below.
+        # The handler instance is reused across keep-alive requests, so the
+        # state must be reset here, at the top of every request.
+        self._body_remaining = 0
+        self._body_unknown = False
         try:
             parts = urlsplit(self.path)
             path = parts.path
             query = parse_qs(parts.query, keep_blank_values=True)
         except ValueError:
             self.close_connection = True
+            self._drain_request_body()
             self._send_json(400, {"error": "bad-request", "detail": "invalid-url"})
             return
         try:
             self.authorize(method, path)
             body = self.read_json_body(method, path)
+            if path.startswith("/api/"):
+                # Revalidate the approved root before every API operation
+                # (auditor correction), after the body is consumed so the
+                # framing stays intact on the keep-alive path.
+                self.app.store.revalidate_root()
             status, obj = self.route(method, path, query, body)
             if status is None:  # drop-ack or served static already handled
                 return
@@ -415,10 +580,17 @@ class Ag0Handler(BaseHTTPRequestHandler):
         except RequestError as exc:
             if exc.status in (400, 401, 403, 405, 413, 415):
                 self.close_connection = True
+            # A closing response must not race unread receive data: on
+            # Windows the stack resets the connection when close() runs
+            # with queued data, swallowing the error response (correction
+            # F1).  Discard the rejected body within a strict byte/time
+            # budget first, then answer with the explicit close header.
+            self._drain_request_body()
             self._send_json(exc.status, exc.body())
         except StartupError as exc:
             # Service-reserved state path was tampered with while running.
             self.close_connection = True
+            self._drain_request_body()
             self.log_event(f"{method} {path} -> 500 (state reserved: {exc})")
             try:
                 self._send_json(500, {"error": "internal", "detail": "state-unavailable"})
@@ -428,6 +600,7 @@ class Ag0Handler(BaseHTTPRequestHandler):
             self.close_connection = True
         except OSError as exc:
             self.close_connection = True
+            self._drain_request_body()
             self.log_event(f"{method} {path} -> 500 (operating-system error: {exc.strerror or exc})")
             try:
                 self._send_json(500, {"error": "internal", "detail": "operating-system-error"})
@@ -460,19 +633,24 @@ class Ag0Handler(BaseHTTPRequestHandler):
             return b""
         raw_len = self.headers.get("Content-Length")
         if raw_len is None:
+            self._body_unknown = True
             raise RequestError(400, "bad-request", "missing-content-length")
         try:
             length = int(raw_len)
         except ValueError:
+            self._body_unknown = True
             raise RequestError(400, "bad-request", "invalid-content-length") from None
         if length < 0:
+            self._body_unknown = True
             raise RequestError(400, "bad-request", "invalid-content-length")
+        self._body_remaining = length
         if length > MAX_BODY:
             raise RequestError(413, "too-large")
         ctype = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
         if ctype != "application/json":
             raise RequestError(415, "unsupported-media-type")
         body = self.rfile.read(length)
+        self._body_remaining = max(0, length - len(body))
         if len(body) != length:
             raise RequestError(400, "bad-request", "truncated-body")
         return body
@@ -538,19 +716,10 @@ class Ag0Handler(BaseHTTPRequestHandler):
             except OSError:
                 raise RequestError(500, "internal", "shell-read-failed") from None
             content_type, encoding = SHELL_CONTENT_TYPES[name]
-            try:
-                self.send_response(200)
-                self.send_header("Content-Type", f"{content_type}; charset={encoding}")
-                self.send_header("Content-Length", str(len(payload)))
-                self.send_header("Cache-Control", "no-store")
-                self.end_headers()
-                if not head_only:
-                    self.wfile.write(payload)
-                self.wfile.flush()
-                return None, None
-            except OSError:
-                self.close_connection = True
-                return None, None
+            # Single header path through _send so a connection already
+            # marked for closing still echoes Connection: close.
+            self._send_bytes(200, payload, f"{content_type}; charset={encoding}", head_only=head_only)
+            return None, None
         return 404, {"error": "not-found"}
 
     def one_param(self, query, key):
@@ -564,7 +733,7 @@ class Ag0Handler(BaseHTTPRequestHandler):
     def handle_transfer(self, body):
         obj = self.parse_json(body, TRANSFER_KEYS)
         tid = obj.get("transferId")
-        if not isinstance(tid, str) or not ID_RE.match(tid):
+        if not isinstance(tid, str) or tid in RESERVED_IDS or not ID_RE.match(tid):
             raise RequestError(400, "bad-request", "transfer-id")
         if "fault" in obj and obj["fault"] not in TRANSFER_FAULTS:
             raise RequestError(400, "bad-request", "fault")
@@ -572,6 +741,7 @@ class Ag0Handler(BaseHTTPRequestHandler):
         fault = obj.get("fault")
         store = self.app.store
         with store.lock:
+            store.revalidate_root()
             entry = store.transfers.get(tid)
             if entry is not None:
                 if entry["document"] != doc:
@@ -580,18 +750,15 @@ class Ag0Handler(BaseHTTPRequestHandler):
                     return 200, committed_record(tid, doc)
                 if fault == "defer":
                     return 202, pending_record(tid)
-                entry["status"] = "committed"
-                store.persist_locked()
+                store.persist_candidate_locked(tid, {"status": "committed", "document": doc})
                 if fault == "drop-ack":
                     self._drop_connection("drop-ack after commit")
                     return None, None
                 return 200, committed_record(tid, doc)
             if fault == "defer":
-                store.transfers[tid] = {"status": "pending", "document": doc}
-                store.persist_locked()
+                store.persist_candidate_locked(tid, {"status": "pending", "document": doc})
                 return 202, pending_record(tid)
-            store.transfers[tid] = {"status": "committed", "document": doc}
-            store.persist_locked()
+            store.persist_candidate_locked(tid, {"status": "committed", "document": doc})
         if fault == "drop-ack":
             self._drop_connection("drop-ack after commit")
             return None, None
@@ -599,7 +766,7 @@ class Ag0Handler(BaseHTTPRequestHandler):
 
     def handle_document(self, query):
         tid = self.one_param(query, "transferId")
-        if not ID_RE.match(tid):
+        if tid in RESERVED_IDS or not ID_RE.match(tid):
             raise RequestError(400, "bad-request", "transfer-id")
         store = self.app.store
         with store.lock:
@@ -672,19 +839,32 @@ def validate_workspace(value):
     path = os.path.abspath(value)
     if not os.path.isdir(path):
         raise StartupError("--workspace must be an existing directory")
-    if is_link_or_reparse(path):
-        raise StartupError("--workspace must not be a symlink, junction, or reparse point")
-    probe = os.path.join(path, ".ag0-write-probe")
+    offender = first_link_component(path)
+    if offender is not None:
+        raise StartupError("--workspace must not be or pass through a symlink, junction, "
+                           f"or reparse point: {offender}")
+    # Writability probe (auditor correction): exclusive random name via
+    # mkstemp; the legacy fixed ".ag0-write-probe" clobbered a pre-existing
+    # file of that name.  Anything already in the directory is left intact.
+    probe_fd = None
+    probe_path = None
     try:
-        with open(probe, "wb"):
-            pass
+        probe_fd, probe_path = tempfile.mkstemp(prefix=PROBE_PREFIX, dir=path)
+        os.close(probe_fd)
+        probe_fd = None
     except OSError:
         raise StartupError("--workspace is not writable") from None
     finally:
-        try:
-            os.unlink(probe)
-        except OSError:
-            pass
+        if probe_fd is not None:
+            try:
+                os.close(probe_fd)
+            except OSError:
+                pass
+        if probe_path is not None:
+            try:
+                os.unlink(probe_path)
+            except OSError:
+                pass
     return path
 
 

@@ -80,7 +80,7 @@ async function serviceClient(app) {
   assert.equal(config.version, 1);
   assert.equal(config.peerOrigin, app.peerOrigin);
   assert.ok(config.sessionToken);
-  return async (path, { body, headers = {} } = {}) => {
+  return async (path, { body, headers = {}, observeConnection = false } = {}) => {
     const response = await fetch(`${app.origin}/api/v1/${path}`, {
       method: body ? 'POST' : 'GET',
       headers: {
@@ -90,7 +90,9 @@ async function serviceClient(app) {
       },
       body: body && JSON.stringify({ version: 1, ...body }),
     });
-    return { code: response.status, result: await response.json() };
+    const result = { code: response.status, result: await response.json() };
+    if (observeConnection) result.connection = response.headers.get('connection');
+    return result;
   };
 }
 
@@ -108,21 +110,53 @@ async function serviceChecks(mode, workspace, start, current) {
     const original = Buffer.from('outside sentinel');
     await writeFile(outside, original);
     const overwrite = save(fileName, fileBytes);
-    assert.equal((await request('save', { ...overwrite, headers: { Origin: current.peerOrigin } })).code, 403);
+    assert.equal((await request('save', { ...overwrite, headers: { Origin: current.peerOrigin } })).result.error, 'forbidden');
     const deniedSession = await request('save', { ...overwrite, headers: { 'X-AG0-Session': '' } });
-    assert.ok([401, 403].includes(deniedSession.code), 'a request without a valid session must be denied');
-    assert.equal((await request('save', { ...overwrite, headers: { Origin: '' } })).code, 403);
-    assert.ok([400, 403].includes((await request('save', save('../ag0-outside.txt', fileBytes))).code));
+    assert.equal(deniedSession.code, 401);
+    assert.equal(deniedSession.result.error, 'unauthorized');
+    assert.equal((await request('save', { ...overwrite, headers: { Origin: '' } })).result.error, 'forbidden');
+    const deniedPath = await request('save', save('../ag0-outside.txt', fileBytes));
+    assert.equal(deniedPath.code, 400);
+    assert.equal(deniedPath.result.error, 'bad-request');
     assert.deepEqual(await readFile(outside), original);
   });
 
-  await check(mode, 'US-001 reject a linked workspace root', async () => {
+  await check(mode, 'Both services enforce version-1 names, IDs, formats, and errors', async () => {
+    const invalid = [
+      ['save', save('ag0-two.parts.txt', fileBytes)],
+      ['transfer', transfer('constructor')],
+      ['transfer', transfer('ag0-invalid-format', { document: { ...document, format: 'not a format' } })],
+      ['transfer', transfer('ag0-invalid-revision', { document: { ...document, revision: 9007199254740992 } })],
+      ['document?transferId=__proto__', {}],
+    ];
+    for (const [path, options] of invalid) {
+      const response = await request(path, options);
+      assert.equal(response.code, 400, path);
+      assert.equal(response.result.error, 'bad-request', path);
+    }
+  });
+
+  await check(mode, 'Oversized POST returns the shared error before connection closure', async () => {
+    const oversized = save(fileName, Buffer.alloc(99 * 1024, 97));
+    const response = await request('save', { ...oversized, observeConnection: true });
+    assert.equal(response.code, 413);
+    assert.equal(response.result.error, 'too-large');
+    assert.equal(response.connection, 'close');
+    assert.equal((await request('document?transferId=ag0-missing')).code, 404);
+  });
+
+  await check(mode, 'US-001 reject a workspace root or ancestor link', async () => {
+    const type = process.platform === 'win32' ? 'junction' : 'dir';
     const alias = `${workspace}-alias`;
-    await symlink(workspace, alias, process.platform === 'win32' ? 'junction' : 'dir');
-    await assert.rejects(async () => {
-      const launched = await start(alias);
-      await launched.close();
-    }, /exited before readiness/);
+    const parentAlias = `${workspace}-parent-alias`;
+    await symlink(workspace, alias, type);
+    await symlink(scratch, parentAlias, type);
+    for (const path of [alias, join(parentAlias, mode)]) {
+      await assert.rejects(async () => {
+        const launched = await start(path);
+        await launched.close();
+      }, /exited before readiness/);
+    }
   });
 
   const outside = join(scratch, 'ag0-outside.txt');
@@ -138,7 +172,9 @@ async function serviceChecks(mode, workspace, start, current) {
   if (linked) {
     await check(mode, 'US-001 reject a linked save target', async () => {
       const original = await readFile(outside);
-      assert.ok([400, 403, 409].includes((await request('save', save(linkedFile, fileBytes))).code));
+      const response = await request('save', save(linkedFile, fileBytes));
+      assert.equal(response.code, 403);
+      assert.equal(response.result.error, 'forbidden');
       assert.deepEqual(await readFile(outside), original);
     });
   }
@@ -175,6 +211,10 @@ async function serviceChecks(mode, workspace, start, current) {
   });
 
   await check(mode, 'Persist pending before restart; retry commits and reopens exact source', async () => {
+    const large = { ...document, bytesBase64: Buffer.alloc(80 * 1024, 97).toString('base64'), lineEndings: 'none' };
+    for (const id of ['ag0-journal-a', 'ag0-journal-b']) {
+      assert.equal((await request('transfer', transfer(id, { document: large }))).code, 200);
+    }
     const pending = await request('transfer', transfer('ag0-pending', { fault: 'defer' }));
     assert.deepEqual(pending, { code: 202, result: { version: 1, status: 'pending', transferId: 'ag0-pending' } });
     assert.equal((await request('document?transferId=ag0-pending')).code, 404);
@@ -182,6 +222,7 @@ async function serviceChecks(mode, workspace, start, current) {
     await assert.rejects(fetch(current.origin));
     current = await start(workspace);
     request = await serviceClient(current);
+    assert.deepEqual((await request('document?transferId=ag0-journal-b')).result.document, large);
     assert.equal((await request('document?transferId=ag0-pending')).code, 404);
     assert.deepEqual((await request('document?transferId=ag0-lost-ack')).result.document, document);
     const received = await request('transfer', transfer('ag0-pending'));

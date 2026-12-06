@@ -1,6 +1,6 @@
 # AG0 architecture decision handoff
 
-**State** · Windows and Ubuntu WSL2 baseline evidence is recorded. Prototype implementation is underway; architecture approval is pending.
+**State** · Windows and Ubuntu WSL2 baseline evidence is recorded. Independent review of the first frozen prototype returned changes required; architecture approval is pending.
 
 **Requirements** · US-001, US-002, US-004, US-005, US-008.
 
