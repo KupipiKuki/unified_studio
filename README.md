@@ -10,7 +10,7 @@ Unified Studio is the integration project for five local-first workbenches. It o
 | CSV Studio | Delimited-file editing, filtering, sorting, charts, and calculations |
 | Structured Studio | Source-linked tree and variable inspection for JSON, XML, and HTML |
 
-This repository is at the planning and verification foundation. AG0 is open. Its evidence will select the launcher and service architecture before production migration begins.
+AG0 selected a browser workbench shell with a Node.js/TypeScript loopback service. The [approved architecture decision](docs/adr/ag0-architecture.md) records the prototype comparison and release limits. MG1 shared contracts are the next migration phase.
 
 ## Start here
 

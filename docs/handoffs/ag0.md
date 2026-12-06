@@ -1,6 +1,6 @@
 # AG0 architecture decision handoff
 
-**State** · Windows and Ubuntu WSL2 baseline evidence is recorded. Independent review of the first frozen prototype returned changes required; architecture approval is pending.
+**State** · AG0 architecture approved on 2026-12-06. See the [approved ADR](../adr/ag0-architecture.md) and [candidate-bound decision](ag0-prototype.md#architecture-gate-decision). MG1 implementation has not started.
 
 **Requirements** · US-001, US-002, US-004, US-005, US-008.
 

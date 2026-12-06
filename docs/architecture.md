@@ -1,6 +1,6 @@
 # Unified Studio architecture and roadmap
 
-**Status** · Proposed baseline. AG0 is open.
+**Status** · AG0 approved. See the [architecture decision](adr/ag0-architecture.md). MG1 implementation has not started.
 
 ## Repository boundaries
 
@@ -10,7 +10,7 @@ The [SysML v2 model](../model/unified-studio.sysml) defines suite elements and r
 
 ## Architecture decision under AG0
 
-The inherited proposal is a local browser shell with a Node.js/TypeScript loopback service and an isolated optional Python worker. Compare it against the current single-file workflow, a static modular shell, and a Python-first local service using the same fixtures and documented host conditions. The PoC should launch pinned apps, transfer a synthetic document, reopen it, save inside an approved workspace, and shut down cleanly. The [AG0 handoff](handoffs/ag0.md) sets the decision evidence and acceptance criteria.
+AG0 selected a local browser shell with a Node.js/TypeScript loopback service and an optional, separate Python execution worker disabled by default. The [AG0 decision](adr/ag0-architecture.md) compares this choice with the single-file workflow, a static modular shell, and a Python-first service. The [AG0 phase record](handoffs/ag0-prototype.md#architecture-gate-decision) identifies the exact candidate, acceptance evidence, and limits.
 
 The launcher should route files by declared workbench capabilities and offer a user override for ambiguous files. Where a local service is selected, it owns workspace access, recoverable saves, and durable transfer state. A workbench owns its parser, editing model, and UI. Existing localStorage and BroadcastChannel behavior is a transitional compatibility surface. Execution remains a separately verified boundary for Notebook. The two new workbenches analyze input as data.
 

@@ -1,6 +1,6 @@
 # AG0 disposable prototype and comparison handoff
 
-**State:** The corrected prototype passed the original regression checks; independent retest found four remaining service contract discrepancies. AG0 remains open. MG1 starts after the architecture decision is recorded.
+**State:** AG0 architecture approved. Independent QA and audit passed for the covered scope of `d907123`. MG1 implementation has not started.
 
 ## Starting point and scope
 
@@ -80,7 +80,12 @@ Rollback for this work: stop the disposable launcher and loopback services, keep
 - **Corrected candidate:** `72fbad06458fea348214cfd459fe3d30f15dce56` (`review/ag0-prototype-2`, tree `a882d8406bebdf4c1a300c5512249bf2bba2ed42`, parent `cb2ba6bea87b19ea7ee35de9e2dc4579445ac8b8`). Independent QA is assigned the same baseline pins and acceptance requirements, with additional checks for the original findings and rollback coverage. The Auditor will review `72fbad0` and its QA report. The shell, launcher, and SysML model blobs are unchanged between the two candidates; both loopback implementations changed.
 - **Independent QA on `72fbad0`: changes required.** Actual model `opencode-go/minimax-m3.1-flash`. The original oversized `413`/connection-close, keep-alive, reserved-ID, and filename findings passed retest. The common verifier counted Windows 33 pass / 2 blocked / 1 unrun and WSL2 35 pass / 1 unrun; Python's self-test passed 47 on each platform. Additional probes found Node's wrong journal-overflow error label and wrong method status on known read routes, and Python's method/authentication ordering and missing UTF-8 validation before save. The original unchanged peers' CRLF-to-LF editor normalization was observed independently; saved suite bytes were compared separately with the fixture. QA exercised standalone rollback for both service modes on both platforms and five unchanged-peer routes on both browsers. XS-02 HTML mode and XS-03 quota/durable acknowledgment were not rerun; carry them forward. Raw QA evidence: OpenCode scratch `ag0-qa2-2026-12-06/QA-REPORT-ag0-prototype-72fbad0.md` (SHA-256 `60b0e56d1304fb2b0e40be8b805b9160477f47ffe7a051671a696d7853acd29f`).
 - The Auditor has the frozen `72fbad0` candidate and its QA report. Both coders have scoped assignments for the remaining service discrepancies. The working phase record links each candidate and later evidence; the frozen snapshot does not embed its own commit hash.
+- **Independent audit on `72fbad0`: changes required.** Actual model `opencode/deepseek-v4.1-flash-free`. The audit confirmed the first round's fixes, wider standalone rollback coverage, and the AG0-only inert execution boundary in the draft ADR. It confirmed the four remaining service defects, and identified early-response framing as an independent retest item. Dual-error status precedence and chunked-body parity are outside the prototype's fixed-length JSON comparison and remain unspecified, not demonstrated parity. The known method response did not execute unauthorized operations; it was an error-classification defect. The audit also upheld the remaining release and decision-evidence gaps.
 - **Third implementation pass:** Node's journal-limit and method responses now match the contract; the Architect also moved the method check after the session guard. The Windows journal probe crossed the 8 MiB limit, returned `507 storage-limit`, left the journal unchanged, and restarted successfully. Evidence: OpenCode scratch `ag0-round3-journal-fb1f6d21-9ead-4bcd-9214-734b9a132394/results.json`. Python now checks sessions before rejecting unsupported methods and validates UTF-8 before save. The coder's self-test passed 49 checks on each platform; evidence is in `ag0-fix-2026-12-06/r3-*.{json,log}`. These checks precede a new freeze and independent review.
+- **Third candidate:** `d907123469b944f301fd504e4e4462286a49d584` (`review/ag0-prototype-3`, tree `6d32a068ecd321e8df7bfd9c747574f3e236224c`, parent `72fbad06458fea348214cfd459fe3d30f15dce56`). Working-copy preflight: 35 pass / 2 blocked / 1 unrun on Windows and 37 pass / 1 unrun on WSL2, with no failed assertions. Reports in OpenCode scratch `ag0-round3-win-a7b273f1-99ad-42a2-8da1-e5328cd37ea2/` and `ag0-round3-wsl-0e111d8b-fd3b-4dfb-81ea-f7635a7c3a73/`. Independent QA is assigned the four corrections and early-response tests on this frozen revision.
+- **Candidate-bound model validation:** The same MontiCore JAR validated the exact `d907123` model blob `7891347144a3d495cb5b88beac07cff69a84590d` (exit `0`, same extended-modeling warnings). A scratch copy differing only by a missing workspace type failed with `0xCOCO002` (exit `-1`). Both exit codes and logs are in OpenCode scratch `ag0-sysml-85cf49e5-b9cd-4479-a8a5-ac82bf9eb086/d907123-validation.json` and `d907123-model*.log`. No SysML model changes were made.
+- **Independent QA on `d907123`: pass for covered behavior.** Actual model `opencode-go/minimax-m3.1-flash`. QA recorded 570 assertion/check entries and 240 observation-only parity rows, with no failed assertions, two blocked Windows linked-file fixtures (`EPERM`), and two unrun static workspace-service checks. It closed the four outstanding service defects and did not reproduce the early-error framing issue. Differing responses to simultaneous body errors and chunked requests remain outside the defined comparison contract. QA retested affected service saves and shutdown on both platforms and carried forward the `72fbad0` standalone and real-UI peer evidence only where the launcher, shell, peers, and fixture inputs were unchanged. QA report: OpenCode scratch `ag0-qa3-2026-12-06/QA-REPORT-ag0-prototype-d907123.md` (SHA-256 `b349c6f0a5af086a9410b9f0edc821b8861a091d0552fea199b9ddd15606f264`).
+- **Independent audit on `d907123`: pass for covered AG0 scope; no candidate change required.** Actual model `opencode/deepseek-v4.1-flash-free`. The audit verified service fix evidence, the split rollback binding, the model validation, and the comparison thresholds. The Architect independently confirmed the candidate tree and parent and recomputed the QA report SHA-256. Method behavior on non-API paths, chunked-body support, and dual-error precedence are unspecified prototype differences; resolve policy and trace coverage in MG1 rather than inferring full parity.
 
 ## Comparison measurement preparation
 
@@ -114,7 +119,7 @@ Static and Node results on `cb2ba6b` (three repetitions per row; milliseconds ex
 
 Raw reports in the same scratch directory: `win-static.json`, `win-node.json`, `wsl-static.json`, and `wsl-node.json`. The static-mode launcher and shell are unchanged in `72fbad0`, so the static measurements carry forward. The loopback implementations changed and were remeasured.
 
-Corrected Node and Python results on `72fbad0` (same units and three repetitions per row). All 24 runs passed; both modes met the peer-navigation and idle-RSS budgets in all four platform/browser combinations. Launcher readiness varied separately from in-browser readiness.
+Corrected Node and Python results on `72fbad0` (same units and three repetitions per row). All 24 runs passed; both modes met the peer-navigation and idle-RSS budgets in all four platform/browser combinations **against the matched loopback control on the same platform and browser**. This does not imply the same budget against `file://` standalone memory. Launcher readiness varied separately from in-browser readiness.
 
 | Platform/browser | Mode | Launcher | Shell cold / warm | Largest peer overhead | Idle / observed peak RSS | Idle RSS overhead |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -129,8 +134,37 @@ Corrected Node and Python results on `72fbad0` (same units and three repetitions
 
 The corrected raw reports are `win-node-72fbad0.json`, `wsl-node-72fbad0.json`, `win-python-72fbad0.json`, and `wsl-python-72fbad0.json` in the same scratch directory. The run sequence was serial; the shared workstation was also available for review work. Treat small differences as descriptive rather than a demonstrated performance advantage.
 
+Third candidate `d907123`: all 24 Node and Python repetitions passed. Each row stayed within the adopted peer-navigation and idle-RSS budgets against the earlier same-platform, same-browser loopback control, reused because its harness and pins were unchanged. Medians are in milliseconds and MiB as above. Static-mode source was unchanged and its earlier results carry forward.
+
+| Platform/browser | Mode | Launcher | Shell cold / warm | Largest peer overhead | Idle / observed peak RSS | Idle RSS overhead |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Windows Chromium | Node | 344 | 164 / 33 | +10 | 868 / 897 | +140 |
+| Windows Chromium | Python | 662 | 126 / 27 | +73 | 866 / 893 | +138 |
+| Windows Firefox | Node | 374 | 680 / 133 | +100 | 1303 / 1333 | +155 |
+| Windows Firefox | Python | 640 | 524 / 124 | +128 | 1309 / 1318 | +161 |
+| WSL2 Chromium | Node | 835 | 134 / 115 | +118 | 1151 / 1170 | +179 |
+| WSL2 Chromium | Python | 1275 | 186 / 213 | +32 | 1112 / 1131 | +140 |
+| WSL2 Firefox | Node | 740 | 365 / 176 | +135 | 1633 / 1659 | +202 |
+| WSL2 Firefox | Python | 1257 | 315 / 339 | +50 | 1611 / 1628 | +180 |
+
+Raw reports are `{win,wsl}-{node,python}-d907123.json` in the same scratch directory. Node's launcher readiness was faster in every measured combination, while neither mode consistently won on browser shell readiness. Treat small RSS differences as descriptive.
+
 ## Offline dependency feasibility
 
 Against the peer origin of `72fbad0`, an Architect probe captured initial HTTPS response bytes into memory, then opened each unchanged peer in a fresh context that could contact only the loopback origin. The browser test fulfilled recorded asset URLs from memory and aborted all other external requests. All twelve Windows/WSL2 × Chromium/Firefox × app checks reached editor readiness; each replay served 31 Notepad, 9 Markdown, or 20 Notebook responses, with no unmatched startup requests. The Markdown check required input to update the preview. This shows startup feasibility with local assets. It does not establish a packaged install, licensing/notice clearance, or offline access to Notebook runtimes and other on-demand assets. The original network-denied baseline failures remain valid for the unchanged apps without replay.
 
 In the measurement scratch directory, `offline-replay.mjs` (SHA-256 `1d0b851cc3a9bd1ec0cf440bd8f4c4a69e6648c6cc7cb6b6817325660dd80500`) and `win-offline-replay.json` / `wsl-offline-replay.json` record the run and per-asset URL, type, byte count, and SHA-256. Asset bytes were not kept or distributed.
+
+## Architecture gate decision
+
+**2026-12-06 · AG0 approved by the Architect (`openai/gpt-6.2-sol`).** The [approved ADR](../adr/ag0-architecture.md) selects the Node.js/TypeScript loopback service with optional Notebook execution kept separate and disabled by default. The decision binds to `d907123469b944f301fd504e4e4462286a49d584`, tree `6d32a068ecd321e8df7bfd9c747574f3e236224c`, the three pinned peers, and the independent QA and audit above. The Architect's final Node method-ordering edit was part of that independently reviewed source.
+
+| Requirement | AG0 evidence accepted | Limits and owner |
+| --- | --- | --- |
+| US-001 | Explicit scratch root, origin/session and outside-path denial, linked ancestor rejection, save/reopen and clean shutdown | Windows file-link fixture blocked by `EPERM`. WSL2 linked-file denial passed. Suite service owner retains the Windows control before making that release claim. |
+| US-002 | Save and shutdown reverified on `d907123`; standalone launch/reopen and original hash preservation carried forward from `72fbad0` on unchanged inputs | Keep original pinned launch paths through migration; rollback exercise does not establish exact CRLF editor display. |
+| US-004 | Exact suite bytes and metadata, failed-save preservation and no duplicate after acknowledgment loss; five legacy routes exercised on unchanged input | Peer route evidence is scoped. Notebook/Notepad retain XS-02 and other peer fidelity obligations. US-003 is not closed here. |
+| US-005 | Inert opening and transfer, no execution API, proposed separate worker without workspace authority | Runtime isolation, cancellation, and limits remain MG6 verification. `AG0-NB-INERT` is a documented prototype-only fixture, separate from the baseline manifest. |
+| US-008 | Same-revision Windows/WSL2 Chromium and Firefox results, same-model validation, and comparative startup/RSS evidence | Hosted CI, native Linux, Windows packaging, offline install and licensing claims remain open. |
+
+The blocked Windows linked-file case is accepted as an architecture evidence limitation; it is not a release exception. The ownership and closure evidence for XS-01 through XS-03 and Notepad reload retention remain as listed above. MG1 should trace the shared error and status contract, add a bounded-journal label regression to the common suite, and remove stale Python `501` documentation when carrying prototype material forward. Independent QA covered the journal label, and the frozen verifier already asserts invalid UTF-8 save denial. These follow-ups do not change the reviewed prototype or this decision.
