@@ -1,10 +1,14 @@
 # AG0 architecture decision handoff
 
-**State** · Ready for baseline preparation. Architecture approval is pending.
+**State** · Windows and Ubuntu WSL2 baseline evidence is recorded. Prototype implementation is underway; architecture approval is pending.
 
 **Requirements** · US-001, US-002, US-004, US-005, US-008.
 
 **Inputs** · [Architecture](../architecture.md), [application pins and transfer fixtures](cross-studio.md), [SysML verification trace](../../model/README.md).
+
+**Evidence** · [Baseline preparation record](ag0-baseline.md), [synthetic fixture corpus and procedures](ag0-fixtures.md).
+
+**Next work** · [Disposable prototype and comparison handoff](ag0-prototype.md).
 
 ## Work
 

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>AG0 Suite Prototype</title></head>
+<body>
+  <main>
+    <h1>AG0 Suite Prototype</h1>
+    <p id="mode">Loading configuration…</p>
+    <nav aria-label="Pinned standalone applications">
+      <a id="open-notepad" data-test="open-notepad" target="_blank" rel="noopener">Open Notepad Studio</a>
+      <a id="open-markdown" data-test="open-markdown" target="_blank" rel="noopener">Open Markdown Studio</a>
+      <a id="open-notebook" data-test="open-notebook" target="_blank" rel="noopener">Open Notebook Studio</a>
+    </nav>
+    <section>
+      <h2>Transfer</h2>
+      <label>Fixture <select id="fixture"><option value="AG0-TF-03">AG0-TF-03 (Markdown)</option><option value="AG0-NB-INERT">AG0-NB-INERT (inert Notebook source)</option></select></label>
+      <button id="send" data-test="send-transfer">Send exact fixture bytes</button>
+      <button id="reopen" data-test="reopen-transfer">Reopen committed source</button>
+      <p id="transfer-status" role="status"></p>
+      <pre id="source" data-test="document-source"></pre>
+      <pre id="metadata" data-test="document-metadata"></pre>
+    </section>
+    <section>
+      <h2>Workspace save</h2>
+      <label>Filename <input id="filename" value="ag0-rt-02.txt"></label>
+      <button id="save" data-test="save-file">Save AG0-RT-02 bytes</button>
+      <button id="load-file" data-test="load-file">Load saved bytes</button>
+      <p id="save-status" role="status"></p>
+    </section>
+    <section>
+      <h2>Notebook source (inert)</h2>
+      <button id="load-notebook" data-test="load-notebook">Load inert Notebook source</button>
+      <pre id="notebook-source" data-test="notebook-source"></pre>
+      <p>Execution boundary: this suite UI only displays source as text; it has no execution endpoint. Execution is a separate, explicitly authorized boundary.</p>
+      <button id="execute" data-test="execute-notebook" disabled>Execution unavailable</button>
+    </section>
+    <p id="errors" role="alert"></p>
+  </main>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
