@@ -1,0 +1,34 @@
+# Unified Studio architecture and roadmap
+
+**Status** · Proposed baseline. AG0 is open.
+
+## Repository boundaries
+
+This repository owns the suite launcher, integration adapters, contracts and shared services selected at AG0, multi-app verification, CSV Studio, and Structured Studio. Each existing Studio keeps its source, standalone releases, remediation evidence, and app-specific tests in its own repository. Integrate by pinned revision and an explicit adapter. Check the upstream license and required notices before importing code or distributing app artifacts.
+
+The [SysML v2 model](../model/unified-studio.sysml) defines suite elements and requirement IDs. The [verification trace](../model/README.md) maps each requirement to its handoff and planned acceptance evidence. The model describes intended architecture and requirements. Evidence records establish which claims have been verified.
+
+## Architecture decision under AG0
+
+The inherited proposal is a local browser shell with a Node.js/TypeScript loopback service and an isolated optional Python worker. Compare it against the current single-file workflow, a static modular shell, and a Python-first local service using the same fixtures and documented host conditions. The PoC should launch pinned apps, transfer a synthetic document, reopen it, save inside an approved workspace, and shut down cleanly. The [AG0 handoff](handoffs/ag0.md) sets the decision evidence and acceptance criteria.
+
+The launcher should route files by declared workbench capabilities and offer a user override for ambiguous files. Where a local service is selected, it owns workspace access, recoverable saves, and durable transfer state. A workbench owns its parser, editing model, and UI. Existing localStorage and BroadcastChannel behavior is a transitional compatibility surface. Execution remains a separately verified boundary for Notebook. The two new workbenches analyze input as data.
+
+The shared contract must preserve source bytes or declared encoding and line endings, document identity, format/language, revision, and dirty state. A successful save or transfer status requires the corresponding durable write. Recovery and replay must cover interruption between receipt, write, and receipt acknowledgment. Route new work through the [cross-Studio verification handoff](handoffs/cross-studio.md).
+
+## Migration gates
+
+| Gate | Scope | Exit evidence |
+| --- | --- | --- |
+| AG0 | Architecture decision | Reproduced baselines, comparable prototype evidence, approved ADR, trust model, and rollback path |
+| MG1 | Shared contracts | Versioned document, workspace, transfer, error, and capability contracts with fixtures across the three legacy apps |
+| MG2 | Modular extraction | Pinned legacy behavior and standalone parity before and after extracting modules |
+| MG3 | Launcher and chosen service | Startup/shutdown, local workspace access, permissions and origin checks, packaging and offline behavior measured |
+| MG4 | Workbench integration | One workbench at a time with known fallback and behavior parity evidence |
+| MG5 | Shared workspace and transfers | Recoverable writes, durable acknowledgments, duplicate prevention, conflict handling, and legacy interoperability |
+| MG6 | Execution and resilience | Notebook isolation, cancellation and resource bounds, recovery, and representative file-size tests |
+| MG7 | Release and rollback | Packaged install or documented setup, upgrade and rollback rehearsal, release test evidence |
+
+Start legacy integration with Notepad as the pilot. Proceed to Markdown and then Notebook after each preceding integration gate is met. CSV and Structured workbench prototypes can use synthetic fixtures while the shared contracts are being defined, with integration decisions tied to the architecture. Additional workbenches remain research candidates.
+
+This plan carries forward the architecture addendum in the [Notebook Studio remediation plan](https://github.com/KupipiKuki/notebook_studio/blob/c5b76606cab0744fb2116a77a10fe8ae6b855b45/notebook_studio_remediation_plan.md) and the [Notepad Studio remediation plan](https://github.com/KupipiKuki/notepad_studio/blob/f9e0dedc13b3902e617e8df8307acccbfcc91a49/notepad_studio_remediation_plan.md). Standalone remediation gates stay with their originating projects.
