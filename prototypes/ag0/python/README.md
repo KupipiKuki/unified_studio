@@ -59,6 +59,19 @@ decide the first successful write path).
 - `Host` must equal the exact `127.0.0.1:<port>` (DNS-rebinding guard); any mismatched `Origin` → 403;
   POST requires the shell origin exactly; all `/api/` requests require the per-run `X-AG0-Session`
   token (constant-time compare); no CORS headers anywhere; unknown `/api/*` routes 404/405/501 with JSON.
+- `POST`/`GET` version-1 operations only. Any other method is routed through the
+  full Host/Origin/session guard instead of the `BaseHTTPRequestHandler` `501`
+  short-circuit (QA round-2 correction F-C): known operation + valid session →
+  `405 method-not-allowed`; missing/invalid session → `401 unauthorized` first;
+  unknown path → `404 not-found`. A closing response on such a request discards a
+  declared body with the same byte/time bound before answering; if any request body
+  would remain unread at response time, the response declares `Connection: close`
+  instead of risking keep-alive framing.
+- Save payloads are validated as UTF-8 **before** any filesystem replacement
+  (QA round-2 correction F-D, mirroring the service's transfer path and the Node
+  service): non-UTF-8 `bytesBase64` → `400 bad-request` (detail `save-utf8`), no file
+  created, existing workspace bytes untouched; valid UTF-8 (multi-byte, CRLF) saves
+  and reloads verbatim.
 - Document validation per contract v2: `[A-Za-z0-9_-]{1,64}` ids, revisions capped at
   `9007199254740991` (JS safe max), `format` matching `[A-Za-z0-9._-]{1,32}`, exact key set,
   `encoding:"utf-8"`, explicit `lf|crlf|none`, canonical padded base64 decoding to valid UTF-8.
@@ -122,7 +135,12 @@ added **H1** non-destructive start-up write probe (pre-existing files intact, no
 **H2** symlink/junction refusal in an intermediate `--workspace` component, **H3** runtime root
 revalidation (link swapped over the approved root → API 403, decoy untouched, service alive),
 **H4** journal > 128 KiB surviving restart, **H5** 8 MiB journal cap answering `507 storage-limit`
-with the journal byte-identical. Exit code 0 ⇔ no FAIL. `--keep` retains scratch evidence.
+with the journal byte-identical. The round-2 correction added: **D14** unsupported methods
+(PUT/DELETE/OPTIONS/PATCH/TRACE) pass the standard guards — `401` unauthenticated, `405` after
+auth on known operations, `404` unknown paths, no `501`, raw PUT-with-body answered by a clean
+close (F-C); **E10** non-UTF-8 save payloads refused `400` before replacement with existing files
+intact and valid UTF-8 round-trips preserved (F-D); D-405 now pins `405` (previously `501`-tolerant).
+Exit code 0 ⇔ no FAIL. `--keep` retains scratch evidence.
 
 ## Evidence (this contribution, corrections included)
 
@@ -144,6 +162,26 @@ with the journal byte-identical. Exit code 0 ⇔ no FAIL. `--keep` retains scrat
     35/35 on both platforms; `probe-http.mjs` python 5/5 (H3 was failing) and node 5/5 on both
     platforms; `probe-rollback.mjs` 22/22 (Windows). Targeted repro `ag0-repro.mjs`: 24/24 (Windows
     and WSL2). Artifacts: `C:\Users\jmc53\AppData\Local\Temp\opencode\ag0-fix-2026-12-06\`.
+- Round-2 correction run (F-C unsupported methods / F-D save UTF-8, working copy over frozen
+  candidate `72fbad0`):
+  - `selftest.py` (now 49 checks incl. D14/E10 and a 501-free D-405): Windows `PASS=49`, WSL2
+    `PASS=49`, exit 0. Against the frozen `72fbad0` sources the same suite gives `FAIL=3, PASS=46`
+    on Windows (D-405, D14, E10 — with raw evidence of the old `501`, the timed-out raw PUT, and
+    the non-UTF-8 file written plus existing bytes clobbered).
+  - QA round-2 probes re-run (unmodified, outside the candidate): `qa2-utf8.mjs` python 4/4 both
+    platforms (was 2/4); `qa2-parity.mjs` python: `method-put-on-save`/`method-put-on-transfer` →
+    `405 method-not-allowed`, `method-put-on-save-nosession`/`trace` → `401 unauthorized` first,
+    `b64-non-utf8` → `400 bad-request`, unknown ops → `404` (both platforms); `qa2-framing.mjs`
+    python 11/11 both platforms; round-1 `probe-service.mjs` python 35/35 and `probe-http.mjs`
+    python 5/5 both platforms retained; `ag0-repro.mjs` 24/24 (Windows) retained.
+  - Shared `verify.mjs` at this tree: python and static modes fully pass on both platforms,
+    including the new `Unsupported methods use the shared error after session validation` check and
+    the non-UTF-8 save assertion inside `US-004 preserve CRLF and original file on failed save`;
+    Windows python run = pass with 2 environment-blocked linked-file controls, 1 static unrun. The
+    single remaining verifier failure on both platforms is the **node** mode unsupported-method row
+    (frozen Node answers `405` before session validation; contract requires `401` first) — Node
+    parity is the primary coder's lane, listed here as observation only.
+  - Artifacts: `C:\Users\jmc53\AppData\Local\Temp\opencode\ag0-fix-2026-12-06\r3-*.{json,log}`.
 - Model disclosure (role: coder on assigned paths): provider `alibaba-token-plan`, model
   `qwen3.8-flash` (Qwen3.8 Flash); original implementation 2026-12-05/06 and the F1–F4 + audit
   correction round 2026-12-06 were produced in that model's sessions.

@@ -1,6 +1,6 @@
 # AG0 disposable prototype and comparison handoff
 
-**State:** First frozen prototype reviewed; corrections are underway. AG0 remains open. MG1 starts after the architecture decision is recorded.
+**State:** The corrected prototype passed the original regression checks; independent retest found four remaining service contract discrepancies. AG0 remains open. MG1 starts after the architecture decision is recorded.
 
 ## Starting point and scope
 
@@ -77,6 +77,10 @@ Rollback for this work: stop the disposable launcher and loopback services, keep
 - **Model validator follow-up:** The Auditor was blocked at review time. The Architect subsequently ran [MontiCore SysMLv2Tool](https://github.com/MontiCore/sysmlv2) `7.10.0-SNAPSHOT` (Java Temurin `25.0.5.1`, JAR SHA-256 `c495de1da16c16eefd707be8270119a5a92e085f435d8f767bc88dd0490386b3`) with `java -jar MCSysMLv2.jar -i unified-studio.sysml -ex` on the exact `cb2ba6b` model blob `7891347144a3d495cb5b88beac07cff69a84590d`. It exited `0` with no errors and warnings about abstract parts without ports or explicit behavior. A control referring to a nonexistent part definition produced semantic error `0xCOCO002` and exited `-1`. The working model still has the same blob hash. Logs: OpenCode scratch `ag0-sysml-85cf49e5-b9cd-4479-a8a5-ac82bf9eb086/model.log` and `negative-control.log`. The validation evidence is available for the next audit; it does not resolve the prototype behavior findings.
 - **Node correction preflight (working copy):** Windows returned 13 passes and one blocked file-link fixture (`EPERM`); WSL2 returned 14 passes. This includes the shared error, oversized `413` response before closure, linked-workspace-ancestor denial, browser, and restart checks with a transfer journal larger than a single request. Evidence: OpenCode scratch `ag0-parity-win-node-3aa6b9d8-aead-472f-a04e-2c6d549b429d/results.json` and `ag0-parity-wsl-node-0526bf2c-135a-455e-8a93-17406ee130c5/results.json`. This is not an independent QA verdict.
 - **Python correction preflight (working copy):** The secondary coder addressed HTTP framing, shared input rules, workspace-path revalidation and the bounded journal. The updated self-test reported 47 passes on both platforms. The shared verifier returned Windows 33 pass / 2 blocked / 1 unrun and WSL2 35 pass / 1 unrun, with no failed assertions. The coder's runs of the existing QA probes also passed, but remain implementation evidence. Raw results: OpenCode scratch `ag0-fix-2026-12-06/`. The original independent D7 failure at `cb2ba6b` stays in the earlier candidate's record.
+- **Corrected candidate:** `72fbad06458fea348214cfd459fe3d30f15dce56` (`review/ag0-prototype-2`, tree `a882d8406bebdf4c1a300c5512249bf2bba2ed42`, parent `cb2ba6bea87b19ea7ee35de9e2dc4579445ac8b8`). Independent QA is assigned the same baseline pins and acceptance requirements, with additional checks for the original findings and rollback coverage. The Auditor will review `72fbad0` and its QA report. The shell, launcher, and SysML model blobs are unchanged between the two candidates; both loopback implementations changed.
+- **Independent QA on `72fbad0`: changes required.** Actual model `opencode-go/minimax-m3.1-flash`. The original oversized `413`/connection-close, keep-alive, reserved-ID, and filename findings passed retest. The common verifier counted Windows 33 pass / 2 blocked / 1 unrun and WSL2 35 pass / 1 unrun; Python's self-test passed 47 on each platform. Additional probes found Node's wrong journal-overflow error label and wrong method status on known read routes, and Python's method/authentication ordering and missing UTF-8 validation before save. The original unchanged peers' CRLF-to-LF editor normalization was observed independently; saved suite bytes were compared separately with the fixture. QA exercised standalone rollback for both service modes on both platforms and five unchanged-peer routes on both browsers. XS-02 HTML mode and XS-03 quota/durable acknowledgment were not rerun; carry them forward. Raw QA evidence: OpenCode scratch `ag0-qa2-2026-12-06/QA-REPORT-ag0-prototype-72fbad0.md` (SHA-256 `60b0e56d1304fb2b0e40be8b805b9160477f47ffe7a051671a696d7853acd29f`).
+- The Auditor has the frozen `72fbad0` candidate and its QA report. Both coders have scoped assignments for the remaining service discrepancies. The working phase record links each candidate and later evidence; the frozen snapshot does not embed its own commit hash.
+- **Third implementation pass:** Node's journal-limit and method responses now match the contract; the Architect also moved the method check after the session guard. The Windows journal probe crossed the 8 MiB limit, returned `507 storage-limit`, left the journal unchanged, and restarted successfully. Evidence: OpenCode scratch `ag0-round3-journal-fb1f6d21-9ead-4bcd-9214-734b9a132394/results.json`. Python now checks sessions before rejecting unsupported methods and validates UTF-8 before save. The coder's self-test passed 49 checks on each platform; evidence is in `ag0-fix-2026-12-06/r3-*.{json,log}`. These checks precede a new freeze and independent review.
 
 ## Comparison measurement preparation
 
@@ -108,4 +112,25 @@ Static and Node results on `cb2ba6b` (three repetitions per row; milliseconds ex
 | WSL2 Firefox | Static | 480 | 240 / 142 | +12 | 1578 / 1595 | +146 |
 | WSL2 Firefox | Node | 709 | 324 / 159 | +52 | 1642 / 1661 | +211 |
 
-Raw reports in the same scratch directory: `win-static.json`, `win-node.json`, `wsl-static.json`, and `wsl-node.json`. Python measurements await the corrected revision. Carry these Static and Node measurements forward only if their measured source files are unchanged.
+Raw reports in the same scratch directory: `win-static.json`, `win-node.json`, `wsl-static.json`, and `wsl-node.json`. The static-mode launcher and shell are unchanged in `72fbad0`, so the static measurements carry forward. The loopback implementations changed and were remeasured.
+
+Corrected Node and Python results on `72fbad0` (same units and three repetitions per row). All 24 runs passed; both modes met the peer-navigation and idle-RSS budgets in all four platform/browser combinations. Launcher readiness varied separately from in-browser readiness.
+
+| Platform/browser | Mode | Launcher | Shell cold / warm | Largest peer overhead | Idle / observed peak RSS | Idle RSS overhead |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Windows Chromium | Node | 302 | 136 / 28 | +9 | 873 / 901 | +145 |
+| Windows Chromium | Python | 605 | 140 / 27 | +7 | 867 / 894 | +139 |
+| Windows Firefox | Node | 293 | 548 / 117 | +110 | 1318 / 1325 | +170 |
+| Windows Firefox | Python | 641 | 508 / 123 | +77 | 1309 / 1322 | +161 |
+| WSL2 Chromium | Node | 711 | 103 / 94 | +7 | 1150 / 1169 | +178 |
+| WSL2 Chromium | Python | 1307 | 188 / 217 | +70 | 1115 / 1135 | +143 |
+| WSL2 Firefox | Node | 765 | 393 / 182 | +77 | 1640 / 1663 | +209 |
+| WSL2 Firefox | Python | 1309 | 347 / 333 | +90 | 1620 / 1637 | +189 |
+
+The corrected raw reports are `win-node-72fbad0.json`, `wsl-node-72fbad0.json`, `win-python-72fbad0.json`, and `wsl-python-72fbad0.json` in the same scratch directory. The run sequence was serial; the shared workstation was also available for review work. Treat small differences as descriptive rather than a demonstrated performance advantage.
+
+## Offline dependency feasibility
+
+Against the peer origin of `72fbad0`, an Architect probe captured initial HTTPS response bytes into memory, then opened each unchanged peer in a fresh context that could contact only the loopback origin. The browser test fulfilled recorded asset URLs from memory and aborted all other external requests. All twelve Windows/WSL2 × Chromium/Firefox × app checks reached editor readiness; each replay served 31 Notepad, 9 Markdown, or 20 Notebook responses, with no unmatched startup requests. The Markdown check required input to update the preview. This shows startup feasibility with local assets. It does not establish a packaged install, licensing/notice clearance, or offline access to Notebook runtimes and other on-demand assets. The original network-denied baseline failures remain valid for the unchanged apps without replay.
+
+In the measurement scratch directory, `offline-replay.mjs` (SHA-256 `1d0b851cc3a9bd1ec0cf440bd8f4c4a69e6648c6cc7cb6b6817325660dd80500`) and `win-offline-replay.json` / `wsl-offline-replay.json` record the run and per-asset URL, type, byte count, and SHA-256. Asset bytes were not kept or distributed.

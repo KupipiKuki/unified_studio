@@ -8,10 +8,10 @@
 | --- | --- | --- |
 | Existing single-file workflow | Exact standalone apps run when connected, and this is the rollback path. All three pinned apps failed readiness without their CDN dependencies. | No common approved-workspace service was observed. Keep the pinned transfer defects and unsupported operations visible. |
 | Static modular shell | The shell reopens synthetic transfers in browser storage and downloads exact bytes. Its measured navigation and RSS were within budget on the first frozen revision. | It cannot claim a verified common workspace write with the implemented download path. Pinned peer assets were not packaged for offline operation. |
-| Python-first loopback | Demonstrated approved-workspace save and reopen and the prototype's interruption cases on selected controls. | Independent QA and audit found contract, workspace, and restart defects on the first frozen revision. Resolve and retest; measure the corrected revision. |
-| Node.js/TypeScript loopback | Node prototype demonstrated workspace and transfer behavior; first frozen startup and RSS were within budget. | Retest shared API corrections and remeasure affected sources. The optional Python worker and production TypeScript integration have not been exercised. |
+| Python-first loopback | Demonstrated approved-workspace save/reopen and the prototype interruption cases. The corrected revision met peer navigation and idle RSS budgets. | Independently retest the contract, workspace, and restart defects found on the first frozen revision. |
+| Node.js/TypeScript loopback | Demonstrated workspace and transfer behavior; the corrected revision met peer navigation and idle RSS budgets. Launcher readiness was faster than Python in all four measured platform/browser combinations. | Independently retest shared API corrections. The optional Python worker and production TypeScript integration have not been exercised. |
 
-Use the [adopted weights and thresholds](../handoffs/ag0-prototype.md#acceptance-and-evidence). Keep incomplete categories unscored and report mandatory checks separately. No combined scores are recorded while independent retest and comparison measurements are outstanding.
+Use the [adopted weights and thresholds](../handoffs/ag0-prototype.md#acceptance-and-evidence) and [measured startup and RSS comparison](../handoffs/ag0-prototype.md#comparison-measurement-preparation). Keep incomplete categories unscored and report mandatory checks separately. No combined scores are recorded while independent retest and packaging evidence are outstanding.
 
 ## Proposed interface and trust boundaries
 
@@ -21,7 +21,7 @@ Opening, previewing, or transferring a Notebook displays its cells as data. A fu
 
 ## Packaging, migration, and rollback
 
-The unchanged peer blobs require CDN assets even when served from loopback. An offline candidate needs a separate packaging test with locally pinned assets and recorded provenance and notices. The peers contain GPL v3 license text and ISC package metadata; resolve the applicable terms and required notices before distribution. Native Linux packaging, Windows install portability, and a green hosted Linux workflow are separate evidence from the current WSL2 and Windows test runs.
+The unchanged peer blobs require CDN assets even when served from loopback. An [offline replay experiment](../handoffs/ag0-prototype.md#offline-dependency-feasibility) reached editor readiness using captured local response bytes in all twelve checks; it did not exercise a distributable bundle or assets loaded later. An offline candidate needs a packaging test with locally pinned assets and recorded provenance and notices. The peers contain GPL v3 license text and ISC package metadata; resolve the applicable terms and required notices before distribution. Native Linux packaging, Windows install portability, and a green hosted Linux workflow are separate evidence from the current WSL2 and Windows test runs.
 
 After a decision, estimate migration by workbench and gate: contract work first, then the Notepad pilot, followed by Markdown and Notebook. Quantify the launcher/service, packaging, peer-compatibility, and rollback work once the chosen option and owners are known. No effort estimate is approved in this draft.
 

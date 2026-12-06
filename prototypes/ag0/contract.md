@@ -18,7 +18,7 @@ A document is `{"id":"ag0-document","revision":1,"format":"markdown","encoding":
 
 `format` matches `[A-Za-z0-9._-]{1,32}`. A revision is a positive integer no greater than `9007199254740991`. Limit the serialized transfer journal to 8 MiB and check size before replacing it. Read the same limit on restart; if the next record would exceed it, leave the previous state intact and return `507 storage-limit`.
 
-These status/error pairs are shared across service modes. The response is a JSON object with `error`; an optional `detail` may describe the cause. An HTTP/1.1 response that closes its connection must declare `Connection: close`. A simulated dropped acknowledgment intentionally sends no response.
+These status/error pairs are shared across service modes. The response is a JSON object with `error`; an optional `detail` may describe the cause. Apply the workspace origin and session checks to API requests before classifying an unsupported method. An HTTP/1.1 response that closes its connection must declare `Connection: close`. A simulated dropped acknowledgment intentionally sends no response.
 
 | Status and error | Condition |
 | --- | --- |
@@ -38,7 +38,7 @@ These status/error pairs are shared across service modes. The response is a JSON
 | --- | --- |
 | `POST /api/v1/transfer` | `{version:1,transferId,document}`; return `200 {version:1,status:"committed",transferId,document}` after persistent commit. A retry with identical data returns the same record; different data for the same ID returns `409 {error:"conflict"}`. |
 | `GET /api/v1/document?transferId=...` | Return the same committed record, or `404 {error:"not-found"}` if absent or pending. |
-| `POST /api/v1/save` | `{version:1,name,bytesBase64}`; return `200 {version:1,status:"saved",name}` only after replacing the file successfully. |
+| `POST /api/v1/save` | `{version:1,name,bytesBase64}`; require canonical Base64 that decodes to valid UTF-8, and write those bytes unchanged. Return `200 {version:1,status:"saved",name}` only after replacing the file successfully. |
 | `GET /api/v1/file?name=...` | Return `200 {version:1,name,bytesBase64}` if present. |
 
 For the comparison runner only, the transfer POST accepts `fault:"defer"` (persist pending and return `202 {version:1,status:"pending",transferId}` without exposing a committed record) and `fault:"drop-ack"` (commit then close the connection without a response). Retrying without a fault commits pending data or returns the original committed record. The save POST accepts `fault:"fail-save"` (return `503 {error:"save-failed"}` before replacement). Report operational errors without a success response.

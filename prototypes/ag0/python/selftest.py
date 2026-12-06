@@ -345,7 +345,8 @@ def make_defense_checks(s):
         st_unknown, _, p_unknown = request(s.port, "GET", "/api/v1/execute", token=s.token)
         body_ok = json_of(p_get).get("error") == "method-not-allowed"
         exec_ok = st_unknown == 404 and json_of(p_unknown) == {"error": "not-found"}
-        return (st_get == 405 and body_ok and st_put_raw in (501, 405) and exec_ok), \
+        # Correction F-C: no framework 501 remains for a known operation.
+        return (st_get == 405 and body_ok and st_put_raw == 405 and exec_ok), \
             f"GET-transfer={st_get} PUT={st_put_raw} /api/v1/execute={st_unknown}"
 
     def d_extra_params():
@@ -368,6 +369,81 @@ def make_defense_checks(s):
             first = sock.recv(2048).split(b"\r\n", 1)[0]
         return b"400" in first, f"status line: {first.decode(errors='replace')}"
 
+    def d14_unsupported_methods():
+        # Correction F-C: every method goes through the service guards; no
+        # framework 501 short-circuit.  Known operations answer 401 first
+        # when unauthenticated and 405 after auth; unknown paths 404; and an
+        # unsupported verb carrying a body is answered with a clean close.
+        import http.client
+        import socket
+
+        def call(method, path, *, token=True, origin=None, body=None):
+            conn = http.client.HTTPConnection("127.0.0.1", s.port, timeout=8)
+            try:
+                headers = {"Origin": origin if origin is not None else s.origin}
+                if token:
+                    headers["X-AG0-Session"] = s.token
+                if body is not None:
+                    headers["Content-Type"] = "application/json"
+                conn.request(method, path, body=body, headers=headers)
+                resp = conn.getresponse()
+                payload = resp.read()
+                try:
+                    err = json_of(payload).get("error")
+                except Exception:
+                    err = None
+                return resp.status, err
+            finally:
+                conn.close()
+
+        cases = [
+            (("PUT", "/api/v1/save", {"body": '{"version":1}'}), (405, "method-not-allowed")),
+            (("PUT", "/api/v1/save", {"token": False, "body": '{"version":1}'}), (401, "unauthorized")),
+            (("PUT", "/api/v1/transfer", {"body": '{"version":1}'}), (405, "method-not-allowed")),
+            (("DELETE", "/api/v1/document?transferId=tf03", {}), (405, "method-not-allowed")),
+            (("OPTIONS", "/api/v1/file?name=ag0-rt-02-crlf.txt", {}), (405, "method-not-allowed")),
+            (("PATCH", "/api/v1/unknown-op", {"body": '{"version":1}'}), (404, "not-found")),
+            (("TRACE", "/api/v1/whatever", {"token": False}), (401, "unauthorized")),
+            (("PUT", "/config.json", {"token": False}), (405, "method-not-allowed")),
+            (("PUT", "/", {"token": False}), (405, "method-not-allowed")),
+            (("PUT", "/nope", {"token": False}), (404, "not-found")),
+            (("PUT", "/api/v1/save", {"origin": PEER, "body": '{"version":1}'}), (403, "forbidden")),
+        ]
+        fails = []
+        seen_statuses = []
+        for args, want in cases:
+            method, path = args[0], args[1]
+            got = call(method, path, **args[2])
+            seen_statuses.append(got[0])
+            if got != want:
+                fails.append(f"{method} {path} -> {got[0]}/{got[1]} want {want[0]}/{want[1]}")
+        if 501 in seen_statuses:
+            fails.append("501 surfaced")
+        body = b'{"version":1,"pad":"' + b"P" * 4096 + b'"}'
+        head = (f"PUT /api/v1/save HTTP/1.1\r\nHost: 127.0.0.1:{s.port}\r\nOrigin: {s.origin}\r\n"
+                f"X-AG0-Session: {s.token}\r\nContent-Type: application/json\r\n"
+                f"Content-Length: {len(body)}\r\n\r\n").encode("ascii") + body
+        data = b""
+        outcome = "ok"
+        try:
+            with socket.create_connection(("127.0.0.1", s.port), timeout=8) as sock:
+                sock.sendall(head)
+                while True:
+                    d = sock.recv(65536)
+                    if not d:
+                        break
+                    data += d
+        except OSError as exc:
+            outcome = f"reset {exc.__class__.__name__}: {exc}"
+        raw_clean = (outcome == "ok" and data.startswith(b"HTTP/1.1 405")
+                     and b"connection: close" in data.lower())
+        if not raw_clean:
+            fails.append(f"raw PUT+body: {outcome}/{data[:40].decode(errors='replace')!r}")
+        st_after, _, _ = request(s.port, "GET", "/config.json")
+        ok = not fails and st_after == 200
+        return ok, (f"violations: {fails or 'none'}; follow-up GET /config.json={st_after}; "
+                    f"raw PUT-with-body answered cleanly ({outcome})")
+
     return [
         ("C1 /config.json shape (version/mode=python/peerOrigin/sessionToken, no CORS)", c1_config),
         ("C2 Host header must be exact loopback (API/static/POST all 403)", c2_host_mismatch),
@@ -375,8 +451,9 @@ def make_defense_checks(s):
         ("C4 Origin defenses: POST needs exact shell origin; wrong origin 403", c4_origin),
         ("C5 no CORS headers on API/config responses", c5_no_cors_all),
         ("D-extra strict query parameters (400)", d_extra_params),
-        ("D-405/501 method and unknown-route JSON errors; /api/v1/execute absent", d7_405_and_501),
+        ("D-405 method and unknown-route JSON errors; /api/v1/execute absent (no 501)", d7_405_and_501),
         ("D-framing missing Content-Length on POST -> 400", missing_cl),
+        ("D14 unsupported methods pass guards: 401 before auth, 405 after, unknown paths 404, no 501 (F-C)", d14_unsupported_methods),
     ]
 
 
@@ -857,6 +934,43 @@ def make_save_checks(s):
         ok = st == 404 and json_of(payload) == {"error": "not-found"}
         return ok, f"missing file -> {st} {payload.decode()}"
 
+    def e11_save_utf8():
+        # Correction F-D: save bytes must decode as UTF-8 before any
+        # replacement (contract "UTF-8 bytes"; matches the service's own
+        # transfer path and the Node service).  A refusal must not create a
+        # file and must not alter existing workspace data.
+        bad_b64 = base64.b64encode(b"\xff\xfe\x41\x80").decode("ascii")
+        st_bad, _, p_bad = request(s.port, "POST", "/api/v1/save",
+                                   body={"version": 1, "name": "ag0-badutf8.txt", "bytesBase64": bad_b64},
+                                   token=s.token, origin=s.origin)
+        obj_bad = json_of(p_bad)
+        absent = not os.path.lexists(os.path.join(s.workspace, "ag0-badutf8.txt"))
+        st_clobber, _, _ = request(s.port, "POST", "/api/v1/save",
+                                   body={"version": 1, "name": "ag0-rt-02-crlf.txt", "bytesBase64": bad_b64},
+                                   token=s.token, origin=s.origin)
+        with open(os.path.join(s.workspace, "ag0-rt-02-crlf.txt"), "rb") as fh:
+            intact = fh.read() == b"alpha\r\nbeta gamma\r\n"  # bytes committed by e3_resave
+        uni = "héllo \u2192 漢字\r\n".encode("utf-8")
+        st_uni, _, _ = request(s.port, "POST", "/api/v1/save",
+                               body={"version": 1, "name": "ag0-utf8-ok.txt",
+                                     "bytesBase64": base64.b64encode(uni).decode("ascii")},
+                               token=s.token, origin=s.origin)
+        st_get, _, p_get = request(s.port, "GET", "/api/v1/file?name=ag0-utf8-ok.txt",
+                                   token=s.token, origin=s.origin)
+        try:
+            roundtrip = base64.b64decode(json_of(p_get)["bytesBase64"]) == uni
+        except Exception:
+            roundtrip = False
+        saved_names.append("ag0-utf8-ok.txt")
+        leftovers = [n for n in os.listdir(s.workspace) if n.startswith(".ag0-tmp-")]
+        ok = (st_bad == 400 and obj_bad.get("error") == "bad-request" and absent
+              and st_clobber == 400 and intact and st_uni == 200 and st_get == 200
+              and roundtrip and not leftovers)
+        return ok, (f"non-UTF-8 save={st_bad} {obj_bad.get('error')}; file absent={absent}; "
+                    f"clobber attempt={st_clobber}, original intact={intact}; "
+                    f"valid UTF-8 (incl. CRLF+multibyte) saves+reloads={st_uni}/{st_get} rt={roundtrip}; "
+                    f"temps={leftovers or 'none'}")
+
     return [
         ("E1 POST save AG0-RT-02 CRLF -> 200 saved; on-disk bytes exact", e1_save_crlf),
         ("E2 GET file returns identical bytes", e2_get_file),
@@ -867,6 +981,7 @@ def make_save_checks(s):
         ("E7 symlink/junction workspace root -> start refused (exit 2)", e7_link_workspace_root),
         ("E8 reserved hidden state name not reachable over API", e9_no_state_over_http),
         ("E9 GET unknown file -> 404 {error:not-found}", e10_unknown_file),
+        ("E10 save payload validated as UTF-8 before replacement; refusals change nothing (F-D)", e11_save_utf8),
     ]
 
 

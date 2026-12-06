@@ -80,12 +80,13 @@ async function serviceClient(app) {
   assert.equal(config.version, 1);
   assert.equal(config.peerOrigin, app.peerOrigin);
   assert.ok(config.sessionToken);
-  return async (path, { body, headers = {}, observeConnection = false } = {}) => {
+  return async (path, { body, method = body ? 'POST' : 'GET', headers = {}, observeConnection = false } = {}) => {
     const response = await fetch(`${app.origin}/api/v1/${path}`, {
-      method: body ? 'POST' : 'GET',
+      method,
       headers: {
         'X-AG0-Session': config.sessionToken,
-        ...(body && { 'Content-Type': 'application/json', Origin: app.origin }),
+        ...(method !== 'GET' && { Origin: app.origin }),
+        ...(body && { 'Content-Type': 'application/json' }),
         ...headers,
       },
       body: body && JSON.stringify({ version: 1, ...body }),
@@ -134,6 +135,22 @@ async function serviceChecks(mode, workspace, start, current) {
       assert.equal(response.code, 400, path);
       assert.equal(response.result.error, 'bad-request', path);
     }
+  });
+
+  await check(mode, 'Unsupported methods use the shared error after session validation', async () => {
+    for (const [path, options] of [
+      ['document', { body: {} }],
+      ['file', { body: {} }],
+      ['save', { method: 'PUT' }],
+    ]) {
+      const response = await request(path, options);
+      assert.equal(response.code, 405, path);
+      assert.equal(response.result.error, 'method-not-allowed', path);
+    }
+    const unauthorized = await request('save', { method: 'PUT', headers: { 'X-AG0-Session': '' } });
+    assert.equal(unauthorized.code, 401);
+    assert.equal(unauthorized.result.error, 'unauthorized');
+    assert.equal((await request('unknown')).code, 404);
   });
 
   await check(mode, 'Oversized POST returns the shared error before connection closure', async () => {
@@ -194,6 +211,10 @@ async function serviceChecks(mode, workspace, start, current) {
     assert.deepEqual(Buffer.from(persisted.result.bytesBase64, 'base64'), fileBytes);
     const failed = await request('save', save(fileName, Buffer.from('replacement'), { fault: 'fail-save' }));
     assert.equal(failed.code, 503);
+    assert.deepEqual(await readFile(join(workspace, fileName)), fileBytes);
+    const invalidUtf8 = await request('save', save(fileName, Buffer.from([0xff])));
+    assert.equal(invalidUtf8.code, 400);
+    assert.equal(invalidUtf8.result.error, 'bad-request');
     assert.deepEqual(await readFile(join(workspace, fileName)), fileBytes);
     return { fixture: 'AG0-RT-02', sha256: createHash('sha256').update(fileBytes).digest('hex') };
   });

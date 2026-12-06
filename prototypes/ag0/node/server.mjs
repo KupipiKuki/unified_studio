@@ -40,6 +40,12 @@ const token = randomBytes(32).toString('hex');
 const stateName = '.ag0-transfers.json';
 const maxBody = 128 * 1024;
 const reservedIds = new Set(['__proto__', 'constructor', 'prototype']);
+const apiMethods = new Map([
+  ['/api/v1/document', 'GET'],
+  ['/api/v1/file', 'GET'],
+  ['/api/v1/transfer', 'POST'],
+  ['/api/v1/save', 'POST'],
+]);
 const server = http.createServer(async (req, res) => {
   try {
     const expectedHost = `127.0.0.1:${server.address()?.port}`;
@@ -52,23 +58,19 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, {'Content-Type':req.url === '/' ? 'text/html; charset=utf-8' : 'text/javascript; charset=utf-8','X-Content-Type-Options':'nosniff'});
       return createReadStream(file).on('error', () => res.destroy()).pipe(res);
     }
-      if (req.method !== 'GET' && req.method !== 'POST') return send(res, 405, {error:'method-not-allowed'});
     const url = new URL(req.url, 'http://loopback.invalid');
-    if (url.pathname.startsWith('/api/')) {
-      const expectedOrigin = `http://${expectedHost}`;
-      if (Object.hasOwn(req.headers,'origin') && req.headers.origin !== expectedOrigin) return send(res,403,{error:'forbidden'});
-      if (req.method === 'POST' && req.headers.origin !== expectedOrigin) return send(res,403,{error:'forbidden'});
-      const supplied = Buffer.from(String(req.headers['x-ag0-session'] || ''));
-      const expected = Buffer.from(token);
-      if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) return send(res, 401, {error:'unauthorized'});
-    }
+    if (!url.pathname.startsWith('/api/')) return send(res, 404, {error:'not-found'});
+    const expectedOrigin = `http://${expectedHost}`;
+    if (Object.hasOwn(req.headers,'origin') && req.headers.origin !== expectedOrigin) return send(res,403,{error:'forbidden'});
+    if (req.method === 'POST' && req.headers.origin !== expectedOrigin) return send(res,403,{error:'forbidden'});
+    const supplied = Buffer.from(String(req.headers['x-ag0-session'] || ''));
+    const expected = Buffer.from(token);
+    if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) return send(res, 401, {error:'unauthorized'});
+    const method = apiMethods.get(url.pathname);
+    if (!method) return send(res, 404, {error:'not-found'});
+    if (req.method !== method) return send(res, 405, {error:'method-not-allowed'});
     if (req.method === 'POST' && !/^application\/json(?:\s*;|$)/i.test(String(req.headers['content-type'] || '')))
       return send(res, 415, {error:'unsupported-media-type'});
-    if (req.method === 'POST' && !['/api/v1/transfer','/api/v1/save'].includes(url.pathname)) return send(res,404,{error:'not-found'});
-    if (['/api/v1/document','/api/v1/file','/api/v1/transfer','/api/v1/save'].includes(url.pathname) &&
-        !(['GET'].includes(req.method) && ['/api/v1/document','/api/v1/file'].includes(url.pathname)) &&
-        !(req.method==='POST' && ['/api/v1/transfer','/api/v1/save'].includes(url.pathname)))
-      return send(res,405,{error:'method-not-allowed'});
     if (req.method === 'GET' && url.pathname === '/api/v1/document') return getDocument(url, res);
     if (req.method === 'GET' && url.pathname === '/api/v1/file') return getFile(url, res);
     if (req.method !== 'POST') return send(res,404,{error:'not-found'});
@@ -81,7 +83,7 @@ const server = http.createServer(async (req, res) => {
       const forbidden = ['unsafe-target','unsafe-state'].includes(e.code);
       const status = e.status || (forbidden ? 403 : e.code === 'ENOENT' ? 404 :
         ['invalid-bytes','invalid-document','invalid-state','invalid-fault','invalid-transfer','invalid-save','invalid-name','bad-request'].includes(e.code) ? 400 : 500);
-      send(res, status, {error:e.status===413?'too-large':status===403?'forbidden':status===404?'not-found':status===500?'internal':'bad-request'}, !!e.close);
+      send(res, status, {error:e.status===413?'too-large':status===507?'storage-limit':status===403?'forbidden':status===404?'not-found':status===500?'internal':'bad-request'}, !!e.close);
     }
     else res.destroy();
   }

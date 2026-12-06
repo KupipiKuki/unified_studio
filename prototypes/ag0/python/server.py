@@ -22,7 +22,13 @@ Behavior required by the contract:
   ever emitted on API routes.
 - POST/GET version-1 operations: ``/api/v1/transfer``, ``/api/v1/document``,
   ``/api/v1/save``, ``/api/v1/file`` plus runner-only faults ``defer``,
-  ``drop-ack`` (transfer) and ``fail-save`` (save).
+  ``drop-ack`` (transfer) and ``fail-save`` (save).  Any other method is
+  still routed through the full Host/Origin/session guard (never the
+  framework's 501 short-circuit): authenticated requests on known
+  operations get ``405``, unauthenticated ones get ``401``, and unknown
+  paths get ``404``.  Saved bytes are validated as UTF-8 before any
+  replacement (like the transfer payload), so a refused save can not alter
+  existing workspace data.
 - Only the CLI-selected scratch root is writable.  File names are safe
   single components matching ``^ag0-[A-Za-z0-9_-]+\\.(txt|md)$`` (same rule
   as the Node service; no dots in the stem, no ``..``, no separators).
@@ -487,18 +493,24 @@ class Ag0Handler(BaseHTTPRequestHandler):
         self.log_event(f"{self.command} {self.path} -> (connection dropped: {why})")
 
     def _drain_request_body(self):
-        """Discard an unread POST body before closing (correction F1).
+        """Discard an unread request body before closing (corrections F1/F-C).
 
         Bounded three ways: at most ``DRAIN_LIMIT`` bytes are ever chased
         (an unknown or hostile declared length is capped, never followed
         off-list), one read waits at most ``DRAIN_READ_TIMEOUT`` seconds,
         and the whole drain is bounded by ``DRAIN_TOTAL_TIMEOUT``.  A slow,
         stalled, or oversized sender therefore still ends in a close after
-        the budget instead of pinning a worker thread.
+        the budget instead of pinning a worker thread.  It only runs when
+        the connection is already marked for closing; exact declared
+        lengths are framing-safe to discard for any method, while the blind
+        discard for broken framing stays POST-only.
         """
-        if getattr(self, "command", None) != "POST":
+        command = getattr(self, "command", None)
+        if command is None or not getattr(self, "close_connection", False):
             return
         if getattr(self, "_body_unknown", False):
+            if command != "POST":
+                return
             remaining = DRAIN_LIMIT          # framing broken: bounded blind discard
         else:
             remaining = min(getattr(self, "_body_remaining", 0), DRAIN_LIMIT)
@@ -550,12 +562,42 @@ class Ag0Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self.dispatch("POST")
 
+    def __getattr__(self, name):
+        """Route EVERY HTTP method through the guarded dispatch pipeline.
+
+        ``BaseHTTPRequestHandler`` answers an unsupported verb (PUT, DELETE,
+        OPTIONS, ...) with a bare ``501 not-implemented`` before the service
+        sees the request, which skips the Host/Origin/session guards and is
+        not in the contract table (correction F-C).  The framework looks the
+        handler up as ``getattr(self, "do_" + command)``; falling back here
+        keeps the known verbs above intact and sends everything else into
+        ``dispatch``, where a known operation answers ``405`` only after the
+        session guard (``401``) has passed and unknown paths answer ``404``.
+        """
+        if name.startswith("do_"):
+            command = name[3:] or None
+            return lambda: self.dispatch(command)
+        raise AttributeError(name)
+
     def dispatch(self, method):
         # Per-request body bookkeeping for the bounded reject-drain below.
         # The handler instance is reused across keep-alive requests, so the
         # state must be reset here, at the top of every request.
         self._body_remaining = 0
         self._body_unknown = False
+        if method != "POST":
+            # Unsupported verbs (correction F-C) may still carry a declared
+            # body; track it here so a closing error response can discard it
+            # with the same byte/time bound as POST (framing-safe: exact
+            # declared lengths only, no blind discard outside POST).
+            raw_len = self.headers.get("Content-Length") if self.headers is not None else None
+            if raw_len is not None:
+                try:
+                    declared = int(raw_len)
+                except ValueError:
+                    self._body_remaining = 0
+                else:
+                    self._body_remaining = declared if declared >= 0 else 0
         try:
             parts = urlsplit(self.path)
             path = parts.path
@@ -576,9 +618,18 @@ class Ag0Handler(BaseHTTPRequestHandler):
             status, obj = self.route(method, path, query, body)
             if status is None:  # drop-ack or served static already handled
                 return
+            if self._body_remaining > 0 or self._body_unknown:
+                # Answer completed while the request body is still unread
+                # (typical for unsupported verbs, correction F-C): staying
+                # keep-alive would make the leftovers parse as the next
+                # request, so close explicitly after a bounded discard.
+                self.close_connection = True
+                self._drain_request_body()
             self._send_json(status, obj, head_only=(method == "HEAD"))
         except RequestError as exc:
-            if exc.status in (400, 401, 403, 405, 413, 415):
+            if exc.status in (400, 401, 403, 405, 413, 415) or self._body_remaining > 0:
+                # A keep-alive continuation is only safe when the request
+                # body was fully consumed; otherwise announce the close.
                 self.close_connection = True
             # A closing response must not race unread receive data: on
             # Windows the stack resets the connection when close() runs
@@ -781,6 +832,14 @@ class Ag0Handler(BaseHTTPRequestHandler):
         if "fault" in obj and obj["fault"] not in SAVE_FAULTS:
             raise RequestError(400, "bad-request", "fault")
         data = decode_b64(obj.get("bytesBase64"))
+        # Correction F-D: the contract payload carries UTF-8 bytes, and the
+        # transfer path already enforces that; validate the decoded save
+        # bytes the same way BEFORE any replacement so a refused write can
+        # not touch existing workspace data (matches the Node service).
+        try:
+            data.decode("utf-8")
+        except UnicodeDecodeError:
+            raise RequestError(400, "bad-request", "save-utf8") from None
         validate_name(name)
         if obj.get("fault") == "fail-save":
             # Deterministic interruption point: report failure before any
