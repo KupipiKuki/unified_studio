@@ -1,0 +1,11 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "default_agent": "studio-architect",
+  "agents": {
+    "studio-architect": { "model": "openai/gpt-6.2-sol" },
+    "studio-auditor": { "model": "opencode/deepseek-v4.1-flash-free" },
+    "studio-coder": { "model": "openai/gpt-6-luna" },
+    "studio-secondary-coder": { "model": "alibaba-token-plan/qwen3.8-flash" },
+    "studio-qaqc": { "model": "opencode-go/minimax-m3.1-flash" }
+  }
+}
