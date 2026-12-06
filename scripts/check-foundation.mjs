@@ -27,7 +27,7 @@ for (const [, id, handoff] of traceRows) {
 }
 
 const files = ['README.md', 'AGENTS.md', 'model/README.md'];
-for (const directory of ['docs', '.opencode']) {
+for (const directory of ['docs', '.opencode/agents', '.opencode/commands', '.opencode/skills']) {
   for (const entry of readdirSync(join(root, directory), { recursive: true, withFileTypes: true })) {
     if (entry.isFile() && entry.name.endsWith('.md')) {
       files.push(relative(root, join(entry.parentPath, entry.name)));
