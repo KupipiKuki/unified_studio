@@ -24,7 +24,7 @@ The build produces a self-contained application HTML shell with local CSS and JS
 
 ## Rebuilt standalone regression preflight
 
-The primary coder's first build failed the byte-exact reconstruction requirement and was not accepted. The corrected builder extracts CSS and JavaScript from the pinned template and generates both forms from those sources. Two clean builds were identical; the standalone output matched Git blob `3d4bda0f04634bf5feffa1876316a9f0e1084018`. Re-expanding the modular CSS/JS markers reproduced that blob exactly, and both line-map ranges were independently checked.
+The primary coder's first build failed the byte-exact reconstruction requirement and was not accepted. The corrected builder extracts CSS and JavaScript from the pinned template and generates both forms from those sources. Two clean builds were identical; the standalone output matched Git blob `3d4bda0f04634bf5feffa1876316a9f0e1084018`. Re-expanding the modular CSS/JS markers reproduced that blob exactly. Subsequent inspection found that the sidecar ranges included the `<style>`/`<script>` wrappers and extended one source line past the extracted files. This is a known implementation defect; the correct ranges and regression check are being applied. Do not count sidecar mapping as passed until the corrected builder and its check are rerun.
 
 Before freezing the app candidate, the four existing app suites above were run against the rebuilt standalone substituted into an isolated copy of the pinned checkout:
 
