@@ -22,3 +22,7 @@ The table identifies each requirement's primary verification handoff. [AG0](../d
 ## MG1 contract verification
 
 [MG1](../docs/handoffs/mg1.md) covers the contract aspects of US-001 (approved workspace reference and relative path), US-002 (pinned legacy fixtures), US-003 (transfer states and receipt shape), US-004 (document bytes and metadata), US-005 (Notebook data without execution authority), and US-008 (platform and revision evidence). The shared error and capability contracts describe validation and negotiation under these requirements; they grant no access. MG5 owns persistence across restarts, duplicate prevention, cross-record retry conflicts, and enforcement that receipts follow durable writes. Reproducible contract validation does not close later filesystem, compatibility, isolation, or release checks.
+
+## MG2 extraction verification
+
+[MG2](../docs/handoffs/mg2.md) compares pinned standalone apps with their extracted forms for US-002, US-004, and US-008, starting with Notepad. Notebook extraction also covers the inert-open aspect of US-005. Each app's existing release path must remain available. Runtime integration and isolation retain their later gates.

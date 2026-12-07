@@ -1,6 +1,6 @@
 # Unified Studio architecture and roadmap
 
-**Status** · AG0 approved. See the [architecture decision](adr/ag0-architecture.md). [MG1 shared contracts](handoffs/mg1.md#gate-decision) accepted. MG2 modular extraction is next.
+**Status** · AG0 approved. See the [architecture decision](adr/ag0-architecture.md). [MG1 shared contracts](handoffs/mg1.md#gate-decision) accepted. The [MG2 Notepad pilot](handoffs/mg2.md) is in progress.
 
 ## Repository boundaries
 
@@ -22,7 +22,7 @@ The shared contract must preserve source bytes or declared encoding and line end
 | --- | --- | --- |
 | AG0 | Architecture decision | Reproduced baselines, comparable prototype evidence, approved ADR, trust model, and rollback path |
 | [MG1](handoffs/mg1.md) | Shared contracts | Versioned document, workspace, transfer, error, and capability contracts with fixtures across the three legacy apps |
-| MG2 | Modular extraction | Pinned legacy behavior and standalone parity before and after extracting modules |
+| [MG2](handoffs/mg2.md) | Modular extraction | Pinned legacy behavior and standalone parity before and after extracting modules |
 | MG3 | Launcher and chosen service | Startup/shutdown, local workspace access, permissions and origin checks, packaging and offline behavior measured |
 | MG4 | Workbench integration | One workbench at a time with known fallback and behavior parity evidence |
 | MG5 | Shared workspace and transfers | Recoverable writes, durable acknowledgments, duplicate prevention, conflict handling, and legacy interoperability |
