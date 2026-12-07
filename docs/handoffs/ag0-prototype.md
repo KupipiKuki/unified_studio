@@ -168,3 +168,9 @@ In the measurement scratch directory, `offline-replay.mjs` (SHA-256 `1d0b851cc3a
 | US-008 | Same-revision Windows/WSL2 Chromium and Firefox results, same-model validation, and comparative startup/RSS evidence | Hosted CI, native Linux, Windows packaging, offline install and licensing claims remain open. |
 
 The blocked Windows linked-file case is accepted as an architecture evidence limitation; it is not a release exception. The ownership and closure evidence for XS-01 through XS-03 and Notepad reload retention remain as listed above. MG1 should trace the shared error and status contract, add a bounded-journal label regression to the common suite, and remove stale Python `501` documentation when carrying prototype material forward. Independent QA covered the journal label, and the frozen verifier already asserts invalid UTF-8 save denial. These follow-ups do not change the reviewed prototype or this decision.
+
+### Windows linked-file follow-up
+
+After Windows allowed creation of the fixture, the Architect reran `node prototypes/ag0/verify.mjs --mode node --mode python --root C:\Git` from an isolated checkout of `d907123469b944f301fd504e4e4462286a49d584`. The JSON `suiteParent` matched that commit. All 30 checks passed. In both service modes, `US-001 reject a linked save target` confirmed that the save was denied and the outside sentinel bytes were unchanged. This resolves the two fixture-permission blockers on the frozen prototype. The earlier blocked runs remain in the record; production release verification still applies to successor implementations.
+
+Raw JSON: OpenCode scratch `ag0-win-link-retest-e2e2c439-047c-47bc-a3d2-eefef38ed5a3/results.json`, SHA-256 `b25cc927a8a5062dfeef4af9f212d96f5fc6cc8859f2783f4fa61983594f9716`.
