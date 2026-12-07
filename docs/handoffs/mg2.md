@@ -21,3 +21,14 @@ The build produces a self-contained application HTML shell with local CSS and JS
 
 - **Windows, pinned standalone:** Node `24.20.0`, Playwright `1.65.1`, Chromium and Firefox. From a detached checkout of the Notepad base, ran `playwright test phase1-save-recovery phase1-split-encoding phase2-search-replace phase2-textfx-macro-errors --project chromium --project firefox --workers 2 --reporter line,json`. Expected the existing application suites to pass before extraction; **134 passed**, with zero failures, skips, or flaky tests. OpenCode scratch `mg2-notepad-win-baseline.json`, SHA-256 `24440fc61bd51b659f2344ccce0f0cc86cc40b5839ef16b7806973d2eaa8eb83`. This result covers the baseline only.
 - **WSL2, pinned standalone:** Same four suites, browser projects, and tool versions, run from a Linux-local clone detached at the same base: **134 passed**, with no failures or skips. Report `~/.cache/unified-studio-ag0/mg2-notepad-baseline.5gUC2w/wsl-baseline.json`, SHA-256 `01dd7816e498e656ba717548940b71dc43f61a43b24b8271c21b90c493840d5f`. This result covers the baseline only.
+
+## Rebuilt standalone regression preflight
+
+The primary coder's first build failed the byte-exact reconstruction requirement and was not accepted. The corrected builder extracts CSS and JavaScript from the pinned template and generates both forms from those sources. Two clean builds were identical; the standalone output matched Git blob `3d4bda0f04634bf5feffa1876316a9f0e1084018`. Re-expanding the modular CSS/JS markers reproduced that blob exactly, and both line-map ranges were independently checked.
+
+Before freezing the app candidate, the four existing app suites above were run against the rebuilt standalone substituted into an isolated copy of the pinned checkout:
+
+- Windows Node `24.20.0`, Playwright `1.65.1`, Chromium and Firefox: **134 passed**, zero failed/skipped/flaky. JSON report `mg2-notepad-preflight/win-rebuilt-standalone.json`.
+- WSL2 Node `24.20.0`, Playwright `1.65.1`, Chromium and Firefox: **134 passed**. JSON report `~/.cache/unified-studio-ag0/mg2-notepad-rebuilt.DxqRRr/wsl-rebuilt-standalone.json`, SHA-256 `d6ec60e136482efe38e99d84e1cd653a6749318a71857d4c1e904ca360664742`.
+
+These are standalone-regression preflight results. The modular HTTP parity battery remains separately required, followed by candidate freeze and independent QA/audit.
