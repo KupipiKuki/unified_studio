@@ -18,3 +18,7 @@ Use `node scripts/check-foundation.mjs` to check requirement trace coverage and 
 The table identifies each requirement's primary verification handoff. [AG0](../docs/handoffs/ag0.md) also uses US-002, US-004, and US-008 for the architecture comparison; the primary Cross-Studio checks still govern their release claims. US-005 requires evidence of inert opening and a proposed execution boundary at AG0. The [roadmap](../docs/architecture.md#migration-gates) assigns runtime isolation, cancellation, and resource-limit verification to MG6. AG0's transfer interruption probes inform the design without closing US-003.
 
 [OMG SysML 2.0 specification](https://www.omg.org/spec/SysML/2.0/About-SysML/)
+
+## MG1 contract verification
+
+[MG1](../docs/handoffs/mg1.md) covers the contract aspects of US-001 (approved workspace reference and relative path), US-002 (pinned legacy fixtures), US-003 (pending, retry, and durable receipt semantics), US-004 (document bytes and metadata), US-005 (Notebook data without execution authority), and US-008 (platform and revision evidence). The shared error and capability contracts describe validation and negotiation under these requirements; they grant no access. Reproducible contract validation does not close later filesystem, persistence, compatibility, isolation, or release checks.

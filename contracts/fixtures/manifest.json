@@ -1,0 +1,882 @@
+[
+  {
+    "id": "MG1-DOC-NP-01",
+    "app": "notepad",
+    "expect": "valid",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "document",
+      "id": "doc-np-crlf-bom",
+      "revision": 3,
+      "dirty": true,
+      "format": "text",
+      "source": {
+        "kind": "bytes",
+        "bytesBase64": "77u/YWxwaGENCmJldGENCg==",
+        "encoding": "utf-8",
+        "lineEndings": "crlf"
+      }
+    }
+  },
+  {
+    "id": "MG1-DOC-NP-02",
+    "app": "notepad",
+    "expect": "valid",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "document",
+      "id": "doc-np-latin1",
+      "revision": 1,
+      "dirty": false,
+      "format": "text",
+      "source": {
+        "kind": "bytes",
+        "bytesBase64": "Y2Fm6Qo=",
+        "encoding": "iso-8859-1",
+        "lineEndings": "lf"
+      }
+    }
+  },
+  {
+    "id": "MG1-DOC-NP-03",
+    "app": "notepad",
+    "expect": "valid",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "document",
+      "id": "doc-np-empty",
+      "revision": 1,
+      "dirty": false,
+      "format": "text",
+      "source": {
+        "kind": "bytes",
+        "bytesBase64": ""
+      }
+    }
+  },
+  {
+    "id": "MG1-DOC-MD-01",
+    "app": "markdown",
+    "expect": "valid",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "document",
+      "id": "doc-md-lf",
+      "revision": 2,
+      "dirty": false,
+      "format": "markdown",
+      "language": "markdown",
+      "source": {
+        "kind": "text",
+        "text": "# AG0\n\nCaf\u00e9 \u03bb\n",
+        "encoding": "utf-8",
+        "lineEndings": "lf"
+      }
+    }
+  },
+  {
+    "id": "MG1-DOC-MD-02",
+    "app": "markdown",
+    "expect": "valid",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "document",
+      "id": "doc-md-crlf",
+      "revision": 1,
+      "dirty": false,
+      "format": "markdown",
+      "language": "markdown",
+      "source": {
+        "kind": "text",
+        "text": "# AG0\r\n\r\nCaf\u00e9 \u03bb\r\n",
+        "encoding": "utf-8",
+        "lineEndings": "crlf"
+      }
+    }
+  },
+  {
+    "id": "MG1-DOC-MD-03",
+    "app": "markdown",
+    "expect": "valid",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "document",
+      "id": "doc-md-mixed",
+      "revision": 1,
+      "dirty": true,
+      "format": "markdown",
+      "language": "markdown",
+      "source": {
+        "kind": "text",
+        "text": "# AG0 mixed\nLF line\r\nCRLF line\rCR line\n",
+        "encoding": "utf-8",
+        "lineEndings": "mixed"
+      }
+    }
+  },
+  {
+    "id": "MG1-DOC-MD-04",
+    "app": "markdown",
+    "expect": "valid",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "document",
+      "id": "doc-md-unicode",
+      "revision": 1,
+      "dirty": false,
+      "format": "markdown",
+      "language": "markdown",
+      "source": {
+        "kind": "text",
+        "text": "# AG0\n\nCaf\u00e9 \u03bb \ud83d\ude00 \u0645\u0631\u062d\u0628\u0627 \ud83d\ude80\n",
+        "encoding": "utf-8",
+        "lineEndings": "lf"
+      }
+    }
+  },
+  {
+    "id": "MG1-DOC-NB-01",
+    "app": "notebook",
+    "expect": "valid",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "document",
+      "id": "doc-nb-inert",
+      "revision": 1,
+      "dirty": false,
+      "format": "notebook",
+      "source": {
+        "kind": "text",
+        "text": "print('inert AG0 notebook source')",
+        "encoding": "utf-8",
+        "lineEndings": "none"
+      }
+    }
+  },
+  {
+    "id": "MG1-DOC-NB-02",
+    "app": "notebook",
+    "expect": "valid",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "document",
+      "id": "doc-nb-inert-bytes",
+      "revision": 1,
+      "dirty": false,
+      "format": "notebook",
+      "source": {
+        "kind": "bytes",
+        "bytesBase64": "cHJpbnQoJ2luZXJ0IEFHMCBub3RlYm9vayBzb3VyY2UnKQ==",
+        "encoding": "utf-8",
+        "lineEndings": "none"
+      }
+    }
+  },
+  {
+    "id": "MG1-WS-01",
+    "app": "notepad",
+    "expect": "valid",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "workspace",
+      "status": "unapproved"
+    }
+  },
+  {
+    "id": "MG1-WS-02",
+    "app": "markdown",
+    "expect": "valid",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "workspace",
+      "status": "approved",
+      "workspaceId": "ws_a7K-3mQ"
+    }
+  },
+  {
+    "id": "MG1-WS-03",
+    "app": "markdown",
+    "expect": "valid",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "workspace",
+      "status": "approved",
+      "workspaceId": "ws_a7K-3mQ",
+      "relativePath": "notes/draft.md"
+    }
+  },
+  {
+    "id": "MG1-TF-01",
+    "app": "notepad",
+    "expect": "valid",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "transfer",
+      "transferId": "tr-md-0001",
+      "sourceApp": "notepad",
+      "targetApp": "markdown",
+      "status": "pending",
+      "document": {
+        "schemaVersion": 1,
+        "kind": "document",
+        "id": "doc-md-tf-01",
+        "revision": 4,
+        "dirty": false,
+        "format": "markdown",
+        "source": {
+          "kind": "text",
+          "text": "# AG0\n\nAG0-MD-MARKER body",
+          "encoding": "utf-8",
+          "lineEndings": "lf"
+        }
+      }
+    }
+  },
+  {
+    "id": "MG1-TF-02",
+    "app": "notebook",
+    "expect": "valid",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "transfer",
+      "transferId": "tr-nb-0002",
+      "sourceApp": "notebook",
+      "targetApp": "notepad",
+      "status": "committed",
+      "document": {
+        "schemaVersion": 1,
+        "kind": "document",
+        "id": "doc-np-crlf-01",
+        "revision": 2,
+        "dirty": false,
+        "format": "text",
+        "source": {
+          "kind": "text",
+          "text": "console.log(1);\r\nconsole.log(2);",
+          "encoding": "utf-8",
+          "lineEndings": "crlf"
+        }
+      },
+      "receipt": {
+        "documentId": "doc-np-crlf-01",
+        "revision": 2
+      }
+    }
+  },
+  {
+    "id": "MG1-TF-03",
+    "app": "markdown",
+    "expect": "valid",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "transfer",
+      "transferId": "tr-nb-0003",
+      "sourceApp": "markdown",
+      "targetApp": "notebook",
+      "status": "failed",
+      "document": {
+        "schemaVersion": 1,
+        "kind": "document",
+        "id": "doc-md-quota-01",
+        "revision": 1,
+        "dirty": false,
+        "format": "python",
+        "source": {
+          "kind": "text",
+          "text": "print('AG0-QUOTA')",
+          "encoding": "utf-8",
+          "lineEndings": "none"
+        }
+      },
+      "error": {
+        "schemaVersion": 1,
+        "kind": "error",
+        "code": "save-failed",
+        "message": "workspace quota exceeded after legacy acknowledgment; no durable write",
+        "retryable": true
+      }
+    }
+  },
+  {
+    "id": "MG1-TF-04",
+    "app": "notepad",
+    "expect": "valid",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "transfer",
+      "transferId": "tr-md-0001",
+      "sourceApp": "notepad",
+      "targetApp": "markdown",
+      "status": "pending",
+      "document": {
+        "schemaVersion": 1,
+        "kind": "document",
+        "id": "doc-md-tf-01",
+        "revision": 4,
+        "dirty": false,
+        "format": "markdown",
+        "source": {
+          "kind": "text",
+          "text": "# AG0\n\nAG0-MD-MARKER body",
+          "encoding": "utf-8",
+          "lineEndings": "lf"
+        }
+      }
+    }
+  },
+  {
+    "id": "MG1-ER-01",
+    "app": "notebook",
+    "expect": "valid",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "error",
+      "code": "transfer-failed",
+      "message": "peer queued but did not acknowledge",
+      "retryable": true
+    }
+  },
+  {
+    "id": "MG1-ER-02",
+    "app": "notepad",
+    "expect": "valid",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "error",
+      "code": "workspace-denied",
+      "message": "relative path outside approved workspace",
+      "retryable": false
+    }
+  },
+  {
+    "id": "MG1-CAP-NP-01",
+    "app": "notepad",
+    "expect": "valid",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "capability",
+      "app": "notepad",
+      "formats": [
+        "text"
+      ],
+      "canSend": true,
+      "canReceive": true,
+      "acknowledgment": "none",
+      "execution": "disabled"
+    }
+  },
+  {
+    "id": "MG1-CAP-MD-01",
+    "app": "markdown",
+    "expect": "valid",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "capability",
+      "app": "markdown",
+      "formats": [
+        "markdown"
+      ],
+      "canSend": true,
+      "canReceive": true,
+      "acknowledgment": "none",
+      "execution": "disabled"
+    }
+  },
+  {
+    "id": "MG1-CAP-NB-01",
+    "app": "notebook",
+    "expect": "valid",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "capability",
+      "app": "notebook",
+      "formats": [
+        "notebook"
+      ],
+      "canSend": true,
+      "canReceive": true,
+      "acknowledgment": "legacy-receipt",
+      "execution": "separate-boundary"
+    }
+  },
+  {
+    "id": "MG1-BAD-VER-NUM",
+    "app": "notepad",
+    "expect": "unsupported-version",
+    "record": {
+      "schemaVersion": 2,
+      "kind": "document",
+      "id": "doc-v2",
+      "revision": 1,
+      "dirty": false,
+      "format": "text",
+      "source": {
+        "kind": "text",
+        "text": "x",
+        "encoding": "utf-8",
+        "lineEndings": "none"
+      }
+    }
+  },
+  {
+    "id": "MG1-BAD-VER-STR",
+    "app": "markdown",
+    "expect": "invalid-contract",
+    "record": {
+      "schemaVersion": "1",
+      "kind": "document",
+      "id": "doc-vstr",
+      "revision": 1,
+      "dirty": false,
+      "format": "text",
+      "source": {
+        "kind": "text",
+        "text": "x",
+        "encoding": "utf-8",
+        "lineEndings": "none"
+      }
+    }
+  },
+  {
+    "id": "MG1-BAD-VER-MISS",
+    "app": "notepad",
+    "expect": "invalid-contract",
+    "record": {
+      "kind": "workspace",
+      "status": "unapproved"
+    }
+  },
+  {
+    "id": "MG1-BAD-WS-TILT",
+    "app": "notepad",
+    "expect": "invalid-contract",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "workspace",
+      "status": "approved",
+      "workspaceId": "ws_a7K-3mQ",
+      "relativePath": "../outside.md"
+    }
+  },
+  {
+    "id": "MG1-BAD-WS-BS",
+    "app": "notepad",
+    "expect": "invalid-contract",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "workspace",
+      "status": "approved",
+      "workspaceId": "ws_a7K-3mQ",
+      "relativePath": "notes\\draft.md"
+    }
+  },
+  {
+    "id": "MG1-BAD-WS-DRV",
+    "app": "markdown",
+    "expect": "invalid-contract",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "workspace",
+      "status": "approved",
+      "workspaceId": "ws_a7K-3mQ",
+      "relativePath": "C:/ws/notes.md"
+    }
+  },
+  {
+    "id": "MG1-BAD-WS-DEV",
+    "app": "markdown",
+    "expect": "invalid-contract",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "workspace",
+      "status": "approved",
+      "workspaceId": "ws_a7K-3mQ",
+      "relativePath": "exports/CON.txt"
+    }
+  },
+  {
+    "id": "MG1-BAD-WS-TRAIL",
+    "app": "notepad",
+    "expect": "invalid-contract",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "workspace",
+      "status": "approved",
+      "workspaceId": "ws_a7K-3mQ",
+      "relativePath": "notes/readme."
+    }
+  },
+  {
+    "id": "MG1-BAD-WS-ABS",
+    "app": "notebook",
+    "expect": "invalid-contract",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "workspace",
+      "status": "approved",
+      "workspaceId": "ws_a7K-3mQ",
+      "relativePath": "/etc/passwd"
+    }
+  },
+  {
+    "id": "MG1-BAD-B64-PAD",
+    "app": "notepad",
+    "expect": "invalid-contract",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "document",
+      "id": "doc-bad-b64pad",
+      "revision": 1,
+      "dirty": false,
+      "format": "text",
+      "source": {
+        "kind": "bytes",
+        "bytesBase64": "YWJjZA",
+        "encoding": "utf-8",
+        "lineEndings": "none"
+      }
+    }
+  },
+  {
+    "id": "MG1-BAD-B64-CHR",
+    "app": "notepad",
+    "expect": "invalid-contract",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "document",
+      "id": "doc-bad-b64chr",
+      "revision": 1,
+      "dirty": false,
+      "format": "text",
+      "source": {
+        "kind": "bytes",
+        "bytesBase64": "YWJj$A==",
+        "encoding": "utf-8",
+        "lineEndings": "none"
+      }
+    }
+  },
+  {
+    "id": "MG1-BAD-B64-TAIL",
+    "app": "notepad",
+    "expect": "invalid-contract",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "document",
+      "id": "doc-bad-b64tail",
+      "revision": 1,
+      "dirty": false,
+      "format": "text",
+      "source": {
+        "kind": "bytes",
+        "bytesBase64": "ab==",
+        "encoding": "utf-8",
+        "lineEndings": "none"
+      }
+    }
+  },
+  {
+    "id": "MG1-BAD-RCP-MISS",
+    "app": "notebook",
+    "expect": "invalid-contract",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "transfer",
+      "transferId": "tr-bad-1",
+      "sourceApp": "notebook",
+      "targetApp": "notepad",
+      "status": "committed",
+      "document": {
+        "schemaVersion": 1,
+        "kind": "document",
+        "id": "doc-bad-rcpmiss",
+        "revision": 1,
+        "dirty": false,
+        "format": "text",
+        "source": {
+          "kind": "text",
+          "text": "x",
+          "encoding": "utf-8",
+          "lineEndings": "none"
+        }
+      }
+    }
+  },
+  {
+    "id": "MG1-BAD-RCP-DIFF",
+    "app": "notebook",
+    "expect": "invalid-contract",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "transfer",
+      "transferId": "tr-bad-2",
+      "sourceApp": "notebook",
+      "targetApp": "notepad",
+      "status": "committed",
+      "document": {
+        "schemaVersion": 1,
+        "kind": "document",
+        "id": "doc-bad-rcpdiff",
+        "revision": 1,
+        "dirty": false,
+        "format": "text",
+        "source": {
+          "kind": "text",
+          "text": "x",
+          "encoding": "utf-8",
+          "lineEndings": "none"
+        }
+      },
+      "receipt": {
+        "documentId": "doc-other-9",
+        "revision": 1
+      }
+    }
+  },
+  {
+    "id": "MG1-BAD-RCP-REV",
+    "app": "notebook",
+    "expect": "invalid-contract",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "transfer",
+      "transferId": "tr-bad-3",
+      "sourceApp": "notebook",
+      "targetApp": "notepad",
+      "status": "committed",
+      "document": {
+        "schemaVersion": 1,
+        "kind": "document",
+        "id": "doc-bad-rcprev",
+        "revision": 1,
+        "dirty": false,
+        "format": "text",
+        "source": {
+          "kind": "text",
+          "text": "x",
+          "encoding": "utf-8",
+          "lineEndings": "none"
+        }
+      },
+      "receipt": {
+        "documentId": "doc-bad-rcprev",
+        "revision": 99
+      }
+    }
+  },
+  {
+    "id": "MG1-BAD-RCP-PENDING",
+    "app": "markdown",
+    "expect": "invalid-contract",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "transfer",
+      "transferId": "tr-bad-4",
+      "sourceApp": "markdown",
+      "targetApp": "notebook",
+      "status": "pending",
+      "document": {
+        "schemaVersion": 1,
+        "kind": "document",
+        "id": "doc-bad-rcppend",
+        "revision": 1,
+        "dirty": false,
+        "format": "text",
+        "source": {
+          "kind": "text",
+          "text": "x",
+          "encoding": "utf-8",
+          "lineEndings": "none"
+        }
+      },
+      "receipt": {
+        "documentId": "doc-bad-rcppend",
+        "revision": 1
+      }
+    }
+  },
+  {
+    "id": "MG1-BAD-RCP-FAILED",
+    "app": "markdown",
+    "expect": "invalid-contract",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "transfer",
+      "transferId": "tr-bad-5",
+      "sourceApp": "markdown",
+      "targetApp": "notebook",
+      "status": "failed",
+      "document": {
+        "schemaVersion": 1,
+        "kind": "document",
+        "id": "doc-bad-rcpfail",
+        "revision": 1,
+        "dirty": false,
+        "format": "text",
+        "source": {
+          "kind": "text",
+          "text": "x",
+          "encoding": "utf-8",
+          "lineEndings": "none"
+        }
+      },
+      "error": {
+        "schemaVersion": 1,
+        "kind": "error",
+        "code": "save-failed",
+        "message": "write failed",
+        "retryable": true
+      },
+      "receipt": {
+        "documentId": "doc-bad-rcpfail",
+        "revision": 1
+      }
+    }
+  },
+  {
+    "id": "MG1-BAD-CAP-ACK",
+    "app": "notepad",
+    "expect": "invalid-contract",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "capability",
+      "app": "notepad",
+      "formats": [
+        "text"
+      ],
+      "canSend": true,
+      "canReceive": false,
+      "acknowledgment": "legacy-receipt",
+      "execution": "disabled"
+    }
+  },
+  {
+    "id": "MG1-BAD-CAP-FMTS",
+    "app": "notebook",
+    "expect": "invalid-contract",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "capability",
+      "app": "notebook",
+      "formats": [],
+      "canSend": true,
+      "canReceive": true,
+      "acknowledgment": "none",
+      "execution": "separate-boundary"
+    }
+  },
+  {
+    "id": "MG1-BAD-ID-PROTO",
+    "app": "notebook",
+    "expect": "invalid-contract",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "document",
+      "id": "__proto__",
+      "revision": 1,
+      "dirty": false,
+      "format": "notebook",
+      "source": {
+        "kind": "text",
+        "text": "print('inert AG0 notebook source')",
+        "encoding": "utf-8",
+        "lineEndings": "none"
+      }
+    }
+  },
+  {
+    "id": "MG1-BAD-SURROGATE",
+    "app": "markdown",
+    "expect": "invalid-contract",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "document",
+      "id": "doc-bad-surr",
+      "revision": 1,
+      "dirty": false,
+      "format": "markdown",
+      "source": {
+        "kind": "text",
+        "text": "bad \ud800 tail",
+        "encoding": "utf-8",
+        "lineEndings": "none"
+      }
+    }
+  },
+  {
+    "id": "MG1-BAD-ENDINGS",
+    "app": "markdown",
+    "expect": "invalid-contract",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "document",
+      "id": "doc-bad-end",
+      "revision": 1,
+      "dirty": false,
+      "format": "markdown",
+      "source": {
+        "kind": "text",
+        "text": "a\r\nb",
+        "encoding": "utf-8",
+        "lineEndings": "lf"
+      }
+    }
+  },
+  {
+    "id": "MG1-BAD-XAPP",
+    "app": "notebook",
+    "expect": "invalid-contract",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "transfer",
+      "transferId": "tr-bad-6",
+      "sourceApp": "notebook",
+      "targetApp": "notebook",
+      "status": "pending",
+      "document": {
+        "schemaVersion": 1,
+        "kind": "document",
+        "id": "doc-bad-xapp",
+        "revision": 1,
+        "dirty": false,
+        "format": "notebook",
+        "source": {
+          "kind": "text",
+          "text": "print('inert AG0 notebook source')",
+          "encoding": "utf-8",
+          "lineEndings": "none"
+        }
+      }
+    }
+  },
+  {
+    "id": "MG1-BAD-EXTRA",
+    "app": "notepad",
+    "expect": "invalid-contract",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "document",
+      "id": "doc-bad-extra",
+      "revision": 1,
+      "dirty": false,
+      "format": "text",
+      "source": {
+        "kind": "text",
+        "text": "x",
+        "encoding": "utf-8",
+        "lineEndings": "none"
+      },
+      "owner": "editor"
+    }
+  },
+  {
+    "id": "MG1-BAD-KIND",
+    "app": "markdown",
+    "expect": "invalid-contract",
+    "record": {
+      "schemaVersion": 1,
+      "kind": "note",
+      "id": "note-1"
+    }
+  }
+]

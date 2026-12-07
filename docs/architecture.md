@@ -1,6 +1,6 @@
 # Unified Studio architecture and roadmap
 
-**Status** · AG0 approved. See the [architecture decision](adr/ag0-architecture.md). MG1 implementation has not started.
+**Status** · AG0 approved. See the [architecture decision](adr/ag0-architecture.md). [MG1 shared contracts](handoffs/mg1.md) are in implementation.
 
 ## Repository boundaries
 
@@ -21,7 +21,7 @@ The shared contract must preserve source bytes or declared encoding and line end
 | Gate | Scope | Exit evidence |
 | --- | --- | --- |
 | AG0 | Architecture decision | Reproduced baselines, comparable prototype evidence, approved ADR, trust model, and rollback path |
-| MG1 | Shared contracts | Versioned document, workspace, transfer, error, and capability contracts with fixtures across the three legacy apps |
+| [MG1](handoffs/mg1.md) | Shared contracts | Versioned document, workspace, transfer, error, and capability contracts with fixtures across the three legacy apps |
 | MG2 | Modular extraction | Pinned legacy behavior and standalone parity before and after extracting modules |
 | MG3 | Launcher and chosen service | Startup/shutdown, local workspace access, permissions and origin checks, packaging and offline behavior measured |
 | MG4 | Workbench integration | One workbench at a time with known fallback and behavior parity evidence |
