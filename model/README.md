@@ -25,4 +25,4 @@ The table identifies each requirement's primary verification handoff. [AG0](../d
 
 ## MG2 extraction verification
 
-[MG2](../docs/handoffs/mg2.md) compares pinned standalone apps with their extracted forms for US-002, US-004, and US-008, starting with Notepad. The Notepad pilot verifies only those app-specific aspects; it does not close the full suite requirements, cross-Studio transfer fidelity, or release verification. Markdown and Notebook extraction and parity remain separate MG2 work. Notebook extraction also covers the inert-open aspect of US-005. Each app's existing release path must remain available. Runtime integration and isolation retain their later gates.
+[MG2](../docs/handoffs/mg2.md) compares pinned Notepad, Markdown, and Notebook with their extracted forms for the app-specific aspects of US-002, US-004, and US-008. Notebook also covers [US-005 inert opening](../docs/handoffs/mg2.md#notebook-audit-addendum), with execution isolation remaining at MG6. Each app retains its existing release path. MG2 does not close the full suite requirements, cross-Studio transfer findings, runtime integration, or release verification.
