@@ -26,3 +26,7 @@ The table identifies each requirement's primary verification handoff. [AG0](../d
 ## MG2 extraction verification
 
 [MG2](../docs/handoffs/mg2.md) compares pinned Notepad, Markdown, and Notebook with their extracted forms for the app-specific aspects of US-002, US-004, and US-008. Notebook also covers [US-005 inert opening](../docs/handoffs/mg2.md#notebook-audit-addendum), with execution isolation remaining at MG6. Each app retains its existing release path. MG2 does not close the full suite requirements, cross-Studio transfer findings, runtime integration, or release verification.
+
+## MG3 launcher and workspace verification
+
+[MG3](../docs/handoffs/mg3.md) verifies local workspace authority and origin separation (US-001), launch and rollback (US-002), file byte fidelity (US-004), data-only handling of Notebook source (US-005), and revision-bound platform evidence (US-008). Legacy adapters, durable transfer behavior, execution isolation, and distribution retain their later gates.

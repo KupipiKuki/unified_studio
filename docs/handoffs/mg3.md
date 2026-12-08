@@ -1,0 +1,41 @@
+# MG3 launcher and local workspace service — draft
+
+**State:** Approved for implementation on `phase/mg3-launcher-service`, based on [MG2](mg2.md) closeout `8c410685c38d9e320dec6954298e7db9d6973e64` (tree `ac9676f9cbfb5bc943e73eddc8650679b7151d79`, SysML blob `7891347144a3d495cb5b88beac07cff69a84590d`). The [approved AG0 decision](../adr/ag0-architecture.md) selects a Node.js/TypeScript loopback service; [MG1](mg1.md) supplies the versioned contracts.
+
+## Scope
+
+- **US-001:** The operator can start with no file authority or explicitly approve an existing workspace at launch. Workspace requests validate the MG1 records and resolve paths only within that workspace.
+- **US-002, US-004:** Use pinned legacy artifacts as rollback and launch controls. With an approved synthetic workspace, save and reopen representative UTF-8, CRLF, and byte-source documents; compare bytes, metadata, and error states. A successful write response must follow successful file persistence. Shared workspace recovery and durable transfers belong to MG5.
+- **US-005:** The suite may display or reopen Notebook source as data. It has no enabled cell execution endpoint or worker. Legacy pages retain their existing standalone behavior on a separate origin without suite file authority. MG6 owns execution isolation.
+- **US-008:** Bind lifecycle, workspace, browser, and packaging evidence to one frozen suite revision, its SysML model, the peer pins, and the toolchain. The three [Cross-Studio findings](cross-studio.md#findings-and-acceptance) stay open unless independently addressed in their owning repositories.
+
+The service and browser shell are suite-owned. MG4 owns the workbench adapters. The existing [AG0 prototype](ag0-prototype.md) is a reference for behavior and controls; its fault hooks, private record format, transfer journal, and scratch-only file conventions should not become production interfaces.
+
+## Implementation outline
+
+1. Add a TypeScript launcher and local service that start and stop together. Bind to loopback, keep the suite and legacy views on distinct origins, validate the request Host and exact applicable Origin, and require session authority for workspace operations. The legacy origin serves allowlisted, pinned app artifacts only. Missing pins and partial startup errors must have a clear outcome and release already acquired listeners.
+2. Reuse `contracts/v1/index.ts`; represent errors and documents with the accepted records. Resolve approved paths only after lexical validation, then validate real filesystem containment and file type. Document the local threat model, including filesystem changes by other processes under the same user. Validate the bounded request before changing files; preserve prior bytes on failed writes and make unsupported filesystem capabilities explicit. Do not infer filesystem authority from path strings in browser state or capability records.
+3. Supply a repeatable local build and launch package for suite-owned assets, with an explicit external input path for the pinned peers and a rollback procedure. Measure connected and network-denied behavior separately, with a fresh profile. Record missing CDN assets and which features need them. Redistribution of peer files or CDN assets needs resolved provenance, license terms, and notices; do not claim an offline app bundle on the basis of AG0 replay.
+
+## Initial launch and service surface
+
+- `node launcher/main.ts --peer-root <absolute-directory> [--workspace <absolute-existing-directory>]`; `--help` prints usage without starting listeners. Node 24 is the initial supported runtime. Read pinned peer blobs from the supplied local Git checkouts using exact commit/blob verification. The initial run grants no workspace authority unless the operator supplies `--workspace`. Emit machine-readable readiness `{origin, peerOrigin}` on stdout with no session token. Both origins bind only to IPv4 loopback and shut down together. Keep the prototype runnable under its original command.
+- The suite serves its UI and a non-cacheable same-origin `GET /session.json` bootstrap returning `{sessionToken, workspace, peerOrigin}`. API calls require the exact suite `Origin` and `X-Studio-Session`. All endpoints require the expected Host; the peer origin exposes allowlisted pinned legacy pages only. Use `POST /api/v1/read` with an approved MG1 workspace record including `relativePath`, and `POST /api/v1/save` with `{workspace, document}`. Both return a validated MG1 document or an MG1 error record. Read returns raw bytes, including empty/non-UTF-8 files, with stable path-derived identity and only supported format metadata. Save returns the supplied document snapshot with `dirty:false` after persistence; metadata not encoded in the file is not reconstructed on reopen. There is no transfer write, execution, server-side directory browser, or dynamic approval endpoint.
+- Approve ordinary, user-controlled local directories only. Reject linked/junction paths and non-regular targets; validate filesystem identity and containment before and during file operations. Write via a same-directory temporary file and atomic replacement, preserving previous contents on pre-commit failure. Document the limits of defending against concurrent filesystem modification by another process with the same OS-user authority. Do not represent MG1 lexical validation as filesystem containment.
+- `node scripts/package-mg3.mjs <new-absolute-output-directory>` creates a local launcher package containing only suite-owned launcher, shell and contract files, with an external pin input prerequisite. No peer/adaptor or CDN files are distributed. `node scripts/check-mg3.mjs <absolute-external-evidence-directory> --peer-root <absolute-directory> [--browser]` verifies the freeze in synthetic workspaces; browser verification uses a known locked or explicitly supplied Playwright install.
+
+Primary coder owns `launcher/`, `scripts/package-mg3.mjs`, and launcher usage in `README.md`. Secondary coder owns `scripts/check-mg3.mjs` in a separate worktree. Architect owns this handoff, the model trace, and the gate; independent QA and audit review the same frozen revision. Configured roles: Architect `openai/gpt-6.2-sol`, primary `openai/gpt-6-luna`, secondary `alibaba-token-plan/qwen3.8-flash`, QA `opencode-go/minimax-m3.1-flash`, Auditor `opencode/deepseek-v4.1-flash-free`.
+
+Prerequisite check at the MG2 base: Node 24 `node scripts/check-contracts.mjs --peer-root <local-pinned-repository-root>` passed all 53 MG1 checks on Windows and WSL2, using `C:\Git` and `/mnt/c/Git` respectively. OpenCode scratch reports `mg3-mg1-contract-baseline-win.json` and `mg3-mg1-contract-baseline-wsl.json` retain the per-check outcomes. These are contract/pin controls, not service test results.
+
+## Acceptance evidence
+
+| Check | Expected evidence |
+| --- | --- |
+| Startup and shutdown | Fresh Windows and WSL2 runs show readiness without opening file or execution authority by default; record invalid/protected workspace and missing-pin controls, then stop and prove listeners are closed. |
+| Local workspace | Unapproved access is denied; representative supported documents reopen with exact bytes. Validate error and no-write outcomes with synthetic unavailable, invalid, or isolated out-of-root fixtures; include relevant symlink/junction controls and record unavailable controls. |
+| Origin separation | Chromium and Firefox independently prove the suite UI can use authorized workspace functions while legacy and other unapproved origins cannot read or write. No Notebook source execution through the suite. |
+| Package and offline behavior | Run build and local setup from a fresh directory, record prerequisites and provenance, measure online and offline readiness and limitations, and compare startup and memory with the matched AG0 loopback control. [AG0 budgets](ag0-prototype.md#acceptance-and-evidence) are comparison criteria, not release guarantees. |
+| Rollback | Stop the launcher, preserve user workspace files, reopen the original pinned standalone artifacts, and verify the expected files and hashes. |
+
+Freeze one candidate before independent QA and audit. Record failures, unavailable controls, and unrun individual checks. Do not start MG4 until the MG3 decision is recorded.
