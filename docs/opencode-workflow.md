@@ -7,9 +7,9 @@ The repo's default primary agent is `studio-architect`. OpenCode discovers five 
 | Role | Project agent | Default | Eligible alternatives |
 | --- | --- | --- | --- |
 | Architect | `studio-architect` | `openai/gpt-6.2-sol` | Another connected OpenAI Sol release |
-| Auditor | `studio-auditor` | `opencode/deepseek-v4.1-flash-free` | DeepSeek V4.1 Flash or a connected Gemini model |
-| Primary coder and preparer | `studio-coder` | `openai/gpt-6-luna` | Qwen 3.8 Flash or GLM 5.3 Flash |
-| Secondary coder | `studio-secondary-coder` | `alibaba-token-plan/qwen3.8-flash` | An unused model from the coding pool |
+| Auditor | `studio-auditor` | `opencode-go/gemini-4-argon` | DeepSeek V4.1 Flash or another connected Gemini model |
+| Primary coder and preparer | `studio-coder` | `alibaba-token-plan/qwen3.8-flash` | OpenAI Luna or GLM 5.3 Flash |
+| Secondary coder | `studio-secondary-coder` | `openai/gpt-6-luna` | An unused model from the coding pool |
 | QA/QC | `studio-qaqc` | `opencode-go/minimax-m3.1-flash` | Tencent HY4 Flash, Mistral Large 4, or a coding model that did not contribute to the candidate |
 
 The Architect owns technical direction, phase reviews, and the SysML project model. The Auditor owns the scope and model conformance review. The coders own the implementation handoff. QA owns independent behavioral evidence. Use distinct model families for independent roles, even if multiple providers package the same model. Record the actual provider/model in the evidence. Catalog visibility can vary by connection and entitlement. Use `/models` to resolve an eligible alternative and change the affected entry in `opencode.json` for your run.

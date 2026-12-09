@@ -1,0 +1,494 @@
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { constants as fsConstants, promises as fs, type BigIntStats } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseContract, ContractValidationError } from "../contracts/v1/index.ts";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const MAX_REQUEST = 2 * 1024 * 1024;
+const MAX_FILE = 32 * 1024 * 1024;
+const PINS = [
+  { id: "notebook", repo: "notebook_studio", commit: "c5b76606cab0744fb2116a77a10fe8ae6b855b45", blob: "84342be6cd84f3ad312ac747aeb2d1c70e76a33c", source: "scripts/notebook-studio.html" },
+  { id: "notepad", repo: "notepad_studio", commit: "f9e0dedc13b3902e617e8df8307acccbfcc91a49", blob: "3d4bda0f04634bf5feffa1876316a9f0e1084018", source: "scripts/notepad-studio.html" },
+  { id: "markdown", repo: "markdown_studio", commit: "cc35dcf872af4d696f65c2b342e33a9cd6dedd4f", blob: "567402aac4d087dd1695309fd2a561c8d033de9d", source: "scripts/markdown-studio.html" },
+];
+const USAGE = "Usage: node launcher/main.ts --peer-root <absolute-directory> [--workspace <absolute-existing-directory>] [--close-on-stdin-end]\n       node launcher/main.ts --help";
+type ErrorCode = "invalid-contract" | "unsupported-version" | "workspace-denied" | "not-found" | "conflict" | "save-failed" | "internal";
+type Options = { peerRoot: string; workspace?: string; closeOnStdinEnd: boolean };
+type WorkspaceIdentity = { dev: bigint; ino: bigint };
+type FileIdentity = { dev: bigint; ino: bigint; nlink: bigint; size: bigint };
+
+class ServiceError extends Error {
+  readonly code: ErrorCode;
+  readonly status: number;
+
+  constructor(code: ErrorCode, message: string, status: number) {
+    super(message);
+    this.code = code;
+    this.status = status;
+  }
+}
+
+function parseArgs(argv: string[]): Options | null {
+  if (argv.length === 1 && argv[0] === "--help") return null;
+  const values = new Map<string, string>();
+  let closeOnStdinEnd = false;
+  for (let i = 0; i < argv.length;) {
+    const key = argv[i++];
+    if (key === "--close-on-stdin-end" && !closeOnStdinEnd) { closeOnStdinEnd = true; continue; }
+    if (!["--peer-root", "--workspace"].includes(key) || !argv[i] || values.has(key)) throw new Error(USAGE);
+    const value = argv[i++];
+    values.set(key, value);
+  }
+  const peerRoot = values.get("--peer-root");
+  const workspace = values.get("--workspace");
+  if (!peerRoot || !path.isAbsolute(peerRoot) || (workspace && !path.isAbsolute(workspace))) throw new Error(USAGE);
+  return { peerRoot, ...(workspace ? { workspace } : {}), closeOnStdinEnd };
+}
+
+function errorRecord(code: ErrorCode, message: string) {
+  return { schemaVersion: 1, kind: "error", code, message, retryable: false };
+}
+
+function send(
+  res: ServerResponse,
+  status: number,
+  body: unknown,
+  contentType = "application/json; charset=utf-8",
+  strictCsp = true,
+) {
+  const headers: Record<string, string> = {
+    "Content-Type": contentType,
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+  };
+  if (strictCsp) {
+    headers["Content-Security-Policy"] =
+      "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+  }
+  res.writeHead(status, headers);
+  if (Buffer.isBuffer(body) || typeof body === "string") res.end(body);
+  else res.end(JSON.stringify(body));
+}
+
+function formatFor(relativePath: string): string {
+  const extension = path.extname(relativePath).slice(1).toLowerCase();
+  return /^[a-z0-9._+-]{1,32}$/.test(extension) ? extension : "txt";
+}
+
+function textEndings(text: string): "lf" | "crlf" | "mixed" | "none" {
+  let lf = false, crlf = false, cr = false;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === "\r") {
+      if (text[i + 1] === "\n") { crlf = true; i++; } else cr = true;
+    } else if (text[i] === "\n") lf = true;
+  }
+  const kinds = Number(lf) + Number(crlf) + Number(cr);
+  if (!kinds) return "none";
+  if (kinds > 1 || cr) return "mixed";
+  return crlf ? "crlf" : "lf";
+}
+
+function sourceFromBytes(bytes: Buffer) {
+  const text = bytes.toString("utf8");
+  if (!Buffer.from(text, "utf8").equals(bytes)) return { kind: "bytes" as const, bytesBase64: bytes.toString("base64") };
+  const endings = textEndings(text);
+  if (endings === "mixed") return { kind: "bytes" as const, bytesBase64: bytes.toString("base64") };
+  return { kind: "text" as const, text, encoding: "utf-8" as const, lineEndings: endings };
+}
+
+function loadPeers(peerRoot: string): Map<string, Buffer> {
+  const pages = new Map<string, Buffer>();
+  for (const pin of PINS) {
+    const repo = path.join(peerRoot, pin.repo);
+    let blob: string;
+    let bytes: Buffer;
+    try {
+      blob = execFileSync("git", ["-C", repo, "rev-parse", `${pin.commit}:${pin.source}`], { encoding: "utf8" }).trim();
+      bytes = execFileSync("git", ["-C", repo, "show", `${pin.commit}:${pin.source}`]);
+    } catch {
+      throw new Error(`Pinned peer object unavailable: ${pin.repo} requires commit ${pin.commit} and blob ${pin.blob}. Fetch that history; checkout HEAD may differ.`);
+    }
+    if (blob !== pin.blob) throw new Error(`Pinned peer blob mismatch: ${pin.repo} ${pin.source} at ${pin.commit} expected ${pin.blob}, got ${blob}.`);
+    const actual = createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
+    if (actual !== pin.blob) throw new Error(`Pinned peer artifact content mismatch: ${pin.id}`);
+    pages.set(`/${pin.id}.html`, bytes);
+  }
+  return pages;
+}
+
+function sameIdentity(a: { dev: bigint; ino: bigint }, b: { dev: bigint; ino: bigint }): boolean {
+  return a.dev === b.dev && a.ino === b.ino;
+}
+
+function identity(stats: BigIntStats): FileIdentity {
+  return { dev: stats.dev, ino: stats.ino, nlink: stats.nlink, size: stats.size };
+}
+
+function sameFile(a: FileIdentity, b: FileIdentity): boolean {
+  return a.dev === b.dev && a.ino === b.ino && a.nlink === b.nlink && a.size === b.size;
+}
+
+function filesystemError(error: unknown, operation: "read" | "save" | "workspace" | "target"): ServiceError {
+  const code = (error as NodeJS.ErrnoException)?.code;
+  if (error instanceof ServiceError) return error;
+  if (error instanceof ContractValidationError) {
+    return new ServiceError(error.code, "The supplied MG1 record is invalid.", 400);
+  }
+  if (code === "ENOENT" || code === "ENOTDIR") {
+    return new ServiceError("not-found", "The requested workspace item does not exist.", 404);
+  }
+  if (code === "ELOOP" || code === "EACCES" || code === "EPERM") {
+    return new ServiceError("workspace-denied", "Workspace authority or path validation failed.", 403);
+  }
+  if (code === "EEXIST") return new ServiceError("conflict", "A file appeared at the target path.", 409);
+  if (operation === "save") return new ServiceError("save-failed", "The file could not be persisted.", 500);
+  if (operation === "target") return new ServiceError("conflict", "The target changed during the operation.", 409);
+  if (operation === "workspace") return new ServiceError("workspace-denied", "The workspace is not an ordinary local directory.", 403);
+  return new ServiceError("internal", "The workspace operation failed.", 500);
+}
+
+// Persistence-time mapping (MG3-LC-W-17): a failed write to an already-approved target is a save
+// failure, never an authority denial. filesystemError() maps EACCES/EPERM/ELOOP before consulting the
+// operation, so it cannot be used here. Authority denials still surface because every containment /
+// validateRoot / link check inside persist() throws ServiceError, which is preserved verbatim below.
+// The read path and the launch-time workspace path keep their filesystemError() semantics unchanged.
+function persistenceError(error: unknown): ServiceError {
+  if (error instanceof ServiceError) return error;
+  const code = (error as NodeJS.ErrnoException)?.code;
+  // "wx" temp creation and hard-link installation surface EEXIST when a file appeared at the target.
+  if (code === "EEXIST") return new ServiceError("conflict", "A file appeared at the target path.", 409);
+  // Parent/root vanished or became a non-directory mid-save: not-found, not a denial.
+  if (code === "ENOENT" || code === "ENOTDIR") return new ServiceError("not-found", "The workspace path disappeared during the save.", 404);
+  // Every other raw failure (EACCES, EPERM, ENOSPC, EIO, EROFS, EDQUOT, ...) means the bytes did not persist.
+  return new ServiceError("save-failed", "The file could not be persisted.", 500);
+}
+
+async function getDirectoryIdentity(directory: string): Promise<WorkspaceIdentity> {
+  const absolute = path.resolve(directory);
+  const parsed = path.parse(absolute);
+  let current = parsed.root;
+  for (const part of absolute.slice(parsed.root.length).split(path.sep).filter(Boolean)) {
+    current = path.join(current, part);
+    const stats = await fs.lstat(current, { bigint: true });
+    if (stats.isSymbolicLink() || !stats.isDirectory()) {
+      throw new ServiceError("workspace-denied", "Workspace path contains a linked or non-directory component.", 403);
+    }
+  }
+  const real = await fs.realpath(absolute);
+  if (path.resolve(real) !== absolute) throw new ServiceError("workspace-denied", "Workspace path is not a direct local directory.", 403);
+  const stats = await fs.lstat(absolute, { bigint: true });
+  return { dev: stats.dev, ino: stats.ino };
+}
+
+async function validateRoot(root: string, expected: WorkspaceIdentity): Promise<void> {
+  const current = await getDirectoryIdentity(root);
+  if (!sameIdentity(current, expected)) throw new ServiceError("workspace-denied", "Approved workspace identity changed.", 403);
+}
+
+async function resolvePath(root: string, expected: WorkspaceIdentity, relative: string, allowMissing: boolean) {
+  await validateRoot(root, expected);
+  const target = path.resolve(root, ...relative.split("/"));
+  if (!target.startsWith(root + path.sep)) throw new ServiceError("workspace-denied", "Path is outside the approved workspace.", 403);
+  let current = root;
+  const parts = relative.split("/");
+  for (let i = 0; i < parts.length; i++) {
+    current = path.join(current, parts[i]);
+    try {
+      const stats = await fs.lstat(current, { bigint: true });
+      if (stats.isSymbolicLink()) throw new ServiceError("workspace-denied", "Linked workspace paths are not allowed.", 403);
+      if (i < parts.length - 1 && !stats.isDirectory()) throw new ServiceError("workspace-denied", "A workspace parent is not a directory.", 403);
+      if (i === parts.length - 1 && !stats.isFile()) throw new ServiceError("workspace-denied", "Target is not a regular file.", 403);
+    } catch (error) {
+      if (error instanceof ServiceError) throw error;
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== "ENOENT") throw error;
+      if (i < parts.length - 1 || !allowMissing) throw error;
+    }
+  }
+  const rootNow = await fs.realpath(root);
+  const parentNow = await fs.realpath(path.dirname(target));
+  if (rootNow !== root || (parentNow !== root && !parentNow.startsWith(root + path.sep))) {
+    throw new ServiceError("workspace-denied", "Resolved path is outside the approved workspace.", 403);
+  }
+  return target;
+}
+
+async function readBounded(req: IncomingMessage): Promise<unknown> {
+  const type = req.headers["content-type"]?.split(";", 1)[0].trim().toLowerCase();
+  if (type !== "application/json") throw new ServiceError("invalid-contract", "Content-Type must be application/json.", 415);
+  const declared = Number(req.headers["content-length"] ?? 0);
+  if (Number.isFinite(declared) && declared > MAX_REQUEST) {
+    req.resume();
+    throw new ServiceError("invalid-contract", "Request exceeds the size limit.", 413);
+  }
+  const chunks: Buffer[] = [];
+  let size = 0;
+  let overflow = false;
+  await new Promise<void>((resolve, reject) => {
+    req.on("data", (chunk: Buffer | string) => {
+      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      size += bytes.length;
+      if (size > MAX_REQUEST) {
+        overflow = true;
+        chunks.length = 0;
+      } else if (!overflow) {
+        chunks.push(bytes);
+      }
+    });
+    req.once("end", resolve);
+    req.once("aborted", () => reject(new Error("Request body was interrupted.")));
+    req.once("error", reject);
+  });
+  if (overflow) throw new ServiceError("invalid-contract", "Request exceeds the size limit.", 413);
+  try {
+    const jsonText = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
+    return JSON.parse(jsonText);
+  }
+  catch { throw new ServiceError("invalid-contract", "Request body is not valid JSON.", 400); }
+}
+
+function listen(server: Server): Promise<{ address: string; port: number }> {
+  return new Promise((resolve, reject) => {
+    const onError = (error: Error) => reject(error);
+    server.once("error", onError);
+    server.listen(0, "127.0.0.1", () => {
+      server.off("error", onError);
+      const address = server.address();
+      if (!address || typeof address === "string") return reject(new Error("Loopback listener did not return a TCP address."));
+      resolve({ address: "127.0.0.1", port: address.port });
+    });
+  });
+}
+
+function close(server: Server): Promise<void> {
+  if (!server.listening) return Promise.resolve();
+  return new Promise(resolve => server.close(() => resolve()));
+}
+
+async function main(): Promise<void> {
+  const options = parseArgs(process.argv.slice(2));
+  if (!options) { console.log(USAGE); return; }
+
+  const shellHtml = await fs.readFile(path.join(ROOT, "launcher", "index.html"), "utf8");
+  const shellJs = await fs.readFile(path.join(ROOT, "launcher", "app.js"), "utf8");
+  const peers = loadPeers(options.peerRoot);
+  let workspaceRoot: string | undefined;
+  let workspaceIdentity: WorkspaceIdentity | undefined;
+  if (options.workspace) {
+    try {
+      workspaceRoot = path.resolve(options.workspace);
+      workspaceIdentity = await getDirectoryIdentity(workspaceRoot);
+    } catch (error) { throw filesystemError(error, "workspace"); }
+  }
+
+  const sessionToken = randomBytes(32).toString("hex");
+  let suiteAddress: { address: string; port: number } | undefined;
+  let peerAddress: { address: string; port: number } | undefined;
+  const suite = createServer();
+  const peer = createServer();
+  let closed = false;
+  let writeChain = Promise.resolve();
+  const suiteOrigin = () => `http://127.0.0.1:${suiteAddress!.port}`;
+  const peerOrigin = () => `http://127.0.0.1:${peerAddress!.port}`;
+
+  async function workspaceRecord(input: unknown) {
+    const record = parseContract(input);
+    if (record.kind !== "workspace" || record.status !== "approved" ||
+        record.workspaceId !== "local-workspace" || !record.relativePath || !workspaceRoot) {
+      throw new ServiceError("workspace-denied", "An explicitly approved workspace and relative path are required.", 403);
+    }
+    return record;
+  }
+
+  async function handleApi(req: IncomingMessage, res: ServerResponse, pathname: string): Promise<void> {
+    if (req.headers.origin !== suiteOrigin()) throw new ServiceError("workspace-denied", "Exact suite Origin required.", 403);
+    if (req.headers["x-studio-session"] !== sessionToken) throw new ServiceError("workspace-denied", "Session authority required.", 403);
+    if (!workspaceRoot || !workspaceIdentity) throw new ServiceError("workspace-denied", "No workspace was approved at launch.", 403);
+    const input = await readBounded(req);
+    if (pathname === "/api/v1/read") {
+      const record = await workspaceRecord(input);
+      const file = await resolvePath(workspaceRoot, workspaceIdentity, record.relativePath!, false);
+      await validateRoot(workspaceRoot, workspaceIdentity);
+      let handle;
+      try {
+        const flags = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0);
+        handle = await fs.open(file, flags);
+        const before = await handle.stat({ bigint: true });
+        if (!before.isFile() || before.nlink !== 1n) throw new ServiceError("workspace-denied", "Target must be an unlinked regular file.", 403);
+        if (before.size > BigInt(MAX_FILE)) throw new ServiceError("invalid-contract", "File exceeds the read limit.", 413);
+        await validateRoot(workspaceRoot, workspaceIdentity);
+        const pathBefore = await fs.lstat(file, { bigint: true });
+        if (pathBefore.isSymbolicLink() || !pathBefore.isFile() || pathBefore.nlink !== 1n ||
+            !sameFile(identity(before), identity(pathBefore))) {
+          throw new ServiceError("conflict", "Target changed before it could be read.", 409);
+        }
+        const chunks: Buffer[] = [];
+        let consumed = 0;
+        while (consumed <= MAX_FILE) {
+          const chunk = Buffer.allocUnsafe(Math.min(64 * 1024, MAX_FILE + 1 - consumed));
+          const { bytesRead } = await handle.read(chunk, 0, chunk.length, consumed);
+          if (bytesRead === 0) break;
+          chunks.push(chunk.subarray(0, bytesRead));
+          consumed += bytesRead;
+        }
+        if (consumed > MAX_FILE) throw new ServiceError("invalid-contract", "File exceeds the read limit.", 413);
+        const bytes = Buffer.concat(chunks, consumed);
+        const after = await handle.stat({ bigint: true });
+        const pathStats = await fs.lstat(file, { bigint: true });
+        const opened = identity(before), finished = identity(after), current = identity(pathStats);
+        if (!sameFile(opened, finished) || !sameFile(opened, current)) throw new ServiceError("conflict", "Target changed while being read.", 409);
+        const source = sourceFromBytes(bytes);
+        const document = {
+          schemaVersion: 1 as const, kind: "document" as const,
+          id: createHash("sha256").update(record.relativePath).digest("hex").slice(0, 32),
+          revision: 1, dirty: false, format: formatFor(record.relativePath), source,
+        };
+        send(res, 200, parseContract(document));
+      } finally { await handle?.close(); }
+      return;
+    }
+    if (pathname === "/api/v1/save") {
+      if (!input || typeof input !== "object" || Array.isArray(input) ||
+          Object.keys(input).sort().join(",") !== "document,workspace") {
+        throw new ServiceError("invalid-contract", "Expected exactly workspace and document records.", 400);
+      }
+      const value = input as { workspace: unknown; document: unknown };
+      const record = await workspaceRecord(value.workspace);
+      const document = parseContract(value.document);
+      if (document.kind !== "document") throw new ServiceError("invalid-contract", "Expected an MG1 document.", 400);
+      const ifNoneMatch = req.headers["if-none-match"];
+      if (ifNoneMatch !== undefined && ifNoneMatch !== "*") {
+        throw new ServiceError("invalid-contract", "If-None-Match must be * when supplied.", 400);
+      }
+      const data = document.source.kind === "text"
+        ? Buffer.from(document.source.text, "utf8")
+        : Buffer.from(document.source.bytesBase64, "base64");
+      if (data.length > MAX_FILE) throw new ServiceError("invalid-contract", "File exceeds the save limit.", 413);
+      const file = await resolvePath(workspaceRoot, workspaceIdentity, record.relativePath!, true);
+      const prior = writeChain;
+      let release!: () => void;
+      writeChain = new Promise<void>(resolve => { release = resolve; });
+      await prior;
+      try {
+          await persist(file, workspaceRoot, workspaceIdentity, data, ifNoneMatch === "*");
+      } finally { release(); }
+      send(res, 200, { ...document, dirty: false });
+      return;
+    }
+    throw new ServiceError("not-found", "Unknown API route.", 404);
+  }
+
+  async function persist(file: string, root: string, rootIdentity: WorkspaceIdentity, data: Buffer, createOnly: boolean) {
+    const parent = path.dirname(file);
+    const temp = path.join(parent, `.studio-${randomBytes(16).toString("hex")}.tmp`);
+    let tempExists = false;
+    try {
+      await validateRoot(root, rootIdentity);
+      const initialParent = await fs.realpath(parent);
+      if (initialParent !== parent) throw new ServiceError("workspace-denied", "Workspace parent identity changed.", 403);
+      let initial: FileIdentity | undefined;
+      try {
+        const st = await fs.lstat(file, { bigint: true });
+        if (createOnly) throw new ServiceError("conflict", "New-file save requires a path that does not exist.", 409);
+        if (st.isSymbolicLink() || !st.isFile() || st.nlink !== 1n) throw new ServiceError("workspace-denied", "Target must be an unlinked regular file.", 403);
+        initial = identity(st);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      }
+      const tempHandle = await fs.open(temp, "wx", 0o600);
+      tempExists = true;
+      try { await tempHandle.writeFile(data); await tempHandle.sync(); }
+      finally { await tempHandle.close(); }
+      await validateRoot(root, rootIdentity);
+      if (await fs.realpath(parent) !== initialParent) throw new ServiceError("conflict", "Workspace parent changed before commit.", 409);
+      if (initial) {
+        const currentStats = await fs.lstat(file, { bigint: true });
+        if (currentStats.isSymbolicLink() || !currentStats.isFile() || currentStats.nlink !== 1n ||
+            !sameFile(initial, identity(currentStats))) throw new ServiceError("conflict", "Target changed before commit.", 409);
+        await fs.rename(temp, file);
+        tempExists = false;
+      } else {
+        // Hard-link installation is atomic and fails with EEXIST; never overwrites a newly-created file.
+        await fs.link(temp, file);
+        await fs.unlink(temp);
+        tempExists = false;
+      }
+    } catch (error) {
+      throw persistenceError(error);
+    } finally {
+      if (tempExists) await fs.unlink(temp).catch(() => undefined);
+    }
+  }
+
+  function route(req: IncomingMessage, res: ServerResponse, isPeer: boolean): void {
+    void (async () => {
+      const address = isPeer ? peerAddress : suiteAddress;
+      if (!address || req.headers.host !== `127.0.0.1:${address.port}`) {
+        send(res, 400, errorRecord("workspace-denied", "Unexpected Host."));
+        return;
+      }
+      const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
+      if (isPeer) {
+        const page = req.method === "GET" ? peers.get(url.pathname) : undefined;
+        if (!page) { send(res, 404, "Not found", "text/plain; charset=utf-8"); return; }
+        send(res, 200, page, "text/html; charset=utf-8", false);
+        return;
+      }
+      if (req.method === "GET" && url.pathname === "/") { send(res, 200, shellHtml, "text/html; charset=utf-8"); return; }
+      if (req.method === "GET" && url.pathname === "/app.js") { send(res, 200, shellJs, "text/javascript; charset=utf-8"); return; }
+      if (req.method === "GET" && url.pathname === "/session.json") {
+        send(res, 200, {
+          sessionToken,
+          workspace: workspaceRoot
+            ? { schemaVersion: 1, kind: "workspace", status: "approved", workspaceId: "local-workspace" }
+            : { schemaVersion: 1, kind: "workspace", status: "unapproved" },
+          peerOrigin: peerOrigin(),
+        });
+        return;
+      }
+      if (url.pathname !== "/api/v1/read" && url.pathname !== "/api/v1/save") {
+        send(res, 404, errorRecord("not-found", "Unknown route."));
+        return;
+      }
+      if (req.method !== "POST") { send(res, 405, errorRecord("not-found", "Method not allowed.")); return; }
+      await handleApi(req, res, url.pathname);
+    })().catch(error => {
+      if (res.headersSent) { res.destroy(); return; }
+      const known = error instanceof ServiceError ? error : filesystemError(error, "read");
+      send(res, known.status, errorRecord(known.code, known.message));
+    });
+  }
+
+  suite.on("request", (req, res) => route(req, res, false));
+  peer.on("request", (req, res) => route(req, res, true));
+  try {
+    suiteAddress = await listen(suite);
+    peerAddress = await listen(peer);
+  } catch (error) {
+    await Promise.all([close(suite), close(peer)]);
+    throw error;
+  }
+  const shutdown = () => {
+    if (closed) return;
+    closed = true;
+    process.off("SIGINT", shutdown);
+    process.off("SIGTERM", shutdown);
+    void Promise.all([close(suite), close(peer)]);
+  };
+  process.once("SIGINT", shutdown);
+  process.once("SIGTERM", shutdown);
+  if (options.closeOnStdinEnd) {
+    process.stdin.resume();
+    process.stdin.once("end", shutdown);
+  }
+  if (!closed) console.log(JSON.stringify({ origin: suiteOrigin(), peerOrigin: peerOrigin() }));
+}
+
+main().catch(error => {
+  const known = error instanceof ServiceError ? error.message : error instanceof Error ? error.message : "Launcher failed.";
+  console.error(known);
+  process.exitCode = 1;
+});

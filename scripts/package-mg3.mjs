@@ -1,0 +1,46 @@
+import { copyFile, mkdir, realpath, lstat, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
+const out=process.argv[2];
+if(!out||!path.isAbsolute(out)){console.error("Usage: node scripts/package-mg3.mjs <new-absolute-output-directory>");process.exit(2);}
+const output=path.resolve(out);
+let createdOutput=false;
+try {
+  try { await lstat(output); throw new Error("Output must be a new directory."); }
+  catch (error) { if (error.code !== "ENOENT") throw error; }
+  const parent=path.dirname(output);
+  if (await realpath(parent) !== parent) throw new Error("Output parent must be an existing real directory, not a link.");
+  const files=[
+    ["launcher/main.ts","launcher/main.ts"],
+    ["launcher/app.js","launcher/app.js"],
+    ["launcher/index.html","launcher/index.html"],
+    ["contracts/v1/index.ts","contracts/v1/index.ts"],
+  ];
+  for (const [source] of files) {
+    const full=path.join(root,source);
+    const info=await lstat(full);
+    if (!info.isFile() || info.isSymbolicLink() || await realpath(full)!==full) throw new Error(`Unsafe package input: ${source}`);
+  }
+  await mkdir(output);
+  createdOutput=true;
+  for (const [source,destination] of files) {
+    const target=path.join(output,destination);
+    await mkdir(path.dirname(target),{recursive:true});
+    await copyFile(path.join(root,source),target);
+  }
+  await writeFile(path.join(output,"README.md"),[
+    "# Unified Studio local launcher package",
+    "",
+    "Requires Node.js 24 and the exact pinned peer Git checkouts as an external input.",
+    "",
+    "Run `node launcher/main.ts --peer-root <absolute-directory> [--workspace <absolute-existing-directory>] [--close-on-stdin-end]`.",
+    "The workspace is unapproved unless explicitly supplied. Peers and CDN assets are not distributed.",
+    "",
+  ].join("\n"),{flag:"wx"});
+  console.log("Package created with allowlisted suite runtime files only. Peer repositories remain external inputs.");
+} catch(error) {
+  if (createdOutput) await rm(output,{recursive:true,force:true}).catch(()=>undefined);
+  console.error(`Package failed: ${error.message}`);
+  process.exitCode=1;
+}
