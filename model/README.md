@@ -30,3 +30,7 @@ The table identifies each requirement's primary verification handoff. [AG0](../d
 ## MG3 launcher and workspace verification
 
 [MG3](../docs/handoffs/mg3.md) verifies local workspace authority and origin separation (US-001), launch and rollback (US-002), file byte fidelity (US-004), data-only handling of Notebook source (US-005), and revision-bound platform evidence (US-008). Legacy adapters, durable transfer behavior, execution isolation, and distribution retain their later gates.
+
+## MG4 workbench integration verification
+
+[MG4](../docs/handoffs/mg4.md) integrates the pinned Notepad workbench into the suite shell for the adapter aspects of US-002, US-004, and US-008, with US-001 authority and the US-005 boundaries retained. It covers opening by workspace-relative path, saving through the MG3 service, parity with the pinned standalone page, and the standalone fallback. Markdown and Notebook adapters, cross-workbench transfer, durable recovery, execution isolation, and distribution remain with later increments and gates.
