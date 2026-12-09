@@ -43,3 +43,37 @@ Fresh loopback controls then passed all six runs on each platform with no sampli
 | Rollback | Stop the launcher, preserve user workspace files, reopen the original pinned standalone artifacts, and verify the expected files and hashes. |
 
 Freeze one candidate before independent QA and audit. Record failures, unavailable controls, and unrun individual checks. Do not start MG4 until the MG3 decision is recorded.
+
+## Gate evidence
+
+**Decision: accepted** on candidate commit `175e9102cfc15a8078f5299fd6285f4c495e7226` (tree `359a98a582428075a55097f7eb57bd6c6d42077e`) on `phase/mg3-launcher-service`, based on MG2 closeout `8c410685c38d9e320dec6954298e7db9d6973e64`. SysML model blob `7891347144a3d495cb5b88beac07cff69a84590d` and this handoff at blob `582274c1576784888e5de24b32c3f477ae3c19f7` were not modified by the phase.
+
+### Frozen verification
+
+`scripts/check-mg3.mjs` ran against the frozen commit with the pinned peers under `C:\Git` and `/mnt/c/Git`:
+
+| Run | Result | Report SHA-256 |
+| --- | --- | --- |
+| Windows, fresh evidence directory | 57 pass / 5 info / 3 unrun / 0 fail, exit 0 | `e20bf96cd628a93ad69c516123a182346b0dd0705b6b68623cbd88670a11f0de` |
+| WSL2 (Linux-local clone of the same commit) | 57 pass / 5 info / 3 unrun / 0 fail, exit 0 | `b5765a4ceb228477bb45e6b4209efe4e51ad26a78687bb617d33722bda4ac89c` |
+| Independent QA, Windows | 57 pass / 5 info / 3 unrun / 0 fail, exit 0 | `5556ca6f4c48b57b656f065bb11010e16e9033fd1137ca8f6f338e96fc8b6166` |
+
+All three reports carry the same candidate identity, and the check-level status vector hash `ae21b469eae06962971a9bbc4484c527e4f83481fe89d6be1788a8f06591b6f0` is identical across Windows, WSL2, and QA. The three `unrun` rows in every report are the WSL2 platform battery, network-denied offline readiness, and RSS comparison; they were not upgraded in the reports. `MG3-LC-W-14` remains `info`: cross-request file identity is not retained, as documented in `README.md` and carried to MG5. `MG3-SELF-02` passed on both platforms, confirming the battery did not modify the worktree.
+
+### Controls run outside the verifier
+
+The three `unrun` rows were executed separately as architect controls and recorded in OpenCode scratch `mg3-gate-evidence.md`:
+
+- Memory/startup, six cases per platform, no sampling warnings. Median idle RSS, Windows: Chromium 826.5 MiB, Firefox 1274.3 MiB, launcher ready 375.7/370.55 ms (`mg3-win-candidate-rss.json`, `91b36559…`). WSL2: Chromium 1123.1 MiB, Firefox 1618.3 MiB, ready 765.7/757.07 ms (`mg3-wsl-candidate-rss.json`, `8596d10c…`). Matched AG0 loopback controls were 730.7/1147.4 MiB on Windows and 974.0/1435.6 MiB on WSL2 (`7da38611…`, `701c5744…`). The deltas are comparison observations, not budgets.
+- Network-denied fresh profile, Chromium and Firefox on both platforms: the suite shell is ready with zero external references; the pinned Notepad, Markdown, and Notebook pages are not ready and block 29, 7, and 17 CDN references respectively (`mg3-win-offline.json`, `fdafc945…`; `mg3-wsl-offline.json`, `42c6ae7a…`). This confirms the US-008 limitation rather than an offline app bundle.
+
+### Independent review
+
+- QA (`opencode-go/minimax-m3.1-flash`): **PASS**. It reproduced the frozen battery, wrote its own 24-assertion probe harness against a scratch workspace, and re-derived every control claim and hash. It found no candidate-blocking defect and did not modify the repository.
+- Auditor (`opencode-go/gemini-4-argon`): **CLEAR**. The diff from MG2 contains only the launcher, the two MG3 scripts, launcher usage in `README.md`, and architect-owned handoff, trace, workflow, and model-assignment records. `model/unified-studio.sysml`, `contracts/`, `prototypes/ag0/`, and the three peer checkouts and accepted MG2 candidates were unchanged. Role and model assignments match the configuration, and the evidence artifacts support every gate claim.
+
+### Carried limits
+
+Cross-request file identity and out-of-band replacement stay with MG5. Same-user TOCTOU limits are documented, not eliminated. Legacy pages still need CDN assets offline, and workbench adapters, durable transfers, and Notebook execution remain MG4, MG5, and MG6. Rollback is proven by content-addressed re-verification of the pinned blobs plus the connected peer-origin launch, and standalone relaunch is carried into MG4. Cross-Studio `XS-01`, `XS-02`, and `XS-03` remain open in their owning repositories.
+
+Model trace for this gate: primary coder `alibaba-token-plan/qwen3.8-flash`, secondary coder `openai/gpt-6-luna`, QA `opencode-go/minimax-m3.1-flash`, Auditor `opencode-go/gemini-4-argon`, Architect session `opencode/deepseek-v4.1-flash-free` against the configured `openai/gpt-6.2-sol` default. Evidence remains in OpenCode scratch under `mg3-evidence-frozen-win/`, `mg3-evidence-wsl/`, `mg3-qa-minimax/`, and the control files listed above.

@@ -1,6 +1,6 @@
 # Unified Studio architecture and roadmap
 
-**Status** · [AG0](adr/ag0-architecture.md) approved. [MG1 shared contracts](handoffs/mg1.md#gate-decision) accepted. MG2 accepted for [Notepad](handoffs/mg2.md#notepad-pilot-gate-decision), [Markdown](handoffs/mg2.md#markdown-gate-decision), and [Notebook](handoffs/mg2.md#notebook-gate-decision). MG3 is next.
+**Status** · [AG0](adr/ag0-architecture.md) approved. [MG1 shared contracts](handoffs/mg1.md#gate-decision) accepted. MG2 accepted for [Notepad](handoffs/mg2.md#notepad-pilot-gate-decision), [Markdown](handoffs/mg2.md#markdown-gate-decision), and [Notebook](handoffs/mg2.md#notebook-gate-decision). [MG3](handoffs/mg3.md#gate-evidence) accepted. MG4 is next.
 
 ## Repository boundaries
 
