@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseContract, ContractValidationError } from "../contracts/v1/index.ts";
+import { deriveNotepadWorkbench, WORKBENCH_PATH, WORKBENCH_ADAPTER_PATH } from "../adapters/notepad/derive.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MAX_REQUEST = 2 * 1024 * 1024;
@@ -58,6 +59,7 @@ function send(
   body: unknown,
   contentType = "application/json; charset=utf-8",
   strictCsp = true,
+  extraHeaders: Record<string, string> = {},
 ) {
   const headers: Record<string, string> = {
     "Content-Type": contentType,
@@ -68,6 +70,7 @@ function send(
     headers["Content-Security-Policy"] =
       "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
   }
+  Object.assign(headers, extraHeaders);
   res.writeHead(status, headers);
   if (Buffer.isBuffer(body) || typeof body === "string") res.end(body);
   else res.end(JSON.stringify(body));
@@ -99,8 +102,10 @@ function sourceFromBytes(bytes: Buffer) {
   return { kind: "text" as const, text, encoding: "utf-8" as const, lineEndings: endings };
 }
 
-function loadPeers(peerRoot: string): Map<string, Buffer> {
-  const pages = new Map<string, Buffer>();
+type PeerAsset = { body: Buffer; contentType: string };
+
+function loadPeers(peerRoot: string): Map<string, PeerAsset> {
+  const pages = new Map<string, PeerAsset>();
   for (const pin of PINS) {
     const repo = path.join(peerRoot, pin.repo);
     let blob: string;
@@ -114,9 +119,35 @@ function loadPeers(peerRoot: string): Map<string, Buffer> {
     if (blob !== pin.blob) throw new Error(`Pinned peer blob mismatch: ${pin.repo} ${pin.source} at ${pin.commit} expected ${pin.blob}, got ${blob}.`);
     const actual = createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
     if (actual !== pin.blob) throw new Error(`Pinned peer artifact content mismatch: ${pin.id}`);
-    pages.set(`/${pin.id}.html`, bytes);
+    pages.set(`/${pin.id}.html`, { body: bytes, contentType: "text/html; charset=utf-8" });
   }
   return pages;
+}
+
+// MG4: add the suite-owned derived workbench document and adapter script to
+// the peer-origin allowlist. The derivation is deterministic from the pinned
+// blob (one inserted same-origin <script> reference, nothing else) and is
+// re-verified against the recorded manifest on every start; any mismatch
+// aborts startup with a clear error. GET /notepad.html stays byte-exact.
+async function addNotepadWorkbench(pages: Map<string, PeerAsset>): Promise<void> {
+  const pinned = pages.get("/notepad.html");
+  if (!pinned) throw new Error("MG4 derivation failed: the pinned Notepad page was not loaded.");
+  const adapterBody = await fs.readFile(path.join(ROOT, "adapters", "notepad", "studio-workbench-adapter.js"));
+  const manifest = JSON.parse(await fs.readFile(path.join(ROOT, "adapters", "notepad", "workbench-derivation.json"), "utf8")) as
+    { insertedLine: string; adapterSha256: string; derivedSha256: string; derivedBytes: number; sourceBlob: string };
+  const notepadPin = PINS.find((pin) => pin.id === "notepad");
+  if (!notepadPin || manifest.sourceBlob !== notepadPin.blob) {
+    throw new Error("MG4 derivation failed: the manifest does not bind the launcher's pinned Notepad blob.");
+  }
+  const { bytes } = deriveNotepadWorkbench(pinned.body, manifest.insertedLine);
+  const adapterSha256 = createHash("sha256").update(adapterBody).digest("hex");
+  const derivedSha256 = createHash("sha256").update(bytes).digest("hex");
+  if (adapterSha256 !== manifest.adapterSha256) throw new Error(`MG4 derivation failed: adapter content mismatch (got ${adapterSha256}).`);
+  if (derivedSha256 !== manifest.derivedSha256 || bytes.length !== manifest.derivedBytes) {
+    throw new Error(`MG4 derivation failed: derived document mismatch (got ${derivedSha256} / ${bytes.length} bytes).`);
+  }
+  pages.set(WORKBENCH_PATH, { body: bytes, contentType: "text/html; charset=utf-8" });
+  pages.set(WORKBENCH_ADAPTER_PATH, { body: adapterBody, contentType: "text/javascript; charset=utf-8" });
 }
 
 function sameIdentity(a: { dev: bigint; ino: bigint }, b: { dev: bigint; ino: bigint }): boolean {
@@ -275,6 +306,7 @@ async function main(): Promise<void> {
   const shellHtml = await fs.readFile(path.join(ROOT, "launcher", "index.html"), "utf8");
   const shellJs = await fs.readFile(path.join(ROOT, "launcher", "app.js"), "utf8");
   const peers = loadPeers(options.peerRoot);
+  await addNotepadWorkbench(peers);
   let workspaceRoot: string | undefined;
   let workspaceIdentity: WorkspaceIdentity | undefined;
   if (options.workspace) {
@@ -432,12 +464,22 @@ async function main(): Promise<void> {
       }
       const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
       if (isPeer) {
-        const page = req.method === "GET" ? peers.get(url.pathname) : undefined;
-        if (!page) { send(res, 404, "Not found", "text/plain; charset=utf-8"); return; }
-        send(res, 200, page, "text/html; charset=utf-8", false);
+        const asset = req.method === "GET" ? peers.get(url.pathname) : undefined;
+        if (!asset) { send(res, 404, "Not found", "text/plain; charset=utf-8"); return; }
+        const extraHeaders: Record<string, string> = {};
+        // The derived workbench document may only be framed by the suite shell;
+        // the pinned /notepad.html response keeps its original (absent) CSP.
+        if (url.pathname === WORKBENCH_PATH) extraHeaders["Content-Security-Policy"] = `frame-ancestors ${suiteOrigin()}`;
+        send(res, 200, asset.body, asset.contentType, false, extraHeaders);
         return;
       }
-      if (req.method === "GET" && url.pathname === "/") { send(res, 200, shellHtml, "text/html; charset=utf-8"); return; }
+      if (req.method === "GET" && url.pathname === "/") {
+        send(res, 200, shellHtml, "text/html; charset=utf-8", true, {
+          "Content-Security-Policy":
+            `default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; frame-src ${peerOrigin()}`,
+        });
+        return;
+      }
       if (req.method === "GET" && url.pathname === "/app.js") { send(res, 200, shellJs, "text/javascript; charset=utf-8"); return; }
       if (req.method === "GET" && url.pathname === "/session.json") {
         send(res, 200, {

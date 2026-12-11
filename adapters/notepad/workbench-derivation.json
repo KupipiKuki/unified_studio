@@ -1,0 +1,20 @@
+{
+  "kind": "mg4-notepad-workbench-derivation",
+  "schemaVersion": 1,
+  "note": "Suite-owned MG4 pilot record. The pinned standalone blob is unchanged; GET /notepad-workbench.html serves these derived bytes (pin + exactly one inserted same-origin adapter reference before the application script). The launcher re-verifies every field at start.",
+  "sourceRepo": "notepad_studio",
+  "sourceFile": "scripts/notepad-studio.html",
+  "sourceBlob": "3d4bda0f04634bf5feffa1876316a9f0e1084018",
+  "sourceCommits": {
+    "mg2Candidate": "5e87ab9f2be1c1aeccc2c58cf9530194b2b4357d",
+    "launcherPin": "f9e0dedc13b3902e617e8df8307acccbfcc91a49"
+  },
+  "sourceBytes": 175828,
+  "anchor": "<!-- Application Logic -->",
+  "insertIndex": 50543,
+  "insertedLine": "<script src=\"/studio-workbench-adapter.js\"></script>",
+  "adapterFile": "studio-workbench-adapter.js",
+  "adapterSha256": "3504c84bd926d72b1f8d39919752e18b085c7aef3d4fdbb774ce9f74e5f7633f",
+  "derivedSha256": "965673f84b782ccce9035b0f9f3540601b58a22fe1527d3e06de480c668fca5c",
+  "derivedBytes": 175881
+}

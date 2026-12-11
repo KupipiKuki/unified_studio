@@ -16,6 +16,9 @@ try {
     ["launcher/app.js","launcher/app.js"],
     ["launcher/index.html","launcher/index.html"],
     ["contracts/v1/index.ts","contracts/v1/index.ts"],
+    ["adapters/notepad/studio-workbench-adapter.js","adapters/notepad/studio-workbench-adapter.js"],
+    ["adapters/notepad/derive.mjs","adapters/notepad/derive.mjs"],
+    ["adapters/notepad/workbench-derivation.json","adapters/notepad/workbench-derivation.json"],
   ];
   for (const [source] of files) {
     const full=path.join(root,source);
@@ -36,6 +39,7 @@ try {
     "",
     "Run `node launcher/main.ts --peer-root <absolute-directory> [--workspace <absolute-existing-directory>] [--close-on-stdin-end]`.",
     "The workspace is unapproved unless explicitly supplied. Peers and CDN assets are not distributed.",
+    "MG4 assets: adapters/notepad carries the suite-owned workbench adapter, the deterministic derivation builder, and its recorded manifest; the launcher derives GET /notepad-workbench.html from the pinned blob at start and serves no peer bytes.",
     "",
   ].join("\n"),{flag:"wx"});
   console.log("Package created with allowlisted suite runtime files only. Peer repositories remain external inputs.");

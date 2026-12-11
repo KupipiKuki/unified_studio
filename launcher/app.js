@@ -194,6 +194,286 @@ async function initialize() {
     }
   });
   updateButtons();
+  initWorkbench();
+}
+
+// ---- MG4 Notepad workbench bridge (suite shell side) -----------------------
+// The workbench runs on the peer origin and never receives file authority or
+// the session token. This side validates every inbound message against the
+// exact peer origin AND the embedded frame's window, always replies with the
+// peer origin pinned as targetOrigin, and performs the authorized
+// POST /api/v1/read and POST /api/v1/save calls itself. New file uses
+// If-None-Match: * so a create cannot overwrite an existing document.
+const WB_CHANNEL = "unified-studio-notepad-workbench-v1";
+let wbFrame = null;
+let wbReady = false;
+let wbHelloTimer = null;
+let wbSaveBusy = false;
+let wbState = { tabName: null, dirty: false, tabCount: 0, exportEnding: null };
+
+function wbStatus(text) {
+  byId("wb-status").textContent = text;
+}
+
+function wbBase64(bytes) {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + chunk)));
+  }
+  return btoa(binary);
+}
+
+function wbBytesFromDocument(documentRecord) {
+  if (documentRecord.source.kind === "text") return new TextEncoder().encode(documentRecord.source.text);
+  return decodeBase64(documentRecord.source.bytesBase64);
+}
+
+function wbValidatePath(value) {
+  if (!value) return "Enter a workspace-relative path in the workbench path box first.";
+  if (/[\x00-\x1f\x7f]/.test(value)) return "Path must not contain control characters.";
+  if (value.startsWith("/") || value.includes("\\")) return "Path must be workspace-relative: no leading slash, no backslashes.";
+  for (const part of value.split("/")) {
+    if (!part || part === "." || part === ".." || /[<>:"|?*]/.test(part) || /[ .]$/.test(part)) return `Invalid path segment: ${JSON.stringify(part)}.`;
+    const stem = part.split(".", 1)[0].replace(/[ .]+$/, "");
+    if (/^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9¹²³]|LPT[1-9¹²³])$/i.test(stem)) return `Windows-reserved path segment: ${part}.`;
+  }
+  return "";
+}
+
+function wbWorkspace(relativePath) {
+  return {
+    schemaVersion: 1,
+    kind: "workspace",
+    status: "approved",
+    workspaceId: (session.workspace && session.workspace.workspaceId) || "local-workspace",
+    relativePath,
+  };
+}
+
+function wbFormatFor(relativePath) {
+  const name = relativePath.split("/").pop();
+  const dot = name.lastIndexOf(".");
+  const extension = dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
+  return /^[a-z0-9._+-]{1,32}$/.test(extension) ? extension : "txt";
+}
+
+// Mirrors the MG1 contract's actualEndings(); null means "bytes source only".
+function wbEndings(text) {
+  let lf = false, crlf = false, cr = false;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === "\r") { if (text[i + 1] === "\n") { crlf = true; i++; } else cr = true; }
+    else if (text[i] === "\n") lf = true;
+  }
+  const count = Number(lf) + Number(crlf) + Number(cr);
+  if (count === 0) return "none";
+  if (cr && !lf && !crlf) return null;
+  if (count > 1) return "mixed";
+  return crlf ? "crlf" : "lf";
+}
+
+function wbHasLoneSurrogate(text) {
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = text.charCodeAt(i + 1);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) return true;
+      i++;
+    } else if (code >= 0xdc00 && code <= 0xdfff) return true;
+  }
+  return false;
+}
+
+function wbDocumentForSave(relativePath, text) {
+  const base = {
+    schemaVersion: 1,
+    kind: "document",
+    id: "workbench-document",
+    revision: 1,
+    dirty: true,
+    format: wbFormatFor(relativePath),
+  };
+  const endings = wbEndings(text);
+  if (endings && !wbHasLoneSurrogate(text)) {
+    return { ...base, source: { kind: "text", text, encoding: "utf-8", lineEndings: endings } };
+  }
+  // Exactly what a browser UTF-8 encodes for the app's write payload.
+  return { ...base, source: { kind: "bytes", bytesBase64: wbBase64(new TextEncoder().encode(text)) } };
+}
+
+function wbPost(payload) {
+  if (wbFrame && wbFrame.contentWindow) wbFrame.contentWindow.postMessage({ channel: WB_CHANNEL, ...payload }, session.peerOrigin);
+}
+
+function wbAbort(id, reason) {
+  wbStatus(`${reason} The picker was cancelled inside the workbench; no content was lost.`);
+  wbPost({ type: "studio:reply", id, outcome: "abort" });
+}
+
+async function wbApi(pathname, payload, headers = {}) {
+  const response = await fetch(pathname, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Studio-Session": session.sessionToken,
+      ...headers,
+    },
+    body: JSON.stringify(payload),
+  });
+  const record = await response.json().catch(() => null);
+  if (!response.ok) {
+    const code = record && record.code ? record.code : `HTTP ${response.status}`;
+    const message = record && record.message ? record.message : "the service rejected the request";
+    const error = new Error(`${code}: ${message}`);
+    error.code = code;
+    throw error;
+  }
+  return record;
+}
+
+async function wbHandleOpen(id) {
+  const relativePath = byId("wb-path").value;
+  if (session.workspace.status !== "approved") {
+    wbAbort(id, "No workspace authority: relaunch the launcher with --workspace <absolute-directory>.");
+    return;
+  }
+  const invalid = wbValidatePath(relativePath);
+  if (invalid) { wbAbort(id, invalid); return; }
+  try {
+    const documentRecord = await wbApi("/api/v1/read", wbWorkspace(relativePath));
+    const bytes = wbBytesFromDocument(documentRecord);
+    wbPost({
+      type: "studio:reply", id, outcome: "ok",
+      files: [{ relativePath, name: relativePath.split("/").pop(), base64: wbBase64(bytes), createOnly: false }],
+    });
+    wbStatus(`Read ${relativePath} through the service (${bytes.length} bytes); the pinned app applies its own decode/BOM/size policy on these bytes.`);
+  } catch (error) {
+    wbAbort(id, `Read failed for ${relativePath}: ${error.message}. Nothing was opened or changed.`);
+  }
+}
+
+function wbHandleSaveAs(id) {
+  const relativePath = byId("wb-path").value;
+  const invalid = wbValidatePath(relativePath);
+  if (invalid) { wbAbort(id, `Save As needs a target path: ${invalid}`); return; }
+  wbPost({ type: "studio:reply", id, outcome: "ok", relativePath, name: relativePath.split("/").pop() });
+  wbStatus(`Save As will target ${relativePath} through the suite service after the app writes.`);
+}
+
+function wbDocumentForBytes(relativePath, bytesBase64) {
+  return {
+    schemaVersion: 1,
+    kind: "document",
+    id: "workbench-document",
+    revision: 1,
+    dirty: true,
+    format: wbFormatFor(relativePath),
+    source: { kind: "bytes", bytesBase64 },
+  };
+}
+
+async function wbHandleSave(data) {
+  const { id, relativePath, createOnly, text, bytesBase64, byteLength } = data;
+  const fail = (message) => {
+    wbPost({ type: "studio:reply", id, outcome: "error", message });
+    wbStatus(`Save rejected for ${relativePath}: ${message}. The workbench keeps the document dirty and may offer its own download fallback; nothing was claimed saved. Use "Open standalone" if you need the app without the bridge.`);
+  };
+  if (session.workspace.status !== "approved") { fail("No workspace authority for this run."); return; }
+  const invalid = wbValidatePath(relativePath);
+  if (invalid) { fail(invalid); return; }
+  if (wbSaveBusy) { fail("Another save is already in flight."); return; }
+  wbSaveBusy = true;
+  try {
+    const documentRecord = typeof text === "string"
+      ? wbDocumentForSave(relativePath, text)
+      : wbDocumentForBytes(relativePath, bytesBase64 || "");
+    const saved = await wbApi("/api/v1/save", { workspace: wbWorkspace(relativePath), document: documentRecord },
+      createOnly ? { "If-None-Match": "*" } : {});
+    wbPost({ type: "studio:reply", id, outcome: "ok", relativePath, revision: saved.revision });
+    wbStatus(`Saved ${relativePath}: service confirmed ${byteLength} bytes on disk${createOnly ? " (create-only, If-None-Match: *)" : ""}. Dirty state is cleared by the app itself.`);
+  } catch (error) {
+    fail(error.message);
+  } finally {
+    wbSaveBusy = false;
+  }
+}
+
+async function wbMessage(event) {
+  if (!wbFrame || event.origin !== session.peerOrigin || event.source !== wbFrame.contentWindow) return;
+  const data = event.data;
+  if (!data || data.channel !== WB_CHANNEL) return;
+  if (data.type === "studio:hello") {
+    wbReady = true;
+    clearTimeout(wbHelloTimer);
+    wbPost({ type: "studio:welcome", protocol: 1, workspaceApproved: session.workspace.status === "approved" });
+    for (const id of ["wb-open", "wb-new", "wb-save", "wb-save-as"]) byId(id).disabled = false;
+    wbStatus("Workbench connected (peer origin holds no session token and no file authority).");
+    return;
+  }
+  if (data.type === "studio:state") {
+    if (data.error) wbStatus(`Workbench reported: ${data.error}`);
+    wbState = {
+      tabName: data.tabName === undefined ? wbState.tabName : data.tabName,
+      dirty: Boolean(data.dirty),
+      tabCount: data.tabCount === undefined ? wbState.tabCount : data.tabCount,
+      exportEnding: data.exportEnding === undefined ? wbState.exportEnding : data.exportEnding,
+    };
+    byId("wb-dirty").textContent = wbState.tabName
+      ? `Active tab "${wbState.tabName}" — ${wbState.dirty ? "DIRTY (unsaved in the workbench)" : "clean"}; app export ending: ${wbState.exportEnding || "?"}; tabs open: ${wbState.tabCount}.`
+      : "App dirty state: waiting for the workbench to report.";
+    return;
+  }
+  if (data.type === "studio:open-request") { await wbHandleOpen(data.id); return; }
+  if (data.type === "studio:saveas-request") { wbHandleSaveAs(data.id); return; }
+  if (data.type === "studio:save-request") { await wbHandleSave(data); return; }
+}
+
+function wbCommand(command) {
+  if (!wbReady) { wbStatus("Workbench is not connected yet — click Attach workbench. Nothing was sent."); return; }
+  if (command === "new") {
+    const relativePath = byId("wb-path").value;
+    const invalid = wbValidatePath(relativePath);
+    if (invalid) { wbStatus(invalid); return; }
+    if (session.workspace.status !== "approved") { wbStatus("No workspace authority: relaunch the launcher with --workspace <absolute-directory>."); return; }
+    wbPost({ type: "studio:command", command, relativePath });
+    wbStatus(`New file staged for ${relativePath}: the create-only save (If-None-Match: *) refuses to overwrite an existing target.`);
+    return;
+  }
+  wbPost({ type: "studio:command", command });
+}
+
+function initWorkbench() {
+  byId("wb-standalone").href = new URL("notepad.html", session.peerOrigin).href;
+  byId("wb-load").addEventListener("click", () => {
+    if (wbFrame) return;
+    const url = new URL(session.peerOrigin);
+    url.pathname = "/notepad-workbench.html";
+    url.searchParams.set("suite", location.origin);
+    wbFrame = document.createElement("iframe");
+    // Deliberately no sandbox attribute: sandboxing gives the frame an opaque
+    // (null) origin, which would defeat the exact origin+source validation the
+    // handoff requires on both bridge directions. Isolation instead comes from
+    // the distinct loopback peer origin, no token there, and no API routes.
+    wbFrame.id = "wb-frame";
+    wbFrame.title = "Notepad workbench (peer origin)";
+    wbFrame.setAttribute("src", url.href);
+    wbFrame.style.width = "100%";
+    wbFrame.style.height = "640px";
+    wbFrame.style.border = "1px solid #777";
+    byId("wb-frame-host").appendChild(wbFrame);
+    byId("wb-load").disabled = true;
+    wbStatus("Attaching the derived workbench frame; waiting for the adapter handshake…");
+    wbHelloTimer = setTimeout(() => {
+      if (!wbReady) {
+        wbStatus("Adapter handshake timed out — the bridge is unavailable (for example CDN assets missing offline). The document in the frame is unaffected and nothing was lost; use \"Open standalone\" for the unchanged pinned page.");
+      }
+    }, 12000);
+  });
+  byId("wb-open").addEventListener("click", () => wbCommand("open"));
+  byId("wb-new").addEventListener("click", () => wbCommand("new"));
+  byId("wb-save").addEventListener("click", () => wbCommand("save"));
+  byId("wb-save-as").addEventListener("click", () => wbCommand("save-as"));
+  window.addEventListener("message", (event) => { void wbMessage(event).catch(() => undefined); });
 }
 
 initialize().catch(error => {
