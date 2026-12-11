@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseContract, ContractValidationError } from "../contracts/v1/index.ts";
 import { deriveNotepadWorkbench, WORKBENCH_PATH, WORKBENCH_ADAPTER_PATH } from "../adapters/notepad/derive.mjs";
+import { deriveMarkdownWorkbench, MD_WORKBENCH_PATH, MD_WORKBENCH_ADAPTER_PATH } from "../adapters/markdown/derive.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MAX_REQUEST = 2 * 1024 * 1024;
@@ -148,6 +149,33 @@ async function addNotepadWorkbench(pages: Map<string, PeerAsset>): Promise<void>
   }
   pages.set(WORKBENCH_PATH, { body: bytes, contentType: "text/html; charset=utf-8" });
   pages.set(WORKBENCH_ADAPTER_PATH, { body: adapterBody, contentType: "text/javascript; charset=utf-8" });
+}
+
+// MG4 Markdown increment: identical pattern for the second workbench. The
+// derivation is deterministic from the pinned Markdown blob (one inserted
+// same-origin <script> reference before the Core Application Logic script,
+// nothing else) and is re-verified against adapters/markdown/
+// workbench-derivation.json on every start; any mismatch aborts startup.
+// GET /markdown.html stays byte-exact.
+async function addMarkdownWorkbench(pages: Map<string, PeerAsset>): Promise<void> {
+  const pinned = pages.get("/markdown.html");
+  if (!pinned) throw new Error("MG4 markdown derivation failed: the pinned Markdown page was not loaded.");
+  const adapterBody = await fs.readFile(path.join(ROOT, "adapters", "markdown", "markdown-workbench-adapter.js"));
+  const manifest = JSON.parse(await fs.readFile(path.join(ROOT, "adapters", "markdown", "workbench-derivation.json"), "utf8")) as
+    { insertedLine: string; adapterSha256: string; derivedSha256: string; derivedBytes: number; sourceBlob: string };
+  const markdownPin = PINS.find((pin) => pin.id === "markdown");
+  if (!markdownPin || manifest.sourceBlob !== markdownPin.blob) {
+    throw new Error("MG4 markdown derivation failed: the manifest does not bind the launcher's pinned Markdown blob.");
+  }
+  const { bytes } = deriveMarkdownWorkbench(pinned.body, manifest.insertedLine);
+  const adapterSha256 = createHash("sha256").update(adapterBody).digest("hex");
+  const derivedSha256 = createHash("sha256").update(bytes).digest("hex");
+  if (adapterSha256 !== manifest.adapterSha256) throw new Error(`MG4 markdown derivation failed: adapter content mismatch (got ${adapterSha256}).`);
+  if (derivedSha256 !== manifest.derivedSha256 || bytes.length !== manifest.derivedBytes) {
+    throw new Error(`MG4 markdown derivation failed: derived document mismatch (got ${derivedSha256} / ${bytes.length} bytes).`);
+  }
+  pages.set(MD_WORKBENCH_PATH, { body: bytes, contentType: "text/html; charset=utf-8" });
+  pages.set(MD_WORKBENCH_ADAPTER_PATH, { body: adapterBody, contentType: "text/javascript; charset=utf-8" });
 }
 
 function sameIdentity(a: { dev: bigint; ino: bigint }, b: { dev: bigint; ino: bigint }): boolean {
@@ -307,6 +335,7 @@ async function main(): Promise<void> {
   const shellJs = await fs.readFile(path.join(ROOT, "launcher", "app.js"), "utf8");
   const peers = loadPeers(options.peerRoot);
   await addNotepadWorkbench(peers);
+  await addMarkdownWorkbench(peers);
   let workspaceRoot: string | undefined;
   let workspaceIdentity: WorkspaceIdentity | undefined;
   if (options.workspace) {
@@ -467,9 +496,10 @@ async function main(): Promise<void> {
         const asset = req.method === "GET" ? peers.get(url.pathname) : undefined;
         if (!asset) { send(res, 404, "Not found", "text/plain; charset=utf-8"); return; }
         const extraHeaders: Record<string, string> = {};
-        // The derived workbench document may only be framed by the suite shell;
-        // the pinned /notepad.html response keeps its original (absent) CSP.
-        if (url.pathname === WORKBENCH_PATH) extraHeaders["Content-Security-Policy"] = `frame-ancestors ${suiteOrigin()}`;
+        // The derived workbench documents may only be framed by the suite shell;
+        // the pinned /notepad.html and /markdown.html responses keep their
+        // original (absent) CSP.
+        if (url.pathname === WORKBENCH_PATH || url.pathname === MD_WORKBENCH_PATH) extraHeaders["Content-Security-Policy"] = `frame-ancestors ${suiteOrigin()}`;
         send(res, 200, asset.body, asset.contentType, false, extraHeaders);
         return;
       }

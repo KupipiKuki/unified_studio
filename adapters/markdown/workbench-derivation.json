@@ -1,0 +1,20 @@
+{
+  "kind": "mg4-markdown-workbench-derivation",
+  "schemaVersion": 1,
+  "note": "Suite-owned MG4 Markdown increment record. The pinned standalone blob is unchanged; GET /markdown-workbench.html serves these derived bytes (pin + exactly one inserted same-origin adapter reference before the Core Application Logic script). The launcher re-verifies every field at start. sourceBytes is the raw Git blob length (237594); the handoff's 243992 is the CRLF working-tree checkout size under core.autocrlf=true. The launcher derives from raw git-show bytes, exactly as in the Notepad pilot.",
+  "sourceRepo": "markdown_studio",
+  "sourceFile": "scripts/markdown-studio.html",
+  "sourceBlob": "567402aac4d087dd1695309fd2a561c8d033de9d",
+  "sourceCommits": {
+    "mg2Candidate": "32fa3fd0f5f901d03b2869a676e040d1c14348e1",
+    "launcherPin": "cc35dcf872af4d696f65c2b342e33a9cd6dedd4f"
+  },
+  "sourceBytes": 237594,
+  "anchor": "Core Application Logic",
+  "insertIndex": 79444,
+  "insertedLine": "<script src=\"/markdown-workbench-adapter.js\"></script>",
+  "adapterFile": "markdown-workbench-adapter.js",
+  "adapterSha256": "9f178b00a4ec2c4951d97a1fa91785835773321ce80e55eaace66f1f17249783",
+  "derivedSha256": "ae57f51860cfd52ffb29b277be0f1e97551795f0849b6a71471d88fb917c059c",
+  "derivedBytes": 237649
+}
