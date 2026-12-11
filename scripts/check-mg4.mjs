@@ -9,6 +9,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { release as osRelease } from "node:os";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -316,8 +317,21 @@ await check("MG4-REG-01 MG3 regression battery","US-008",async()=>{
   return {counts,cleanContentIdenticalCopy:cleanRoot,integrityStatus:integrity?.status,reportSha256:sha(bytes),runnerExit:r.status};
 });
 
-add("MG4-PLAT-01 Windows / WSL2 browser matrix","US-008",process.platform==="win32"?"pass":"unrun",{reason:process.platform==="win32"?"Windows host recorded; browser matrix rows remain separately classified.":"Windows required run not on Windows."});
-add("MG4-PLAT-02 WSL2 Chromium and Firefox","US-008","unrun",{reason:"WSL2 unavailable with Node on this machine's default distro; not asserted as pass."});
+const browserEnginesPassed = Boolean(o.browser && browsers?.chromium?.status==="pass" && browsers?.firefox?.status==="pass");
+const onWindows = process.platform==="win32";
+const onWsl2 = process.platform==="linux" && /microsoft/i.test(osRelease());
+const notRunHost = "not run on this host";
+const notRunBrowser = "browser battery not run (--browser not supplied)";
+add("MG4-PLAT-01 Windows / WSL2 browser matrix","US-008",
+  onWindows ? (browserEnginesPassed?"pass":o.browser?"fail":"unrun")
+    : "unrun",
+  onWindows ? (browserEnginesPassed?{host:"Windows",browserRowsExecuted:true}:{reason:o.browser?"Windows browser rows did not all pass.":notRunBrowser})
+    : {reason:notRunHost,host:process.platform});
+add("MG4-PLAT-02 WSL2 Chromium and Firefox","US-008",
+  onWsl2 ? (browserEnginesPassed?"pass":o.browser?"fail":"unrun")
+    : "unrun",
+  onWsl2 ? (browserEnginesPassed?{host:"WSL2",kernelRelease:osRelease(),browserRowsExecuted:true}:{reason:o.browser?"WSL2 browser rows did not all pass.":notRunBrowser,kernelRelease:osRelease()})
+    : {reason:notRunHost,host:process.platform,kernelRelease:osRelease()});
 await mkdir(out,{recursive:true});
 report.summary=Object.fromEntries(["pass","info","fail","blocked","unrun"].map(s=>[s,report.checks.filter(c=>c.status===s).length]));
 report.statusVector=report.checks.map(c=>`${c.seq}:${c.status}`);
