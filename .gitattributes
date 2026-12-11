@@ -1,0 +1,4 @@
+# Bytes bound by recorded SHA-256 manifests must be identical in every
+# checkout. The launcher verifies the exact adapter and derived-document
+# hashes at startup, so Git must not rewrite adapter line endings on checkout.
+adapters/** -text
