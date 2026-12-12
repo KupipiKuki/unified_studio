@@ -348,13 +348,22 @@ const browserRows=[
   ["MGM-ORIGIN-01","Peer API/session denial, foreign message rejection, token non-disclosure","US-001","origin"],
   ["MGM-FALLBACK-01","Blocked adapter timeout, editable frame and standalone rollback","US-002, US-004","fallback"],
 ];
+function browserRowStatus(failedHere,engineResults) {
+  if(engineResults.length===0) return "unrun";
+  if(failedHere) return "fail";
+  if(engineResults.length!==2||engineResults.some(value=>!value.detail)) return "unrun";
+  return "pass";
+}
+const zeroEngineControl=browserRowStatus(false,[]);
+if(zeroEngineControl!=="unrun") throw Error(`zero-engine status control failed: expected unrun, observed ${zeroEngineControl}`);
+report.controls=[{name:"zero-browser-engine row classification",expected:"unrun",observed:zeroEngineControl,passed:true}];
+console.error(`[control] zero-browser-engine row classification: ${zeroEngineControl}`);
 for(const [id,name,req,key] of browserRows) {
   const values=Object.entries(live.results?.engines||{}).map(([engine,result])=>({engine,detail:result[key]}));
-  const missing=values.filter(v=>!v.detail);
   const failedHere=live.status==="fail"&&live.failedStage===key;
-  const status=failedHere?"fail":missing.length?"unrun":"pass";
+  const status=browserRowStatus(failedHere,values);
   row(id,name,req,status,status==="pass"?Object.fromEntries(values.map(v=>[v.engine,v.detail])):{
-    reason:failedHere?live.reason:"required browser assertion not completed in both engines",
+    reason:values.length===0?"no browser engine produced a result":failedHere?live.reason:"required browser assertion not completed in both engines",
     completed:Object.fromEntries(values.filter(v=>v.detail).map(v=>[v.engine,v.detail]))});
 }
 await run("MGM-PKG-01","Build outside checkout and launch package with only suite assets","US-008",async()=>{
