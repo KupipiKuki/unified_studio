@@ -14,6 +14,9 @@ try {
   const files=[
     ["launcher/main.ts","launcher/main.ts"],
     ["launcher/transfer.ts","launcher/transfer.ts"],
+    ["launcher/exec.ts","launcher/exec.ts"],
+    ["launcher/exec.html","launcher/exec.html"],
+    ["launcher/exec.js","launcher/exec.js"],
     ["launcher/app.js","launcher/app.js"],
     ["launcher/index.html","launcher/index.html"],
     ["contracts/v1/index.ts","contracts/v1/index.ts"],
@@ -48,6 +51,7 @@ try {
     "The workspace is unapproved unless explicitly supplied. Peers and CDN assets are not distributed.",
     "MG4 assets: adapters/notepad, adapters/markdown, and adapters/notebook carry the suite-owned workbench adapters, the deterministic derivation builders, and their recorded manifests; the launcher derives GET /notepad-workbench.html, GET /markdown-workbench.html, and GET /notebook-workbench.html from the pinned blobs at start and serves no peer bytes.",
     "MG5 assets: launcher/transfer.ts adds the durable transfer journal (.studio-state/transfers/ inside the approved workspace), the POST transfer route on the suite origin, startup recovery, and the reserved-prefix denial; the Transfer UI drives the frozen MG4 adapters' existing open flow. Peers and CDN assets are not distributed.",
+    "MG6 assets: launcher/exec.ts, launcher/exec.html, and launcher/exec.js add the isolated execution-host listener (a third loopback origin serving only /exec.html and /exec.js, no API/session/workspace/journal routes, no cookies) for explicit Run of a saved notebook inside a same-origin Pyodide Web Worker (the worker script is /exec.js itself, selected by scope at load). Protocol: studio:exec-run/output/done/cancel with a single-use 60 s capability delivered via the iframe URL fragment only. Limits: 30 s wall clock, 1 MiB output, 256 KiB source, one concurrent run; results are display-only data and are never written to the workspace. The host CSP is pinned verbatim by execHostCsp in launcher/exec.ts: default-src 'none'; script-src 'self' plus the pinned Pyodide CDN origin plus 'wasm-unsafe-eval'; connect-src the CDN origin only; style-src 'self' 'unsafe-inline'; frame-ancestors the suite origin only. ('wasm-unsafe-eval' is an Architect amendment at MG6 implementation review: it is required for Pyodide WebAssembly compilation; without it the runtime fails to initialize; it grants WASM compile/instantiate only.) The Pyodide runtime stays a CDN dependency and is not distributed.",
     "",
   ].join("\n"),{flag:"wx"});
   console.log("Package created with allowlisted suite runtime files only. Peer repositories remain external inputs.");

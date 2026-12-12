@@ -1,0 +1,20 @@
+<!doctype html>
+<!-- MG6 execution host document. Served only from the execution-host loopback
+     origin (its own port). The CSP for this document is header-pinned by
+     launcher/exec.ts: default-src 'none'; script-src 'self'
+     https://cdn.jsdelivr.net 'wasm-unsafe-eval'; connect-src
+     https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline';
+     frame-ancestors <suite origin>. ('wasm-unsafe-eval' is an Architect
+     amendment at MG6 implementation review: it is required for Pyodide
+     WebAssembly compilation; without it the runtime fails to initialize.
+     It grants WASM compile/instantiate only.)
+     The page is inert until the suite posts a single studio:exec-run message
+     bound to the one-time run ticket in the URL fragment; the fragment is
+     never sent to any server. This document holds no session token, no
+     workspace path, no path resolver, no journal access, and no peer
+     messaging; it serves no API route. -->
+<html lang="en"><head><meta charset="utf-8"><title>Unified Studio execution host</title></head>
+<body>
+<p id="exec-host-note">Execution host (isolated loopback origin). Inert until the suite posts one run message. No session token, no workspace authority.</p>
+<script src="/exec.js"></script>
+</body></html>

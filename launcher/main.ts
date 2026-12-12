@@ -9,6 +9,7 @@ import { deriveNotepadWorkbench, WORKBENCH_PATH, WORKBENCH_ADAPTER_PATH } from "
 import { deriveMarkdownWorkbench, MD_WORKBENCH_PATH, MD_WORKBENCH_ADAPTER_PATH } from "../adapters/markdown/derive.mjs";
 import { deriveNotebookWorkbench, NB_WORKBENCH_PATH, NB_WORKBENCH_ADAPTER_PATH } from "../adapters/notebook/derive.mjs";
 import { createTransferService, isReservedRequestBody } from "./transfer.ts";
+import { createExecHost } from "./exec.ts";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MAX_REQUEST = 2 * 1024 * 1024;
@@ -392,14 +393,24 @@ async function main(): Promise<void> {
     formatFor,
     sourceFromBytes,
   });
+  // MG6: execution host on a THIRD loopback origin. It serves only
+  // /exec.html and /exec.js from suite assets (launcher/exec.ts); every other
+  // route on that origin is 404, no session authority exists there, and no
+  // peer route is added. All run orchestration, limits, and the single-use
+  // run ticket live in the browser suite shell (launcher/app.js) and the
+  // host document (launcher/exec.js); this process only serves the assets.
+  const execHost = await createExecHost(ROOT, () => suiteOrigin());
   let suiteAddress: { address: string; port: number } | undefined;
   let peerAddress: { address: string; port: number } | undefined;
+  let execAddress: { address: string; port: number } | undefined;
   const suite = createServer();
   const peer = createServer();
+  const exec = createServer();
   let closed = false;
   let writeChain = Promise.resolve();
   const suiteOrigin = () => `http://127.0.0.1:${suiteAddress!.port}`;
   const peerOrigin = () => `http://127.0.0.1:${peerAddress!.port}`;
+  const execOrigin = () => `http://127.0.0.1:${execAddress!.port}`;
 
   async function workspaceRecord(input: unknown) {
     const record = parseContract(input);
@@ -557,7 +568,7 @@ async function main(): Promise<void> {
       if (req.method === "GET" && url.pathname === "/") {
         send(res, 200, shellHtml, "text/html; charset=utf-8", true, {
           "Content-Security-Policy":
-            `default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; frame-src ${peerOrigin()}`,
+            `default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; frame-src ${peerOrigin()} ${execOrigin()}`,
         });
         return;
       }
@@ -569,6 +580,7 @@ async function main(): Promise<void> {
             ? { schemaVersion: 1, kind: "workspace", status: "approved", workspaceId: "local-workspace" }
             : { schemaVersion: 1, kind: "workspace", status: "unapproved" },
           peerOrigin: peerOrigin(),
+          execOrigin: execOrigin(),
         });
         return;
       }
@@ -588,13 +600,20 @@ async function main(): Promise<void> {
 
   suite.on("request", (req, res) => route(req, res, false));
   peer.on("request", (req, res) => route(req, res, true));
+  exec.on("request", (req, res) => {
+    void (async () => {
+      if (!execAddress) { send(res, 400, errorRecord("workspace-denied", "Unexpected Host.")); return; }
+      execHost.route(req, res, `127.0.0.1:${execAddress.port}`);
+    })().catch(() => { if (!res.headersSent) send(res, 500, errorRecord("internal", "The execution host request failed.")); });
+  });
   // MG5: reconcile every pending journal record before the listeners accept work.
   await transfers.recover();
   try {
     suiteAddress = await listen(suite);
     peerAddress = await listen(peer);
+    execAddress = await listen(exec);
   } catch (error) {
-    await Promise.all([close(suite), close(peer)]);
+    await Promise.all([close(suite), close(peer), close(exec)]);
     throw error;
   }
   const shutdown = () => {
@@ -602,7 +621,7 @@ async function main(): Promise<void> {
     closed = true;
     process.off("SIGINT", shutdown);
     process.off("SIGTERM", shutdown);
-    void Promise.all([close(suite), close(peer)]);
+    void Promise.all([close(suite), close(peer), close(exec)]);
   };
   process.once("SIGINT", shutdown);
   process.once("SIGTERM", shutdown);

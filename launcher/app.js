@@ -196,6 +196,7 @@ async function initialize() {
   updateButtons();
   initWorkbenches();
   initTransferSection();
+  initExecSection();
 }
 
 // ---- MG4 workbench bridge (suite shell side; shared by Notepad + Markdown +
@@ -737,6 +738,310 @@ async function runTransfer() {
 
 function initTransferSection() {
   byId("tr-run").addEventListener("click", () => { void runTransfer(); });
+}
+
+// ---- MG6 explicit Notebook execution (suite shell side) ----------------------
+// Only the Run button below starts a run: open/save/transfer/attach/restore
+// never post to the execution host and never request the runtime. The target
+// is the path currently in the Notebook workbench box (#nb-path); the suite
+// reads the SAVED workspace bytes via POST /api/v1/read (a workbench tab it
+// reports dirty is refused with EXEC_MESSAGES.dirty before anything is read
+// or posted), parses the saved notebook-studio envelope, and sends ONLY the
+// concatenated Python cell source, a runId, the single-use run ticket, and
+// the fixed limits to the host iframe. The host (launcher/exec.js on the
+// separate exec origin) receives no session token, no workspace path, and no
+// journal access, and returns only data. Results are display-only: the output
+// pane is never saved anywhere.
+//
+// Fixed protocol type strings (must equal launcher/exec.ts / launcher/exec.js):
+const EXEC_PROTOCOL = {
+  run: "studio:exec-run",
+  output: "studio:exec-output",
+  done: "studio:exec-done",
+  cancel: "studio:exec-cancel",
+};
+// Enforced limit values (recorded as enforced in the MG6 battery):
+const EXEC_LIMITS = Object.freeze({
+  timeoutMs: 30000,            // suite wall clock, authoritative — on expiry the host is removed and "timed out" is reported
+  maxOutputBytes: 1024 * 1024, // host truncates at this and marks truncated:true
+  maxSourceBytes: 256 * 1024,  // refused here BEFORE posting anything to the host
+  ticketTtlMs: 60000,          // ticket lifetime; the host rejects a run after this (and consumes it on first run)
+  concurrency: 1,              // one run at a time
+});
+// Exact refusal strings (asserted verbatim by the MG6 battery):
+const EXEC_MESSAGES = Object.freeze({
+  dirty: "Notebook is dirty; save it before running, because execution reads saved bytes.",
+  busy: "A run is already in progress; cancel it or wait for the current run to finish first.",
+  sourceTooLarge: "Notebook source exceeds the 256 KiB run limit; nothing was executed.",
+});
+// Pyodide pin (inherited from the standalone app; fetched by the host worker
+// from the CDN at run time — never requested on open/save/transfer):
+const EXEC_PYODIDE_BASE = "https://cdn.jsdelivr.net/pyodide/v0.25.1/full/";
+
+let execState = null; // { runId, capability, relativePath, frame, timer, outputBytes, truncated, done }
+
+function execStatus(text) {
+  byId("exec-status").textContent = text;
+}
+
+function execAppend(text) {
+  const pane = byId("exec-output");
+  const paneCap = EXEC_LIMITS.maxOutputBytes + 64 * 1024; // display guard, mirrors the data cap
+  if (pane.textContent.length >= paneCap) return;
+  pane.textContent += text;
+}
+
+function execHex(bytes) {
+  return Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
+}
+
+function execByteLength(text) {
+  return new TextEncoder().encode(text).length;
+}
+
+// Language normalization mirrors the pinned Notebook Studio parser exactly:
+// py/python3→python, js/node/nodejs→javascript, yml→yaml, md→markdown;
+// unknown/missing language on a code cell → python; markdown type → markdown.
+function execCellLanguage(cell) {
+  const raw = cell && typeof cell.language === "string" ? cell.language.toLowerCase() : "";
+  const alias = { py: "python", python3: "python", js: "javascript", node: "javascript", nodejs: "javascript", yml: "yaml", md: "markdown" };
+  const mapped = alias[raw] || raw;
+  if (cell && cell.type === "markdown") return "markdown";
+  return ["python", "javascript", "html", "css", "json", "yaml", "markdown", "sql"].includes(mapped) ? mapped : "python";
+}
+
+function execParseEnvelope(text) {
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    return { error: `saved bytes are not valid JSON (${error.message})` };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return { error: "the notebook root is not an object" };
+  if (parsed.format !== "notebook-studio") return { error: `format is ${JSON.stringify(parsed.format)}; expected "notebook-studio"` };
+  if (parsed.formatVersion !== 1) return { error: `unsupported formatVersion ${JSON.stringify(parsed.formatVersion)}` };
+  if (!Array.isArray(parsed.cells)) return { error: "cells is missing or not an array" };
+  const pythonCells = [];
+  const skipped = [];
+  for (let i = 0; i < parsed.cells.length; i++) {
+    const cell = parsed.cells[i];
+    const language = execCellLanguage(cell);
+    if (cell && cell.type === "code" && language === "python") {
+      if (typeof cell.content !== "string") return { error: `cell ${i + 1} content is not text` };
+      pythonCells.push({ number: i + 1, content: cell.content });
+    } else {
+      skipped.push({ number: i + 1, reason: cell && cell.type === "markdown" ? "markdown cell" : `${language} cell` });
+    }
+  }
+  return { pythonCells, skipped, cellCount: parsed.cells.length };
+}
+
+function execJoinSource(pythonCells) {
+  return pythonCells
+    .map((cell) => `# ---- python cell ${cell.number} ----\n${cell.content}`)
+    .join("\n");
+}
+
+function execTeardown(state, removeNow) {
+  if (!state || !state.frame) return;
+  const frame = state.frame;
+  state.frame = null;
+  if (removeNow) frame.remove();
+  else setTimeout(() => frame.remove(), 250); // grace so the host's terminal reply can arrive first
+}
+
+function execSettle(state) {
+  state.done = true;
+  clearTimeout(state.timer);
+  execState = null;
+  byId("exec-cancel").disabled = true;
+}
+
+function execFinishFromHost(data) {
+  const state = execState;
+  if (!state || state.done || data.runId !== state.runId) return;
+  if (typeof data.output === "string" && data.output.length > state.outputBytes) {
+    // The done message repeats the full (already capped) output; the pane
+    // only needs the tail that streaming did not already display.
+    execAppend(data.output.slice(state.outputBytes));
+  }
+  if (data.truncated && !state.truncated) {
+    state.truncated = true;
+    execAppend("\n[output truncated at the 1 MiB cap]\n");
+  }
+  const pathText = state.relativePath;
+  switch (data.status) {
+    case "completed":
+      execStatus(`completed: ${pathText} in ${Number(data.elapsedMs) || 0} ms — Python cells ran in one Pyodide session on the isolated host; results are display-only data and nothing was written.`);
+      break;
+    case "timed-out":
+      execStatus(`timed out: ${pathText} — ${data.error || "the host backstop terminated the run"} Nothing was written.`);
+      execAppend(`\n[error] ${data.error || "the host backstop terminated the run"}\n`);
+      break;
+    case "cancelled":
+      execStatus(`cancelled: ${pathText} — the worker was terminated and the host removed. Partial output above is display-only; nothing was written.`);
+      break;
+    default:
+      execStatus(`failed: ${pathText} — ${data.error || "the execution host reported a failure without details"}`);
+      execAppend(`\n[error] ${data.error || "the execution host reported a failure without details"}\n`);
+  }
+  execSettle(state);
+  execTeardown(state, true);
+}
+
+function execOnTimeout() {
+  const state = execState;
+  if (!state || state.done) return;
+  execStatus(`timed out: ${state.relativePath} exceeded the 30 s wall-clock limit. The execution host was removed (its worker dies with it); the document and workspace bytes are unchanged and a clean re-run is available.`);
+  execSettle(state);
+  execTeardown(state, true);
+}
+
+function execPostToHost(message) {
+  const state = execState;
+  if (!state || !state.frame || !state.frame.contentWindow) return;
+  try { state.frame.contentWindow.postMessage(message, session.execOrigin); } catch { /* frame detached */ }
+}
+
+function execRelease() {
+  // Release the slot on pre-start refusals (read/envelope/size problems).
+  const state = execState;
+  if (state && !state.done) {
+    state.done = true;
+    clearTimeout(state.timer);
+  }
+  execState = null;
+  byId("exec-cancel").disabled = true;
+}
+
+function execStartRun(state, source, headerLines) {
+  // The suite mints the single-use ticket here: 32 random bytes, hex, bound
+  // to the host origin by delivery through the iframe URL FRAGMENT (never a
+  // query string, so it is not sent to any server), valid for one run/60 s,
+  // held only in this page's memory. No session token ever goes to the host.
+  state.capability = execHex(crypto.getRandomValues(new Uint8Array(32)));
+  state.runId = `run-${Date.now().toString(36)}-${state.capability.slice(0, 8)}`;
+  byId("exec-output").textContent = "";
+  execAppend(headerLines.join("\n") + "\n");
+  const frame = document.createElement("iframe");
+  frame.id = "exec-frame";
+  frame.title = "Execution host (isolated loopback origin)";
+  frame.style.display = "none";
+  frame.setAttribute("src", `${session.execOrigin}/exec.html#cap=${state.capability}&suite=${encodeURIComponent(location.origin)}`);
+  byId("exec-frame-host").appendChild(frame);
+  state.frame = frame;
+  frame.addEventListener("load", () => {
+    if (execState !== state || state.done) return;
+    execPostToHost({
+      type: EXEC_PROTOCOL.run,
+      runId: state.runId,
+      capability: state.capability,
+      source,
+      limits: { timeoutMs: EXEC_LIMITS.timeoutMs, maxOutputBytes: EXEC_LIMITS.maxOutputBytes },
+    });
+  }, { once: true });
+  execStatus(`running: ${state.relativePath} — Python cells queued in one isolated Pyodide session (30 s wall clock, 1 MiB output cap, one concurrent run).`);
+  byId("exec-cancel").disabled = false;
+}
+
+async function runSavedNotebook() {
+  if (execState && !execState.done) { execStatus(EXEC_MESSAGES.busy); return; }
+  if (!session) { execStatus("Run refused: the shell is still starting; try again in a moment."); return; }
+  const relativePath = byId("nb-path").value;
+  const invalid = wbValidatePath(relativePath);
+  if (invalid) { execStatus(`Run refused: ${invalid}`); return; }
+  if (session.workspace.status !== "approved") {
+    execStatus("Run refused: workspace-denied — no workspace was approved at launch. Relaunch with --workspace <absolute-directory>.");
+    return;
+  }
+  const notebook = workbenchBridges.get("notebook");
+  if (notebook && notebook.getState().dirty) { execStatus(EXEC_MESSAGES.dirty); return; } // refused; nothing read or posted
+  // Reserve the single concurrent-run slot BEFORE the first await, so a
+  // double click cannot interleave two runs (concurrency limit = 1).
+  const state = {
+    runId: null, capability: null, relativePath, frame: null,
+    outputBytes: 0, truncated: false, done: false,
+    timer: setTimeout(execOnTimeout, EXEC_LIMITS.timeoutMs), // wall clock starts at the explicit run request
+  };
+  execState = state;
+  let documentRecord;
+  try {
+    documentRecord = await requestJson("/api/v1/read", wbWorkspace(relativePath));
+  } catch (error) {
+    execRelease();
+    execStatus(`Run refused: reading the saved bytes of ${relativePath} failed: ${error.message}`);
+    return;
+  }
+  const bytes = wbBytesFromDocument(documentRecord);
+  let text = new TextDecoder("utf-8").decode(bytes);
+  if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+  const envelope = execParseEnvelope(text);
+  if (envelope.error) {
+    execRelease();
+    execStatus(`Run refused: ${envelope.error}. The saved file is not a valid notebook-studio notebook; nothing was executed and no host was started.`);
+    return;
+  }
+  const header = [
+    `Notebook: ${relativePath} (saved bytes, ${bytes.length} B, revision ${documentRecord.revision})`,
+    `Cells: ${envelope.cellCount} total; ${envelope.pythonCells.length} Python cell(s) queued in one Pyodide session (${EXEC_PYODIDE_BASE}).`,
+  ];
+  for (const cell of envelope.skipped) header.push(`  skipped cell ${cell.number}: ${cell.reason} — only Python cells run.`);
+  if (envelope.pythonCells.length === 0) {
+    execRelease();
+    byId("exec-output").textContent = header.join("\n") + "\n";
+    execStatus(`completed: ${relativePath} had no Python cells; nothing was executed and no host was started.`);
+    return;
+  }
+  const source = execJoinSource(envelope.pythonCells);
+  const sourceBytes = execByteLength(source);
+  if (sourceBytes > EXEC_LIMITS.maxSourceBytes) {
+    // Refused HERE, before any postMessage; the host is never started.
+    execRelease();
+    execStatus(`${EXEC_MESSAGES.sourceTooLarge} (Python cell source is ${sourceBytes} bytes, over the 256 KiB limit; the host was not started.)`);
+    return;
+  }
+  header.push(`Python source: ${sourceBytes} B (limit ${EXEC_LIMITS.maxSourceBytes} B).`);
+  execStartRun(state, source, header);
+}
+
+function initExecSection() {
+  byId("exec-run").addEventListener("click", () => { void runSavedNotebook(); });
+  byId("exec-cancel").addEventListener("click", () => {
+    const state = execState;
+    if (!state || state.done) { execStatus("Nothing to cancel: no run is in progress."); return; }
+    execPostToHost({ type: EXEC_PROTOCOL.cancel, runId: state.runId });
+    execStatus(`cancelled: ${state.relativePath} — the cancel was posted to the execution host (its worker terminates) and the host is being removed. Partial output above is display-only; the document and workspace bytes are unchanged.`);
+    execSettle(state);
+    execTeardown(state, false);
+  });
+  window.addEventListener("message", (event) => {
+    const state = execState;
+    if (!state || state.done) return;
+    // The host is the ONLY accepted sender here: exact exec origin AND the
+    // exact iframe window we created; foreign windows/origins are ignored.
+    if (event.origin !== session.execOrigin) return;
+    if (!state.frame || event.source !== state.frame.contentWindow) return;
+    const data = event.data;
+    if (!data || typeof data !== "object" || data.runId !== state.runId) return;
+    if (data.type === EXEC_PROTOCOL.output) {
+      const chunk = typeof data.chunk === "string" ? data.chunk : "";
+      if (!chunk) return;
+      const bytes = execByteLength(chunk);
+      if (state.outputBytes >= EXEC_LIMITS.maxOutputBytes) {
+        if (!state.truncated) { state.truncated = true; execAppend("\n[output truncated at the 1 MiB cap]\n"); }
+        return;
+      }
+      let kept = chunk;
+      if (state.outputBytes + bytes > EXEC_LIMITS.maxOutputBytes) {
+        kept = kept.slice(0, EXEC_LIMITS.maxOutputBytes - state.outputBytes);
+        state.truncated = true;
+      }
+      state.outputBytes += execByteLength(kept);
+      execAppend(kept);
+      return;
+    }
+    if (data.type === EXEC_PROTOCOL.done) { execFinishFromHost(data); }
+  });
 }
 
 initialize().catch(error => {
