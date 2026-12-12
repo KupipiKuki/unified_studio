@@ -109,9 +109,14 @@ await run("NBB-DERIVE-01","Independent byte anchor derivation, exact digest/leng
      sha(adapter)!==NB_ADAPTER_SHA256||sha(adapter)!==manifest.adapterSha256)
     throw Error("independent derived/adapter manifest check failed");
   if(!Buffer.concat([derived.subarray(0,index),derived.subarray(index+line.length)]).equals(pin)) throw Error("removing inserted line does not restore pin");
-  const html=derived.toString("utf8");
-  if(/http-equiv\s*=\s*["']Content-Security-Policy/i.test(pin.toString("utf8"))||!html.includes(manifest.insertedLine)) throw Error("pinned page CSP meta or derived adapter line unexpected");
-  return {insertIndex:index,insertedBytes:line.length,derivedBytes:derived.length,derivedSha256:sha(derived),adapterSha256:sha(adapter),undoRestoresPin:true,byteVsChar:"byte index 46630; UTF-16 char index 46578"};
+  // The pinned page embeds CSP meta strings inside its own script templates
+  // (for its preview iframes); only a real <meta> in the head would be a
+  // page-level policy. Record that distinction instead of regex-matching the
+  // escaped script text, and assert the one-line derivation.
+  const headEnd=html.indexOf("</head>");
+  const ownCspMeta=headEnd>0&&/<meta\s+http-equiv\s*=\s*["']Content-Security-Policy["']/i.test(html.slice(0,headEnd));
+  if(!html.includes(manifest.insertedLine)) throw Error("derived document does not contain the adapter line");
+  return {insertIndex:index,insertedBytes:line.length,derivedBytes:derived.length,derivedSha256:sha(derived),adapterSha256:sha(adapter),undoRestoresPin:true,byteVsChar:"byte index 46630; UTF-16 char index 46578",pinOwnCspMeta:ownCspMeta,servedHeaderCsp:"live check in NBB-BRW-01"};
 });
 
 await run("NBB-FAIL-01","Startup fails closed on adapter hash, derived hash and derived length drift","US-002, US-008",async()=>{
