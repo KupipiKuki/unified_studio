@@ -13,6 +13,7 @@ try {
   if (await realpath(parent) !== parent) throw new Error("Output parent must be an existing real directory, not a link.");
   const files=[
     ["launcher/main.ts","launcher/main.ts"],
+    ["launcher/transfer.ts","launcher/transfer.ts"],
     ["launcher/app.js","launcher/app.js"],
     ["launcher/index.html","launcher/index.html"],
     ["contracts/v1/index.ts","contracts/v1/index.ts"],
@@ -46,6 +47,7 @@ try {
     "Run `node launcher/main.ts --peer-root <absolute-directory> [--workspace <absolute-existing-directory>] [--close-on-stdin-end]`.",
     "The workspace is unapproved unless explicitly supplied. Peers and CDN assets are not distributed.",
     "MG4 assets: adapters/notepad, adapters/markdown, and adapters/notebook carry the suite-owned workbench adapters, the deterministic derivation builders, and their recorded manifests; the launcher derives GET /notepad-workbench.html, GET /markdown-workbench.html, and GET /notebook-workbench.html from the pinned blobs at start and serves no peer bytes.",
+    "MG5 assets: launcher/transfer.ts adds the durable transfer journal (.studio-state/transfers/ inside the approved workspace), the POST transfer route on the suite origin, startup recovery, and the reserved-prefix denial; the Transfer UI drives the frozen MG4 adapters' existing open flow. Peers and CDN assets are not distributed.",
     "",
   ].join("\n"),{flag:"wx"});
   console.log("Package created with allowlisted suite runtime files only. Peer repositories remain external inputs.");

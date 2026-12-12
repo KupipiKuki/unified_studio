@@ -195,6 +195,7 @@ async function initialize() {
   });
   updateButtons();
   initWorkbenches();
+  initTransferSection();
 }
 
 // ---- MG4 workbench bridge (suite shell side; shared by Notepad + Markdown +
@@ -210,6 +211,8 @@ async function initialize() {
 // Notebook increment with "nb-*" ids, each on its own channel.
 const WORKBENCHES = [
   {
+    app: "notepad",
+    label: "Notepad",
     prefix: "wb",
     channel: "unified-studio-notepad-workbench-v1",
     workbenchPath: "/notepad-workbench.html",
@@ -220,6 +223,8 @@ const WORKBENCHES = [
     denialTail: "The workbench keeps the document dirty and may offer its own download fallback; nothing was claimed saved.",
   },
   {
+    app: "markdown",
+    label: "Markdown",
     prefix: "md",
     channel: "unified-studio-markdown-workbench-v1",
     workbenchPath: "/markdown-workbench.html",
@@ -230,6 +235,8 @@ const WORKBENCHES = [
     denialTail: "The workbench keeps the document dirty; the denial reaches the pinned app as a cancel so its download fallback never runs, and nothing was claimed saved.",
   },
   {
+    app: "notebook",
+    label: "Notebook",
     prefix: "nb",
     channel: "unified-studio-notebook-workbench-v1",
     workbenchPath: "/notebook-workbench.html",
@@ -514,11 +521,222 @@ function createWorkbenchBridge(cfg) {
     window.addEventListener("message", (event) => { void message(event).catch(() => undefined); });
   }
 
-  return { init };
+  return {
+    app: cfg.app,
+    label: cfg.label,
+    isReady: () => ready,
+    getState: () => ({ tabName: state.tabName, dirty: state.dirty, tabCount: state.tabCount }),
+    setPath: (value) => {
+      const box = id("path");
+      box.value = value;
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    },
+    getPath: () => id("path").value,
+    sendOpen: () => command("open"),
+    init,
+  };
 }
 
+const workbenchBridges = new Map();
+
 function initWorkbenches() {
-  for (const cfg of WORKBENCHES) createWorkbenchBridge(cfg).init();
+  for (const cfg of WORKBENCHES) {
+    const bridge = createWorkbenchBridge(cfg);
+    bridge.init();
+    workbenchBridges.set(cfg.app, bridge);
+  }
+}
+
+// ---- MG5 durable transfers (suite shell side) --------------------------------
+// Transfers move a source document's SAVED workspace bytes; the accepted
+// adapters are frozen and carry no transfer-specific commands. Flow:
+//   1. Refuse when the source workbench reports its active tab dirty
+//      ("save the source first") so an older revision is never sent silently.
+//   2. Read the source path with POST /api/v1/read — the exact saved bytes
+//      with the record's declared format, encoding and line endings.
+//   3. Commit with POST /api/v1/transfer to the target workspace-relative
+//      path, declaring the receiver's language.
+//   4. Open the committed path in the target workbench through the EXISTING
+//      adapter `open` command: the suite sets the target path box to the
+//      committed path and sends open; the frozen adapter requests the bytes
+//      through its existing open request and receives the committed bytes the
+//      service just wrote. If the target already shows the committed basename
+//      with that path in its box, no open is sent, so a replayed transfer
+//      cannot insert a second tab.
+//   5. Read the committed path back with /api/v1/read and require it to equal
+//      the transferred bytes exactly. Three honest end states:
+//        a) CLEAN COMMIT — bytes verified and the target shows the tab (or the
+//           existing tab was reused): exactly
+//           "Transfer committed: <path> (revision N)".
+//        b) COMMITTED-WITH-WARNING — the service committed and a receipt
+//           exists, but the target tab did not appear in 15 s, the re-read
+//           differs, or a later call threw: the status names the receipt AND
+//           the exact problem, e.g. "Transfer committed: <path> (revision N),
+//           but the <Workbench> workbench did not report the opened tab
+//           within 15 s; open the path manually." A committed transfer with an
+//           unopened/ unverifiable target can NEVER show the clean string.
+//        c) FAILED-BEFORE-COMMIT — nothing durable happened; the status shows
+//           "Transfer failed: <exact error>" and claims no success.
+const TRANSFER_LANGUAGES = { notepad: "text", markdown: "markdown", notebook: "json" };
+let transferBusy = false;
+
+function transferStatus(text) {
+  byId("tr-status").textContent = text;
+}
+
+function transferDetail(text) {
+  byId("tr-detail").textContent = text;
+}
+
+function transferValidatePath(value, label) {
+  if (!value) return `${label} must be a workspace-relative path.`;
+  const invalid = wbValidatePath(value);
+  if (invalid) return invalid;
+  if (value === ".studio-state" || value.startsWith(".studio-state/") || value.startsWith(".studio-state\\")) {
+    return "The .studio-state prefix is reserved for the transfer journal; choose another workspace-relative path.";
+  }
+  return "";
+}
+
+function bytesEqual(a, b) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+async function waitFor(predicate, timeoutMs, stepMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) return true;
+    await new Promise((resolve) => setTimeout(resolve, stepMs || 250));
+  }
+  return predicate();
+}
+
+async function transferCommit(payload) {
+  const response = await fetch("/api/v1/transfer", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Studio-Session": session.sessionToken },
+    body: JSON.stringify(payload),
+  });
+  const record = await response.json().catch(() => null);
+  if (!response.ok) {
+    const code = record && record.code ? record.code : `HTTP ${response.status}`;
+    const message = record && record.message ? record.message : "the service rejected the request";
+    throw new Error(`${code}: ${message}`);
+  }
+  return record;
+}
+
+async function runTransfer() {
+  if (transferBusy) return;
+  transferDetail("");
+  const sourceApp = byId("tr-source").value;
+  const targetApp = byId("tr-target").value;
+  const sourcePath = byId("tr-src-path").value;
+  const relativePath = byId("tr-path").value;
+  const source = workbenchBridges.get(sourceApp);
+  const target = workbenchBridges.get(targetApp);
+  if (sourceApp === targetApp) {
+    transferStatus("Transfer failed: source and target workbench must be different apps.");
+    return;
+  }
+  if (session.workspace.status !== "approved") {
+    transferStatus("Transfer failed: workspace-denied: no workspace was approved at launch.");
+    return;
+  }
+  const sourceInvalid = transferValidatePath(sourcePath, "The source path");
+  const targetInvalid = transferValidatePath(relativePath, "The target path");
+  if (sourceInvalid || targetInvalid) {
+    transferStatus(`Transfer failed: ${sourceInvalid || targetInvalid}`);
+    return;
+  }
+  if (!source.isReady() || !target.isReady()) {
+    const missing = [source, target].filter((bridge) => !bridge.isReady()).map((bridge) => bridge.label);
+    transferStatus(`Transfer failed: attach the ${missing.join(" and ")} workbench first.`);
+    return;
+  }
+  if (source.getState().dirty) {
+    transferStatus(`Source is dirty; save it in ${source.label} before transferring, because transfers carry saved bytes.`);
+    return;
+  }
+  transferBusy = true;
+  byId("tr-run").disabled = true;
+  // The receipt, once it exists, must appear in EVERY later status message —
+  // open/verify problems after a durable commit are committed-with-warning,
+  // never a plain failure, and never the clean success string.
+  let receipt = null;
+  try {
+    transferStatus("Transfer pending: reading the source document's saved bytes…");
+    const sourceRecord = await requestJson("/api/v1/read", wbWorkspace(sourcePath));
+    const transferred = wbBytesFromDocument(sourceRecord);
+    const documentRecord = {
+      schemaVersion: 1, kind: "document",
+      id: sourceRecord.id, revision: sourceRecord.revision, dirty: false,
+      format: sourceRecord.format, language: TRANSFER_LANGUAGES[targetApp],
+      source: sourceRecord.source,
+    };
+    transferStatus(`Transfer pending: committing ${relativePath} through the service…`);
+    const transferId = `tr-${crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`}`;
+    const committed = await transferCommit({
+      workspace: wbWorkspace(relativePath),
+      transfer: {
+        schemaVersion: 1,
+        kind: "transfer",
+        transferId,
+        sourceApp,
+        targetApp,
+        document: documentRecord,
+        status: "pending",
+      },
+    });
+    receipt = committed.transfer.receipt;
+    const basename = relativePath.split("/").pop();
+    let openOk = true;
+    let openNote;
+    if (target.getState().tabName === basename && target.getPath() === relativePath) {
+      openNote = `target already shows "${basename}" bound to ${relativePath}; no second open`;
+    } else {
+      transferStatus(`Transfer pending: service committed revision ${receipt.revision}; opening ${relativePath} in the ${target.label} workbench…`);
+      const tabsBefore = target.getState().tabCount;
+      target.setPath(relativePath);
+      target.sendOpen();
+      const appeared = await waitFor(() => {
+        const st = target.getState();
+        return st.tabName === basename || st.tabCount > tabsBefore;
+      }, 15000);
+      openOk = appeared;
+      openNote = appeared
+        ? `target active tab "${target.getState().tabName}" (tabs: ${target.getState().tabCount})`
+        : "the workbench did not report the tab within 15 s";
+    }
+    transferStatus(`Transfer pending: verifying the committed bytes of ${relativePath}…`);
+    const readBack = await requestJson("/api/v1/read", wbWorkspace(relativePath));
+    const diskBytes = wbBytesFromDocument(readBack);
+    transferDetail(JSON.stringify({ transferId, sourcePath, relativePath, receipt, sourceFormat: sourceRecord.format, language: TRANSFER_LANGUAGES[targetApp], bytes: transferred.length, target: openNote }, null, 2));
+    if (!bytesEqual(diskBytes, transferred)) {
+      transferStatus(`Transfer committed: ${relativePath} (revision ${receipt.revision}), but the re-read bytes (${diskBytes.length}) do not equal the transferred bytes (${transferred.length}); the durable receipt stands — inspect ${relativePath} before using it.`);
+      return;
+    }
+    if (!openOk) {
+      transferStatus(`Transfer committed: ${relativePath} (revision ${receipt.revision}), but the ${target.label} workbench did not report the opened tab within 15 s; open the path manually.`);
+      return;
+    }
+    transferStatus(`Transfer committed: ${relativePath} (revision ${receipt.revision})`);
+  } catch (error) {
+    if (receipt) {
+      transferStatus(`Transfer committed: ${relativePath} (revision ${receipt.revision}), but ${error.message} — the durable receipt stands; the target was not verified.`);
+    } else {
+      transferStatus(`Transfer failed: ${error.message}`);
+    }
+  } finally {
+    transferBusy = false;
+    byId("tr-run").disabled = false;
+  }
+}
+
+function initTransferSection() {
+  byId("tr-run").addEventListener("click", () => { void runTransfer(); });
 }
 
 initialize().catch(error => {

@@ -25,4 +25,13 @@
 <p id="nb-status" role="status">Workbench not attached; the pinned standalone page remains the rollback.</p>
 <p id="nb-dirty" aria-live="polite">App dirty state: -</p>
 <div id="nb-frame-host"></div></section>
+<section><h2>Transfer documents (MG5)</h2>
+<label>From workbench <select id="tr-source"><option value="notepad">Notepad</option><option value="markdown">Markdown</option><option value="notebook">Notebook</option></select></label>
+<label>Source path (workspace-relative) <input id="tr-src-path" placeholder="notes/seed.md" size="48"></label>
+<label>To workbench <select id="tr-target"><option value="markdown">Markdown</option><option value="notepad">Notepad</option><option value="notebook">Notebook</option></select></label>
+<label>Target path (workspace-relative) <input id="tr-path" placeholder="imports/from-notepad.txt" size="48"></label>
+<button id="tr-run">Transfer</button>
+<p id="tr-status" role="status" aria-live="polite">No transfer has run yet.</p>
+<pre id="tr-detail"></pre>
+<p>Flow: transfers carry the source document's <b>saved</b> workspace bytes — a source the workbench reports as dirty is refused with a save-first message. The suite reads the source through the service, commits the target durably through the journal (`.studio-state/transfers/`), opens the committed path in the target workbench through its existing Open command (a target already showing that tab is not re-opened), and re-reads the bytes back before claiming the transfer. Same-app transfers are refused; the journal prefix is denied to workspace documents.</p></section>
 <section><h2>Notebook source is inert</h2><p>Suite UI displays and saves data only; no cell execution endpoint is available.</p></section></main><script src="/app.js"></script></html>

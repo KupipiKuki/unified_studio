@@ -8,6 +8,7 @@ import { parseContract, ContractValidationError } from "../contracts/v1/index.ts
 import { deriveNotepadWorkbench, WORKBENCH_PATH, WORKBENCH_ADAPTER_PATH } from "../adapters/notepad/derive.mjs";
 import { deriveMarkdownWorkbench, MD_WORKBENCH_PATH, MD_WORKBENCH_ADAPTER_PATH } from "../adapters/markdown/derive.mjs";
 import { deriveNotebookWorkbench, NB_WORKBENCH_PATH, NB_WORKBENCH_ADAPTER_PATH } from "../adapters/notebook/derive.mjs";
+import { createTransferService, isReservedRequestBody } from "./transfer.ts";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MAX_REQUEST = 2 * 1024 * 1024;
@@ -375,6 +376,22 @@ async function main(): Promise<void> {
   }
 
   const sessionToken = randomBytes(32).toString("hex");
+  // MG5: durable transfer journal on the suite origin. The route constant and
+  // all journal logic live in launcher/transfer.ts; this file only wires it in
+  // behind the same Host, exact-Origin, and session enforcement as read/save.
+  const transfers = createTransferService({
+    getRoot: () => workspaceRoot,
+    getIdentity: () => workspaceIdentity,
+    sessionToken,
+    suiteOrigin: () => suiteOrigin(),
+    resolvePath,
+    validateRoot,
+    persist,
+    readBounded,
+    send,
+    formatFor,
+    sourceFromBytes,
+  });
   let suiteAddress: { address: string; port: number } | undefined;
   let peerAddress: { address: string; port: number } | undefined;
   const suite = createServer();
@@ -398,6 +415,11 @@ async function main(): Promise<void> {
     if (req.headers["x-studio-session"] !== sessionToken) throw new ServiceError("workspace-denied", "Session authority required.", 403);
     if (!workspaceRoot || !workspaceIdentity) throw new ServiceError("workspace-denied", "No workspace was approved at launch.", 403);
     const input = await readBounded(req);
+    // MG5: the reserved suite-state prefix is journal territory; deny it on
+    // read and save before any filesystem access, for either separator.
+    if (isReservedRequestBody(input)) {
+      throw new ServiceError("workspace-denied", "The reserved .studio-state prefix is suite state, not a workspace document.", 403);
+    }
     if (pathname === "/api/v1/read") {
       const record = await workspaceRecord(input);
       const file = await resolvePath(workspaceRoot, workspaceIdentity, record.relativePath!, false);
@@ -550,11 +572,12 @@ async function main(): Promise<void> {
         });
         return;
       }
-      if (url.pathname !== "/api/v1/read" && url.pathname !== "/api/v1/save") {
+      if (url.pathname !== "/api/v1/read" && url.pathname !== "/api/v1/save" && !transfers.ownsPath(url.pathname)) {
         send(res, 404, errorRecord("not-found", "Unknown route."));
         return;
       }
       if (req.method !== "POST") { send(res, 405, errorRecord("not-found", "Method not allowed.")); return; }
+      if (transfers.ownsPath(url.pathname)) { await transfers.handle(req, res); return; }
       await handleApi(req, res, url.pathname);
     })().catch(error => {
       if (res.headersSent) { res.destroy(); return; }
@@ -565,6 +588,8 @@ async function main(): Promise<void> {
 
   suite.on("request", (req, res) => route(req, res, false));
   peer.on("request", (req, res) => route(req, res, true));
+  // MG5: reconcile every pending journal record before the listeners accept work.
+  await transfers.recover();
   try {
     suiteAddress = await listen(suite);
     peerAddress = await listen(peer);
