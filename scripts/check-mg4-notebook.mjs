@@ -250,7 +250,10 @@ if(opt.browser) {
       // to browser storage within ~500 ms and the dot returns to "Saved to
       // browser". The durable, user-observable unsaved-to-file signal is the
       // app's own close-confirmation prompt (see unsavedToFile below).
+      // #nb-dirty embeds the volatile "app save status" text, so only its
+      // "Active tab" label is a stable discriminator for forged state messages.
       const shellDirty=()=>page.locator("#nb-dirty").textContent();
+      const shellTabLabel=async()=>{const text=await shellDirty();const match=text.match(/Active tab "([^"]*)"/);return match?match[1]:null;};
       // The runtime loads from a CDN (cdn.jsdelivr.net/pyodide/...), so the
       // detector must consider every request, not only peer-origin ones. This
       // pattern deliberately does not match the CodeMirror `mode/python` asset.
@@ -554,7 +557,8 @@ if(opt.browser) {
       await open("lf.nb"); await waitEditor('print("lf")\nprint("lf2")');
       await append('print("forged-probe")');
       await until(async()=>await editorValue()==='print("lf")\nprint("lf2")\nprint("forged-probe")',10000,"forgery probe edit");
-      const beforeStatus=await status(),beforeDirty=await shellDirty(),beforeDownloads=downloads.length;
+      await until(async()=>await shellTabLabel()==="lf.nb",10000,"suite reports lf.nb as the active tab");
+      const beforeStatus=await status(),beforeTabLabel=await shellTabLabel(),beforeDownloads=downloads.length;
       const beforeBytes=await readFile(path.join(ws,"lf.nb"));
       const forgery=await peerFrame.evaluate(()=>{
         const sent=[];
@@ -569,7 +573,8 @@ if(opt.browser) {
       });
       await delay(2500);
       if(await status()!==beforeStatus) throw Error(`${ename}: peer-frame forgery changed suite status: ${await status()}`);
-      if(await shellDirty()!==beforeDirty) throw Error(`${ename}: peer-frame forgery changed the suite dirty state: ${await shellDirty()}`);
+      if(await shellTabLabel()!==beforeTabLabel) throw Error(`${ename}: peer-frame forgery changed the suite active tab: ${await shellDirty()}`);
+      if((await status()).includes("forged")||(await shellDirty()).includes("forged")) throw Error(`${ename}: peer-frame forgery reached the suite UI: ${await shellDirty()}`);
       if(!(await readFile(path.join(ws,"lf.nb"))).equals(beforeBytes)) throw Error(`${ename}: peer-frame forgery persisted bytes`);
       if(downloads.length!==beforeDownloads) throw Error(`${ename}: peer-frame forgery triggered a download`);
       if(!(await fs.readdir(ws)).includes("lf.nb")||(await fs.readdir(ws)).includes("forged.nb")) throw Error(`${ename}: peer-frame forgery created a file`);
@@ -610,7 +615,8 @@ if(opt.browser) {
       } finally { await new Promise(resolve=>foreignServer.close(resolve)); }
       await delay(2500);
       if(await status()!==beforeStatus) throw Error(`${ename}: foreign-origin postMessage changed suite status: ${await status()}`);
-      if(await shellDirty()!==beforeDirty) throw Error(`${ename}: foreign-origin postMessage changed the suite dirty state: ${await shellDirty()}`);
+      if(await shellTabLabel()!==beforeTabLabel) throw Error(`${ename}: foreign-origin postMessage changed the suite active tab: ${await shellDirty()}`);
+      if((await status()).includes("forged")||(await shellDirty()).includes("forged")) throw Error(`${ename}: foreign-origin postMessage reached the suite UI: ${await shellDirty()}`);
       if(!(await readFile(path.join(ws,"lf.nb"))).equals(beforeBytes)) throw Error(`${ename}: foreign-origin postMessage persisted bytes`);
       if(downloads.length!==beforeDownloads) throw Error(`${ename}: foreign-origin postMessage triggered a download`);
 
@@ -622,9 +628,9 @@ if(opt.browser) {
       outcomes.origin={peerApiDenied:apiAttempts,peerApiRoutes,tokenLeaks,peerSessionStatus,
         peerOriginRejected:originProbe.status(),shellCspConfinesFramesToPeer:true,
         peerFrameForgery:{sent:forgery.sent,origin:forgery.origin,sourceWasParent:forgery.isParent,
-          statusUnchanged:true,dirtyUnchanged:true,bytesUnchanged:true,zeroDownloads:true,unsavedFlagRetained:true},
+          statusUnchanged:true,activeTabUnchanged:true,bytesUnchanged:true,zeroDownloads:true,unsavedFlagRetained:true},
         foreignOrigin:{origin:foreignOrigin,opener:foreignOpener,payloads:foreignSent,
-          statusUnchanged:true,dirtyUnchanged:true,bytesUnchanged:true,zeroDownloads:true},
+          statusUnchanged:true,activeTabUnchanged:true,bytesUnchanged:true,zeroDownloads:true},
         sessionSurvivedForgery:true};
 
       // (11) Blocked adapter: honest timeout, editable frame, standalone works.
@@ -685,7 +691,8 @@ for(const [id,name,req,key] of browserRows) {
   const failedHere=live.status==="fail"&&live.failedStage===key;
   const status=browserRowStatus(failedHere,values);
   row(id,name,req,status,status==="pass"?Object.fromEntries(values.map(v=>[v.engine,v.detail])):{
-    reason:values.length===0?"no browser engine produced a result":failedHere?live.reason:"required browser assertion not completed in both engines",
+    reason:values.length===0&&live.status==="fail"?`browser run failed at stage ${live.failedStage||"?"} (${live.failedEngine||"?"}): ${String(live.reason||"").split("\n")[0]}`
+      :values.length===0?"no browser engine produced a result":failedHere?live.reason:"required browser assertion not completed in both engines",
     completed:Object.fromEntries(values.filter(v=>v.detail).map(v=>[v.engine,v.detail]))});
 }
 await run("NBB-PKG-01","Build outside checkout and launch package with only suite assets","US-008",async()=>{
@@ -775,6 +782,9 @@ await run("NBB-SELF-01","Frozen worktree stayed clean and verifier bytes match t
   return {head,tree,trackedBattery:tracked,batterySha256:sha(working),committedBlob:gitBlob(committed),cleanBeforeAndAfter:true};
 });
 
+report.browserRun=live.status==="pass"
+  ?{status:"pass",engines:Object.keys(live.results?.engines||{})}
+  :{status:live.status,reason:String(live.reason||"").slice(0,2000),failedStage:live.failedStage||null,failedEngine:live.failedEngine||null,completedEngines:Object.keys(live.results?.engines||{})};
 report.statusVector=report.checks.map(c=>`${c.id}=${c.status}`).join("\n");
 report.statusVectorSha256=sha(Buffer.from(report.statusVector));
 report.summary=Object.fromEntries(["pass","fail","blocked","unrun","info"].map(s=>[s,report.checks.filter(c=>c.status===s).length]));
