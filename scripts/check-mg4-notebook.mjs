@@ -113,6 +113,7 @@ await run("NBB-DERIVE-01","Independent byte anchor derivation, exact digest/leng
   // (for its preview iframes); only a real <meta> in the head would be a
   // page-level policy. Record that distinction instead of regex-matching the
   // escaped script text, and assert the one-line derivation.
+  const html=derived.toString("utf8");
   const headEnd=html.indexOf("</head>");
   const ownCspMeta=headEnd>0&&/<meta\s+http-equiv\s*=\s*["']Content-Security-Policy["']/i.test(html.slice(0,headEnd));
   if(!html.includes(manifest.insertedLine)) throw Error("derived document does not contain the adapter line");
