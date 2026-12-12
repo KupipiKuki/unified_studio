@@ -1,6 +1,6 @@
 # Unified Studio architecture and roadmap
 
-**Status** · [AG0](adr/ag0-architecture.md) approved. [MG1 shared contracts](handoffs/mg1.md#gate-decision) accepted. MG2 accepted for [Notepad](handoffs/mg2.md#notepad-pilot-gate-decision), [Markdown](handoffs/mg2.md#markdown-gate-decision), and [Notebook](handoffs/mg2.md#notebook-gate-decision). [MG3](handoffs/mg3.md#gate-evidence) accepted. [MG4](handoffs/mg4.md#gate-evidence) accepted for [Notepad](handoffs/mg4.md#gate-evidence), the [Markdown increment](handoffs/mg4-markdown.md#gate-evidence), and the [Notebook increment](handoffs/mg4-notebook.md#gate-evidence), closing workbench integration. MG5, MG6, and release remain open.
+**Status** · [AG0](adr/ag0-architecture.md) approved. [MG1 shared contracts](handoffs/mg1.md#gate-decision) accepted. MG2 accepted for [Notepad](handoffs/mg2.md#notepad-pilot-gate-decision), [Markdown](handoffs/mg2.md#markdown-gate-decision), and [Notebook](handoffs/mg2.md#notebook-gate-decision). [MG3](handoffs/mg3.md#gate-evidence) accepted. [MG4](handoffs/mg4.md#gate-evidence) accepted for [Notepad](handoffs/mg4.md#gate-evidence), the [Markdown increment](handoffs/mg4-markdown.md#gate-evidence), and the [Notebook increment](handoffs/mg4-notebook.md#gate-evidence), closing workbench integration. [MG5 shared workspace and transfers](handoffs/mg5.md) is in progress; MG6 and release remain open.
 
 ## Repository boundaries
 
@@ -25,7 +25,7 @@ The shared contract must preserve source bytes or declared encoding and line end
 | [MG2](handoffs/mg2.md) | Modular extraction | Pinned legacy behavior and standalone parity before and after extracting modules |
 | [MG3](handoffs/mg3.md) | Launcher and chosen service | Startup/shutdown, local workspace access, permissions and origin checks, packaging and offline behavior measured |
 | [MG4](handoffs/mg4.md#gate-evidence) | Workbench integration | One workbench at a time with known fallback and behavior parity evidence; Notepad pilot, Markdown, and Notebook accepted |
-| MG5 | Shared workspace and transfers | Recoverable writes, durable acknowledgments, duplicate prevention, conflict handling, and legacy interoperability |
+| [MG5](handoffs/mg5.md) | Shared workspace and transfers | Recoverable writes, durable acknowledgments, duplicate prevention, conflict handling, and legacy interoperability |
 | MG6 | Execution and resilience | Notebook isolation, cancellation and resource bounds, recovery, and representative file-size tests |
 | MG7 | Release and rollback | Packaged install or documented setup, upgrade and rollback rehearsal, release test evidence |
 

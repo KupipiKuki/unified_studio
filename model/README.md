@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | US-001 | [AG0](../docs/handoffs/ag0.md) | Local workspace scope, path denial, save and reopen |
 | US-002 | [Cross-Studio](../docs/handoffs/cross-studio.md) | Pinned standalone launch, regression cases, rollback rehearsal |
-| US-003 | [Cross-Studio](../docs/handoffs/cross-studio.md) | Failure, retry, replay, durable acknowledgment, duplicate prevention |
+| US-003 | [MG5](../docs/handoffs/mg5.md) | Durable journal, receipt after write, retry and replay without duplicate insertion, conflict handling |
 | US-004 | [Cross-Studio](../docs/handoffs/cross-studio.md) | Exact source, expected receiver language, and file round-trip |
 | US-005 | [AG0](../docs/handoffs/ag0.md) | Inert opening, explicit execution and trust-boundary design |
 | US-006 | [Workbench](../docs/handoffs/workbenches.md) | Delimited-file fixtures, view controls, formulas, charts and export |
@@ -34,3 +34,7 @@ The table identifies each requirement's primary verification handoff. [AG0](../d
 ## MG4 workbench integration verification
 
 [MG4](../docs/handoffs/mg4.md) integrates the pinned Notepad workbench into the suite shell for the adapter aspects of US-002, US-004, and US-008, with US-001 authority and the US-005 boundaries retained. It covers opening by workspace-relative path, saving through the MG3 service, parity with the pinned standalone page, and the standalone fallback. The [Markdown increment](../docs/handoffs/mg4-markdown.md#gate-evidence) adds the second workbench on the same authority and fidelity terms, serving the pinned `/markdown.html` byte-exact and a derived `/markdown-workbench.html`, and is accepted. The [Notebook increment](../docs/handoffs/mg4-notebook.md#gate-evidence) adds the third and final workbench on the same terms, serving the pinned `/notebook.html` byte-exact and a derived `/notebook-workbench.html`, and is accepted. MG4 is closed; cross-workbench transfer and durable acknowledgment (US-003, US-004 durability), execution isolation (the US-005 execution boundary), and distribution remain with MG5, MG6, and release.
+
+## MG5 durable transfer verification
+
+[MG5](../docs/handoffs/mg5.md) implements US-003 for the suite: a workspace-scoped journal with pending, committed, and failed states, a receipt issued only after the document write is durable, deterministic recovery of a pending record after restart, `transferId` idempotency so a replay never inserts twice, and create-only conflict handling. It covers the document-level transfer aspects of US-004 across all six ordered workbench pairs and keeps US-001 path authority, US-002 standalone paths, and the US-005 data-only boundary. Cell-level legacy bus behavior and the XS-01/XS-02/XS-03 findings stay with the peer repositories; execution isolation and distribution remain with MG6 and release.
