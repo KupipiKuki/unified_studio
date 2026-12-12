@@ -1,7 +1,10 @@
-import { copyFile, mkdir, realpath, lstat, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, readdir, realpath, lstat, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
+const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
 const out=process.argv[2];
 if(!out||!path.isAbsolute(out)){console.error("Usage: node scripts/package-mg3.mjs <new-absolute-output-directory>");process.exit(2);}
 const output=path.resolve(out);
@@ -42,10 +45,20 @@ try {
     await mkdir(path.dirname(target),{recursive:true});
     await copyFile(path.join(root,source),target);
   }
+  const versionText=await readFile(path.join(root,"VERSION"),"utf8");
+  const versionMatch=versionText.match(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)\r?\n$/);
+  if(!versionMatch) throw new Error("VERSION must contain exactly one semantic version line plus a trailing newline.");
+  const version=versionText.trim();
+  const gitAt=args=>execFileSync("git",args,{cwd:root,encoding:"utf8"}).trim();
+  let suite;
+  try { suite={revision:gitAt(["rev-parse","HEAD"]),tree:gitAt(["rev-parse","HEAD^{tree}"])}; }
+  catch { throw new Error("Release manifest requires the suite Git checkout: git rev-parse failed in "+root); }
   await writeFile(path.join(output,"README.md"),[
     "# Unified Studio local launcher package",
     "",
     "Requires Node.js 24 and the exact pinned peer Git checkouts as an external input.",
+    "",
+    `Release ${version}: release-manifest.json records the suite revision and tree, the three peer pins (commit, blob, byte length, SHA-256 when recorded), the Node version used at build time, and the SHA-256 of every packaged file except the manifest itself. See docs/release.md in the suite repository for setup, pin verification, upgrade, and rollback.`,
     "",
     "Run `node launcher/main.ts --peer-root <absolute-directory> [--workspace <absolute-existing-directory>] [--close-on-stdin-end]`.",
     "The workspace is unapproved unless explicitly supplied. Peers and CDN assets are not distributed.",
@@ -54,7 +67,24 @@ try {
     "MG6 assets: launcher/exec.ts, launcher/exec.html, and launcher/exec.js add the isolated execution-host listener (a third loopback origin serving only /exec.html and /exec.js, no API/session/workspace/journal routes, no cookies) for explicit Run of a saved notebook inside a same-origin Pyodide Web Worker (the worker script is /exec.js itself, selected by scope at load). Protocol: studio:exec-run/output/done/cancel with a single-use 60 s capability delivered via the iframe URL fragment only. Limits: 30 s wall clock, 1 MiB output, 256 KiB source, one concurrent run; results are display-only data and are never written to the workspace. The host CSP is pinned verbatim by execHostCsp in launcher/exec.ts: default-src 'none'; script-src 'self' plus the pinned Pyodide CDN origin plus 'wasm-unsafe-eval'; connect-src the CDN origin only; style-src 'self' 'unsafe-inline'; frame-ancestors the suite origin only. ('wasm-unsafe-eval' is an Architect amendment at MG6 implementation review: it is required for Pyodide WebAssembly compilation; without it the runtime fails to initialize; it grants WASM compile/instantiate only.) The Pyodide runtime stays a CDN dependency and is not distributed.",
     "",
   ].join("\n"),{flag:"wx"});
-  console.log("Package created with allowlisted suite runtime files only. Peer repositories remain external inputs.");
+  const fileHashes={};
+  const walk=async dir=>{ for (const entry of await readdir(dir,{withFileTypes:true})) {
+    const full=path.join(dir,entry.name);
+    if(entry.isDirectory()) await walk(full);
+    else fileHashes[path.relative(output,full).split(path.sep).join("/")]=sha256(await readFile(full));
+  } };
+  await walk(output);
+  const peers={};
+  for (const app of ["markdown","notepad","notebook"]) {
+    const manifest=JSON.parse(await readFile(path.join(root,"adapters",app,"workbench-derivation.json"),"utf8"));
+    peers[app]={sourceRepo:manifest.sourceRepo,sourceFile:manifest.sourceFile,
+      commit:manifest.sourceCommits.launcherPin,blob:manifest.sourceBlob,
+      bytes:manifest.sourceBytes,sha256:typeof manifest.sourceSha256==="string"?manifest.sourceSha256:null};
+  }
+  const releaseManifest={kind:"unified-studio-release-manifest",schemaVersion:1,version,node:process.version,suite,peers,
+    files:Object.fromEntries(Object.entries(fileHashes).sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0))};
+  await writeFile(path.join(output,"release-manifest.json"),JSON.stringify(releaseManifest,null,2)+"\n",{flag:"wx"});
+  console.log(`Package created with allowlisted suite runtime files only plus release-manifest.json (release ${version}). Peer repositories remain external inputs.`);
 } catch(error) {
   if (createdOutput) await rm(output,{recursive:true,force:true}).catch(()=>undefined);
   console.error(`Package failed: ${error.message}`);
