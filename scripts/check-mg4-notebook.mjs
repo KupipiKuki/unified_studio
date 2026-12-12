@@ -120,6 +120,37 @@ await run("NBB-DERIVE-01","Independent byte anchor derivation, exact digest/leng
   return {insertIndex:index,insertedBytes:line.length,derivedBytes:derived.length,derivedSha256:sha(derived),adapterSha256:sha(adapter),undoRestoresPin:true,byteVsChar:"byte index 46630; UTF-16 char index 46578",pinOwnCspMeta:ownCspMeta,servedHeaderCsp:"live check in NBB-BRW-01"};
 });
 
+await run("NBB-PIN-02","Fresh detached clone under core.autocrlf=true reproduces every manifest adapter hash","US-002",async()=>{
+  // Closes the handoff's pinned-integrity clause that no battery automated: the
+  // adapters must survive a fresh checkout on a CRLF-conversion machine because
+  // .gitattributes marks adapters/** as -text.
+  const { readdir } = await import("node:fs/promises");
+  await mkdir(out,{recursive:true});
+  const cloneDir=path.join(out,"fresh-clone-autocrlf");
+  await rm(cloneDir,{recursive:true,force:true});
+  execFileSync("git",["clone","-q","--no-hardlinks","-c","core.autocrlf=true","-c","core.eol=crlf",root,cloneDir],{encoding:"utf8"});
+  const cloneHead=execFileSync("git",["-C",cloneDir,"rev-parse","HEAD"],{encoding:"utf8"}).trim();
+  const cloneTree=execFileSync("git",["-C",cloneDir,"rev-parse","HEAD^{tree}"],{encoding:"utf8"}).trim();
+  if(cloneHead!==report.candidate.head||cloneTree!==report.candidate.tree)
+    throw Error(`fresh clone identity differs: ${cloneHead}/${cloneTree} vs ${report.candidate.head}/${report.candidate.tree}`);
+  const attrs=execFileSync("git",["-C",cloneDir,"check-attr","text","--","adapters/notepad/studio-workbench-adapter.js"],{encoding:"utf8"}).trim();
+  if(!/text:\s*unset/.test(attrs)) throw Error(`fresh clone does not honor adapters/** -text: ${attrs}`);
+  const reproduced={};
+  for(const wb of ["notepad","markdown","notebook"]) {
+    const dir=path.join(cloneDir,"adapters",wb);
+    const entry=JSON.parse(await readFile(path.join(dir,"workbench-derivation.json"),"utf8"));
+    const onDisk=(await readdir(dir)).find(name=>name.endsWith("adapter.js"));
+    if(onDisk!==entry.adapterFile) throw Error(`${wb}: fresh clone adapter file is ${onDisk}, manifest says ${entry.adapterFile}`);
+    const bytes=await readFile(path.join(dir,onDisk));
+    if(sha(bytes)!==entry.adapterSha256) throw Error(`${wb}: fresh-clone adapter hash ${sha(bytes)} != manifest ${entry.adapterSha256}`);
+    if(bytes.includes(0x0d)) throw Error(`${wb}: fresh-clone adapter bytes contain CR (autocrlf converted a protected file)`);
+    reproduced[wb]={adapterFile:onDisk,bytes:bytes.length,sha256:sha(bytes),crlfFree:true};
+  }
+  if(reproduced.notebook.sha256!==NB_ADAPTER_SHA256||reproduced.notebook.sha256!==manifest.adapterSha256)
+    throw Error("notebook adapter hash did not reproduce from the fresh clone");
+  return {cloneHead,cloneTree,gitattributes:"adapters/** -text (text: unset)",reproduced};
+});
+
 await run("NBB-FAIL-01","Startup fails closed on adapter hash, derived hash and derived length drift","US-002, US-008",async()=>{
   if(!manifest) throw Error("manifest prerequisite did not pass");
   const modes=[
@@ -199,10 +230,10 @@ if(opt.browser) {
       browser=await engine.launch({headless:true});
       const context=await browser.newContext({acceptDownloads:true,serviceWorkers:"block"}); const page=await context.newPage();
       page.setDefaultTimeout(20000); page.setDefaultNavigationTimeout(30000);
-      const downloads=[],dialogs=[],reqs=[];
+      const downloads=[],dialogs=[],reqs=[],allReqs=[];
       page.on("download",async d=>{const p=await d.path().catch(()=>null); downloads.push(p?await readFile(p):null);});
       page.on("dialog",async d=>{dialogs.push({message:d.message()}); await d.dismiss().catch(()=>{});});
-      page.on("request",r=>{if(r.url().startsWith(app.peerOrigin))reqs.push({url:r.url(),headers:r.headers()});});
+      page.on("request",r=>{allReqs.push(r.url()); if(r.url().startsWith(app.peerOrigin))reqs.push({url:r.url(),headers:r.headers()});});
       await page.goto(app.origin,{waitUntil:"domcontentloaded"});
       const initialPin=await page.request.get(app.peerOrigin+"/notebook.html").then(r=>r.body());
       const served=await page.request.get(app.peerOrigin+"/notebook-workbench.html").then(r=>r.body());
@@ -215,7 +246,15 @@ if(opt.browser) {
       const activeTab=()=>frame().locator('#tabsList .tab-item[aria-selected="true"]');
       const tabName=async()=>activeTab().locator(".tab-name").textContent();
       const tabCount=()=>frame().locator("#tabsList .tab-item").count();
-      const tabDirty=()=>frame().locator("#saveStatusDot").evaluate(e=>e.classList.contains("dirty"));
+      // #saveStatusDot is NOT a file-persistence signal: the pinned app autosaves
+      // to browser storage within ~500 ms and the dot returns to "Saved to
+      // browser". The durable, user-observable unsaved-to-file signal is the
+      // app's own close-confirmation prompt (see unsavedToFile below).
+      const shellDirty=()=>page.locator("#nb-dirty").textContent();
+      // The runtime loads from a CDN (cdn.jsdelivr.net/pyodide/...), so the
+      // detector must consider every request, not only peer-origin ones. This
+      // pattern deliberately does not match the CodeMirror `mode/python` asset.
+      const runtimeHit=u=>/pyodide|python_stdlib|\.wasm/i.test(u);
       const status=()=>page.locator("#nb-status").textContent();
       const waitStatus=async(needle,timeout=60000)=>{
         await page.waitForFunction(n=>(document.querySelector("#nb-status")?.textContent||"").includes(n),needle,{timeout});
@@ -260,6 +299,16 @@ if(opt.browser) {
         await lastEditor().waitFor({timeout:15000});
       };
       const closeActive=async()=>{ await activeTab().locator(".tab-close").click(); };
+      // Durable unsaved-to-file probe. The dialog handler above dismisses the
+      // prompt, which cancels the close, so the tab and its edits remain.
+      const unsavedToFile=async()=>{
+        const before=dialogs.length;
+        await activeTab().locator(".tab-close").click();
+        await until(async()=>dialogs.length>before,8000,`unsaved-to-file prompt for ${await tabName().catch(()=>"?")}`);
+        const message=dialogs[dialogs.length-1].message;
+        if(!message.includes("not saved to a file")) throw Error(`${ename}: close prompt is not the unsaved-to-file signal: ${message.slice(0,220)}`);
+        return true;
+      };
 
       await attach();
       const workHeaders=await page.request.get(app.peerOrigin+"/notebook-workbench.html").then(r=>r.headers());
@@ -401,12 +450,13 @@ if(opt.browser) {
       await open("parity.nb"); await waitEditor('print("parity")');
       const workName=await tabName(),workInitial=await editorValue();
       await append('print("parity-edit")');
-      await until(async()=>await tabDirty(),10000,"workbench dirty transition");
-      const workDirty=await tabDirty();
+      const workUnsaved=await unsavedToFile();
       await save();
       const workBytes=await readFile(path.join(ws,"parity.nb"));
       const standaloneContext=await browser.newContext({acceptDownloads:true,serviceWorkers:"block"});
       const standalone=await standaloneContext.newPage(); standalone.setDefaultTimeout(30000);
+      const standDialogs=[];
+      standalone.on("dialog",async d=>{standDialogs.push(d.message()); await d.dismiss().catch(()=>{});});
       await standalone.goto(`${app.peerOrigin}/notebook.html`,{waitUntil:"load",timeout:90000});
       await standalone.locator("#tabsList .tab-item").first().waitFor({timeout:60000});
       await standalone.setInputFiles("#fileInput",{name:"parity.nb",mimeType:"application/json",buffer:fixtures["parity.nb"]});
@@ -416,24 +466,49 @@ if(opt.browser) {
       const standName=await standalone.locator('#tabsList .tab-item[aria-selected="true"] .tab-name').textContent();
       await standEditor.click(); await standalone.keyboard.press("Control+End"); await standalone.keyboard.press("Enter");
       await standalone.keyboard.type('print("parity-edit")',{delay:5});
-      await standalone.waitForFunction(()=>document.querySelector("#saveStatusDot")?.classList.contains("dirty"),null,{timeout:15000});
-      const standaloneDirty=await standalone.locator("#saveStatusDot").evaluate(e=>e.classList.contains("dirty"));
+      // Same durable signal as the workbench: the pinned app's own close prompt.
+      const standActive=standalone.locator('#tabsList .tab-item[aria-selected="true"]');
+      await standActive.locator(".tab-close").click();
+      await until(async()=>standDialogs.length>0,8000,"standalone unsaved-to-file prompt");
+      const standUnsaved=standDialogs[standDialogs.length-1].includes("not saved to a file");
+      if(!standUnsaved) throw Error(`${ename}: standalone close prompt is not the unsaved-to-file signal: ${standDialogs[standDialogs.length-1].slice(0,220)}`);
+      await standActive.waitFor({timeout:10000}); // dismissing the prompt cancels the close
+      await standEditor.click();
       const downloadWait=standalone.waitForEvent("download",{timeout:45000}).catch(error=>({downloadError:error}));
       await standalone.keyboard.press("Control+s");
       const dl=await downloadWait; if(dl.downloadError) throw dl.downloadError;
       const standaloneBytes=await readFile(await dl.path());
-      if(standName!==workName||standInitial!==workInitial||!standaloneDirty||!workDirty||!standaloneBytes.equals(workBytes))
-        throw Error(`${ename}: parity mismatch ${JSON.stringify({standName,workName,standInitial,workInitial,standaloneDirty,workDirty,standaloneSha:sha(standaloneBytes),workSha:sha(workBytes)})}`);
-      outcomes.parity={tabName:workName,content:workInitial,dirtyTransitionEqual:standaloneDirty===workDirty,standaloneSha256:sha(standaloneBytes),workbenchSha256:sha(workBytes)};
+      if(standName!==workName||standInitial!==workInitial||!standUnsaved||!workUnsaved||!standaloneBytes.equals(workBytes))
+        throw Error(`${ename}: parity mismatch ${JSON.stringify({standName,workName,standInitial,workInitial,standUnsaved,workUnsaved,standaloneSha:sha(standaloneBytes),workSha:sha(workBytes)})}`);
+      outcomes.parity={tabName:workName,content:workInitial,dirtySignal:"close prompt: not saved to a file",dirtyTransitionEqual:standUnsaved===workUnsaved,standaloneSha256:sha(standaloneBytes),workbenchSha256:sha(workBytes)};
       await standaloneContext.close();
 
-      // (9) Inert opening: no execution and no runtime request.
+      // (9) Inert opening: no execution and no runtime request. Every request is
+      // observed (the runtime comes from a CDN, so a peer-origin-only filter
+      // could never see it). A positive control on the pinned standalone page
+      // proves the detector fires when execution is actually requested.
       activeStage="inert";
-      const pyodideRequests=reqs.filter(r=>/pyodide/i.test(r.url));
-      if(pyodideRequests.length) throw Error(`${ename}: inert opening requested the Python runtime: ${JSON.stringify(pyodideRequests.map(r=>r.url))}`);
-      const bannerShown=await frame().locator("#pyodideBanner").evaluate(e=>e.classList.contains("show")).catch(()=>false);
+      const bannerCount=await frame().locator("#pyodideBanner").count();
+      if(bannerCount!==1) throw Error(`${ename}: the Python banner element is absent, so the inert banner check would be vacuous`);
+      const runtimeOnLoad=allReqs.filter(runtimeHit);
+      if(runtimeOnLoad.length) throw Error(`${ename}: attach/open requested the Python runtime: ${JSON.stringify(runtimeOnLoad)}`);
+      await delay(5000);
+      const runtimeAfterIdle=allReqs.filter(runtimeHit);
+      if(runtimeAfterIdle.length) throw Error(`${ename}: the Python runtime was requested while the notebook sat idle: ${JSON.stringify(runtimeAfterIdle)}`);
+      const bannerShown=await frame().locator("#pyodideBanner").evaluate(e=>e.classList.contains("show"));
       if(bannerShown) throw Error(`${ename}: inert opening showed the Python banner`);
-      outcomes.inert={pyodideRequests:0,bannerShown:false};
+      const controlContext=await browser.newContext({acceptDownloads:true,serviceWorkers:"block"});
+      const control=await controlContext.newPage(); const controlReqs=[];
+      control.on("request",r=>controlReqs.push(r.url()));
+      await control.goto(`${app.peerOrigin}/notebook.html`,{waitUntil:"load",timeout:90000});
+      await control.locator("#btnRunAll").click().catch(()=>{});
+      await until(async()=>controlReqs.some(u=>/pyodide\.asm\.wasm/i.test(u)),60000,"positive control: Pyodide wasm request after Run All");
+      const controlHits=controlReqs.filter(runtimeHit);
+      if(controlHits.length<3) throw Error(`${ename}: the runtime detector is not discriminating (control hits: ${JSON.stringify(controlHits)})`);
+      const controlRuntimeStatus=await control.locator("#statusPythonRuntime").textContent().catch(()=>null);
+      await controlContext.close();
+      outcomes.inert={pyodideRequests:0,runtimeHitsOnOpen:0,requestsObserved:allReqs.length,bannerShown:false,
+        detectorPositiveControl:{urls:controlHits.slice(0,5),count:controlHits.length,runtimeStatus:controlRuntimeStatus}};
 
       // (10) Origin confinement, with the actual suite token deliberately
       // supplied to peer-origin requests to prove origin checks.
@@ -466,26 +541,91 @@ if(opt.browser) {
       }
       const originProbe=await page.request.post(app.origin+"/api/v1/read",{headers:{"X-Studio-Session":session.sessionToken,"Origin":app.peerOrigin,"Content-Type":"application/json"},data:JSON.stringify({schemaVersion:1,kind:"workspace",status:"approved",workspaceId:"local-workspace",relativePath:"lf.nb"})});
       if(originProbe.status()<400) throw Error(`${ename}: suite accepted a peer Origin (${originProbe.status()})`);
-      const beforeForeign=await status();
+      // (10a) Layered control, not a message test: the shell CSP confines frames
+      // to the peer origin, so a foreign iframe is blocked before its script can
+      // run. Record that honestly and test the message guards directly in (10b)
+      // and (10c) instead of claiming a blocked frame proves message filtering.
+      const shellCsp=await page.request.get(app.origin).then(r=>r.headers()["content-security-policy"]);
+      if(!String(shellCsp||"").includes(`frame-src ${app.peerOrigin}`)) throw Error(`${ename}: shell CSP does not confine frames to the peer origin: ${shellCsp}`);
+
+      // (10b) Forgery from inside the peer frame: correct channel, wrong origin
+      // and wrong source. A dirty, unsaved bound tab makes a real save
+      // observable, so "ignored" is not inferred from a status string alone.
+      await open("lf.nb"); await waitEditor('print("lf")\nprint("lf2")');
+      await append('print("forged-probe")');
+      await until(async()=>await editorValue()==='print("lf")\nprint("lf2")\nprint("forged-probe")',10000,"forgery probe edit");
+      const beforeStatus=await status(),beforeDirty=await shellDirty(),beforeDownloads=downloads.length;
+      const beforeBytes=await readFile(path.join(ws,"lf.nb"));
+      const forgery=await peerFrame.evaluate(()=>{
+        const sent=[];
+        const payloads=[
+          {type:"studio:command",command:"save"},{type:"studio:command",command:"new",relativePath:"forged.nb"},
+          {type:"studio:command",command:"save-as"},{type:"studio:welcome"},
+          {type:"studio:save-response",id:"forged",outcome:"ok",relativePath:"forged.nb"},
+          {type:"studio:state",tabName:"forged",dirty:false},
+        ];
+        for(const payload of payloads){ window.postMessage(Object.assign({channel:"unified-studio-notebook-workbench-v1"},payload),"*"); sent.push(payload.type+(payload.command?":"+payload.command:"")); }
+        return {sent,origin:location.origin,isParent:window.parent===window};
+      });
+      await delay(2500);
+      if(await status()!==beforeStatus) throw Error(`${ename}: peer-frame forgery changed suite status: ${await status()}`);
+      if(await shellDirty()!==beforeDirty) throw Error(`${ename}: peer-frame forgery changed the suite dirty state: ${await shellDirty()}`);
+      if(!(await readFile(path.join(ws,"lf.nb"))).equals(beforeBytes)) throw Error(`${ename}: peer-frame forgery persisted bytes`);
+      if(downloads.length!==beforeDownloads) throw Error(`${ename}: peer-frame forgery triggered a download`);
+      if(!(await fs.readdir(ws)).includes("lf.nb")||(await fs.readdir(ws)).includes("forged.nb")) throw Error(`${ename}: peer-frame forgery created a file`);
+      if(!(await unsavedToFile())||await tabName()!=="lf.nb") throw Error(`${ename}: peer-frame forgery cleared the unsaved-to-file flag`);
+
+      // (10c) Genuine foreign origin with a real opener: payloads are delivered
+      // by a truly distinct origin, so the suite's origin/source checks are what
+      // reject them.
       const foreignServer=createServer((_request,response)=>{
         response.writeHead(200,{"Content-Type":"text/html; charset=utf-8"});
-        response.end(`<script>parent.postMessage({channel:"unified-studio-notebook-workbench-v1",type:"studio:hello"},"*");parent.postMessage({channel:"unified-studio-notebook-workbench-v1",type:"studio:state",tabName:"forged",dirty:false},"*");</script>`);
+        response.end(`<script>
+          window.__sent=[];
+          if(window.opener){
+            for(const payload of [
+              {channel:"unified-studio-notebook-workbench-v1",type:"studio:hello"},
+              {channel:"unified-studio-notebook-workbench-v1",type:"studio:save-request",id:"forged-save",relativePath:"lf.nb",text:"forged"},
+              {channel:"unified-studio-notebook-workbench-v1",type:"studio:state",tabName:"forged",dirty:false}
+            ]){ window.opener.postMessage(payload,"*"); window.__sent.push(payload.type); }
+          }
+        </script>`);
       });
       await new Promise((resolve,reject)=>{foreignServer.once("error",reject);foreignServer.listen(0,"127.0.0.1",resolve);});
-      const foreignAddress=foreignServer.address();
-      const foreignUrl=`http://127.0.0.1:${foreignAddress.port}/foreign.html`;
-      const foreignAttached=page.waitForEvent("frameattached");
-      let foreignFrame,foreignOrigin;
+      const foreignUrl=`http://127.0.0.1:${foreignServer.address().port}/foreign.html`;
+      let foreignOrigin=null,foreignSent=0,foreignOpener=false;
+      const popupWait=context.waitForEvent("page");
       try {
-        await page.evaluate(url=>{const i=document.createElement("iframe");i.id="foreign-peer-frame";i.src=url;document.body.appendChild(i);},foreignUrl);
-        foreignFrame=await foreignAttached;
-        await foreignFrame.waitForLoadState("load",{timeout:15000});
-        foreignOrigin=await foreignFrame.evaluate(()=>location.origin);
-        if(foreignOrigin===app.peerOrigin||foreignOrigin===app.origin) throw Error(`${ename}: foreign frame origin was not distinct (${foreignOrigin})`);
+        await page.evaluate(()=>{const b=document.createElement("button");b.id="origin-foreign-open";b.textContent="foreign";document.body.appendChild(b);
+          b.addEventListener("click",()=>window.open("about:blank","_blank"));});
+        await page.locator("#origin-foreign-open").click();
+        const popup=await popupWait;
+        await popup.goto(foreignUrl,{waitUntil:"load",timeout:30000});
+        foreignOrigin=await popup.evaluate(()=>location.origin);
+        foreignOpener=await popup.evaluate(()=>Boolean(window.opener));
+        foreignSent=await popup.evaluate(()=>window.__sent.length);
+        if(foreignOrigin===app.origin||foreignOrigin===app.peerOrigin) throw Error(`${ename}: foreign sender origin was not distinct (${foreignOrigin})`);
+        if(!foreignOpener||foreignSent!==3) throw Error(`${ename}: foreign sender could not deliver through a real opener (opener=${foreignOpener}, sent=${foreignSent})`);
+        await popup.close();
       } finally { await new Promise(resolve=>foreignServer.close(resolve)); }
-      await page.waitForTimeout(300);
-      if(await status()!==beforeForeign) throw Error(`${ename}: foreign postMessage changed suite status`);
-      outcomes.origin={peerApiDenied:apiAttempts,peerApiRoutes,tokenLeaks,peerSessionStatus,peerOriginRejected:originProbe.status(),foreignOrigin,foreignMessageIgnored:true};
+      await delay(2500);
+      if(await status()!==beforeStatus) throw Error(`${ename}: foreign-origin postMessage changed suite status: ${await status()}`);
+      if(await shellDirty()!==beforeDirty) throw Error(`${ename}: foreign-origin postMessage changed the suite dirty state: ${await shellDirty()}`);
+      if(!(await readFile(path.join(ws,"lf.nb"))).equals(beforeBytes)) throw Error(`${ename}: foreign-origin postMessage persisted bytes`);
+      if(downloads.length!==beforeDownloads) throw Error(`${ename}: foreign-origin postMessage triggered a download`);
+
+      // The session must still work after both forgery attempts.
+      const afterForgerySave=await save();
+      if(!afterForgerySave.startsWith("Saved lf.nb: service confirmed")) throw Error(`${ename}: save after forgery attempts failed: ${afterForgerySave}`);
+      const afterForgeryBytes=await readFile(path.join(ws,"lf.nb"));
+      if(!afterForgeryBytes.includes(Buffer.from("forged-probe"))) throw Error(`${ename}: the legitimate save after forgery did not write the edit`);
+      outcomes.origin={peerApiDenied:apiAttempts,peerApiRoutes,tokenLeaks,peerSessionStatus,
+        peerOriginRejected:originProbe.status(),shellCspConfinesFramesToPeer:true,
+        peerFrameForgery:{sent:forgery.sent,origin:forgery.origin,sourceWasParent:forgery.isParent,
+          statusUnchanged:true,dirtyUnchanged:true,bytesUnchanged:true,zeroDownloads:true,unsavedFlagRetained:true},
+        foreignOrigin:{origin:foreignOrigin,opener:foreignOpener,payloads:foreignSent,
+          statusUnchanged:true,dirtyUnchanged:true,bytesUnchanged:true,zeroDownloads:true},
+        sessionSurvivedForgery:true};
 
       // (11) Blocked adapter: honest timeout, editable frame, standalone works.
       activeStage="fallback";
@@ -501,8 +641,12 @@ if(opt.browser) {
       const standUrl=await fb.locator("#nb-standalone").getAttribute("href");
       if(standUrl!==`${app.peerOrigin}/notebook.html`) throw Error(`${ename}: rollback link is not the pinned standalone page (${standUrl})`);
       const fallbackStandalone=await fbCtx.newPage(); await fallbackStandalone.goto(standUrl,{waitUntil:"load",timeout:90000});
-      await fallbackStandalone.locator(".CodeMirror:visible").first().waitFor({timeout:60000});
-      outcomes.fallback={timeout:fbStatus,editable:true,noSuccessClaim:true,standaloneMounted:true};
+      const fbStandEditor=fallbackStandalone.locator(".CodeMirror:visible").first();
+      await fbStandEditor.waitFor({timeout:60000});
+      await fbStandEditor.click();
+      await fallbackStandalone.keyboard.type("standalone still works",{delay:5});
+      await until(async()=>(await fbStandEditor.evaluate(el=>el.CodeMirror.getValue())).includes("standalone still works"),15000,"pinned standalone remains editable after adapter failure");
+      outcomes.fallback={timeout:fbStatus,editable:true,noSuccessClaim:true,standaloneMounted:true,standaloneEditable:true};
       await fbCtx.close();
 
       results.engines[ename]=outcomes;
