@@ -1,6 +1,6 @@
 # Unified Studio architecture and roadmap
 
-**Status** · [AG0](adr/ag0-architecture.md) approved. [MG1 shared contracts](handoffs/mg1.md#gate-decision) accepted. MG2 accepted for [Notepad](handoffs/mg2.md#notepad-pilot-gate-decision), [Markdown](handoffs/mg2.md#markdown-gate-decision), and [Notebook](handoffs/mg2.md#notebook-gate-decision). [MG3](handoffs/mg3.md#gate-evidence) accepted. [MG4](handoffs/mg4.md#gate-evidence) accepted for [Notepad](handoffs/mg4.md#gate-evidence), the [Markdown increment](handoffs/mg4-markdown.md#gate-evidence), and the [Notebook increment](handoffs/mg4-notebook.md#gate-evidence), closing workbench integration. [MG5 shared workspace and transfers](handoffs/mg5.md#gate-evidence) accepted; [MG6 execution and resilience](handoffs/mg6.md#gate-evidence) accepted; release and rollback remain open.
+**Status** · [AG0](adr/ag0-architecture.md) approved. [MG1 shared contracts](handoffs/mg1.md#gate-decision) accepted. MG2 accepted for [Notepad](handoffs/mg2.md#notepad-pilot-gate-decision), [Markdown](handoffs/mg2.md#markdown-gate-decision), and [Notebook](handoffs/mg2.md#notebook-gate-decision). [MG3](handoffs/mg3.md#gate-evidence) accepted. [MG4](handoffs/mg4.md#gate-evidence) accepted for [Notepad](handoffs/mg4.md#gate-evidence), the [Markdown increment](handoffs/mg4-markdown.md#gate-evidence), and the [Notebook increment](handoffs/mg4-notebook.md#gate-evidence), closing workbench integration. [MG5 shared workspace and transfers](handoffs/mg5.md#gate-evidence) accepted; [MG6 execution and resilience](handoffs/mg6.md#gate-evidence) accepted; [MG7 release and rollback](handoffs/mg7.md) is in progress.
 
 ## Repository boundaries
 
@@ -27,7 +27,7 @@ The shared contract must preserve source bytes or declared encoding and line end
 | [MG4](handoffs/mg4.md#gate-evidence) | Workbench integration | One workbench at a time with known fallback and behavior parity evidence; Notepad pilot, Markdown, and Notebook accepted |
 | [MG5](handoffs/mg5.md) | Shared workspace and transfers | Recoverable writes, durable acknowledgments, duplicate prevention, conflict handling, and legacy interoperability |
 | [MG6](handoffs/mg6.md) | Execution and resilience | Notebook isolation, cancellation and resource bounds, recovery, and representative file-size tests |
-| MG7 | Release and rollback | Packaged install or documented setup, upgrade and rollback rehearsal, release test evidence |
+| [MG7](handoffs/mg7.md) | Release and rollback | Packaged install or documented setup, upgrade and rollback rehearsal, release test evidence |
 
 Start legacy integration with Notepad as the pilot. Proceed to Markdown and then Notebook after each preceding integration gate is met. CSV and Structured workbench prototypes can use synthetic fixtures while the shared contracts are being defined, with integration decisions tied to the architecture. Additional workbenches remain research candidates.
 
