@@ -1,0 +1,21 @@
+{
+  "kind": "mg4-notebook-workbench-derivation",
+  "schemaVersion": 1,
+  "note": "Suite-owned MG4 Notebook increment record. The pinned standalone blob is unchanged; GET /notebook-workbench.html serves these derived bytes (pin + exactly one inserted same-origin adapter reference immediately before the unique bare <script> line that opens the app's single main script block). The launcher re-verifies every field at start. sourceBytes is the raw Git blob length (250240, pure LF); the handoff's audited physical checkout is CRLF (256613 bytes) because the app repo pins eol=crlf. The insertion index is a BYTE index: the blob contains non-ASCII UTF-8 before the anchor, so the byte index 46630 and the UTF-16 character index 46578 differ; derive.mjs scans Buffer bytes only and asserts the unique bare line plus the preceding blank line, and slicing the inserted 55 bytes back out restores the pin exactly.",
+  "sourceRepo": "notebook_studio",
+  "sourceFile": "scripts/notebook-studio.html",
+  "sourceBlob": "84342be6cd84f3ad312ac747aeb2d1c70e76a33c",
+  "sourceSha256": "85db8df95468aa246934c894a25e2e8907b7a2cd7b22dbf79d8db276730e1440",
+  "sourceCommits": {
+    "mg2Candidate": "4add6d2e9c1ddb07969b2a0b11dfa603aa0f042a",
+    "launcherPin": "c5b76606cab0744fb2116a77a10fe8ae6b855b45"
+  },
+  "sourceBytes": 250240,
+  "anchor": "<script> (unique bare line; byte 46630, char 46578; preceded by a blank line)",
+  "insertIndex": 46630,
+  "insertedLine": "<script src=\"/notebook-workbench-adapter.js\"></script>",
+  "adapterFile": "notebook-workbench-adapter.js",
+  "adapterSha256": "b7b83220b4c98dec9f6d5b776583d2a80908d30e5612e190327a90cfa7c01c53",
+  "derivedSha256": "5e3f760c1d561ebe8c4adaade1eee7fce0bf97353112bad7a5523c775ba2da0b",
+  "derivedBytes": 250295
+}

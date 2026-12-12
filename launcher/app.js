@@ -197,7 +197,8 @@ async function initialize() {
   initWorkbenches();
 }
 
-// ---- MG4 workbench bridge (suite shell side; shared by Notepad + Markdown) ---
+// ---- MG4 workbench bridge (suite shell side; shared by Notepad + Markdown +
+// Notebook) --------------------------------
 // Each workbench runs on the peer origin and never receives file authority or
 // the session token. This side validates every inbound message against the
 // exact peer origin AND the embedded frame's window, always replies with the
@@ -205,7 +206,8 @@ async function initialize() {
 // POST /api/v1/read and POST /api/v1/save calls itself. New file uses
 // If-None-Match: * so a create cannot overwrite an existing document. The
 // Notepad pilot's element ids ("wb-*"), channel, and every status string are
-// unchanged; the Markdown increment reuses this bridge with "md-*" ids.
+// unchanged; the Markdown increment reuses this bridge with "md-*" ids and the
+// Notebook increment with "nb-*" ids, each on its own channel.
 const WORKBENCHES = [
   {
     prefix: "wb",
@@ -226,6 +228,16 @@ const WORKBENCHES = [
     stateKey: "saveStatus",
     stateLabel: (value) => `app save status: ${value || "?"}`,
     denialTail: "The workbench keeps the document dirty; the denial reaches the pinned app as a cancel so its download fallback never runs, and nothing was claimed saved.",
+  },
+  {
+    prefix: "nb",
+    channel: "unified-studio-notebook-workbench-v1",
+    workbenchPath: "/notebook-workbench.html",
+    standalonePage: "notebook.html",
+    frameTitle: "Notebook workbench (peer origin)",
+    stateKey: "saveStatus",
+    stateLabel: (value) => `app save status: ${value || "?"}`,
+    denialTail: "The denial reaches the pinned app as a cancel before its snapshot download, so the notebook keeps its unsaved-to-file flag (closing the tab still prompts) and nothing was claimed saved.",
   },
 ];
 

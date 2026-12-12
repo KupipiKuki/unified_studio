@@ -22,6 +22,9 @@ try {
     ["adapters/markdown/markdown-workbench-adapter.js","adapters/markdown/markdown-workbench-adapter.js"],
     ["adapters/markdown/derive.mjs","adapters/markdown/derive.mjs"],
     ["adapters/markdown/workbench-derivation.json","adapters/markdown/workbench-derivation.json"],
+    ["adapters/notebook/notebook-workbench-adapter.js","adapters/notebook/notebook-workbench-adapter.js"],
+    ["adapters/notebook/derive.mjs","adapters/notebook/derive.mjs"],
+    ["adapters/notebook/workbench-derivation.json","adapters/notebook/workbench-derivation.json"],
   ];
   for (const [source] of files) {
     const full=path.join(root,source);
@@ -42,7 +45,7 @@ try {
     "",
     "Run `node launcher/main.ts --peer-root <absolute-directory> [--workspace <absolute-existing-directory>] [--close-on-stdin-end]`.",
     "The workspace is unapproved unless explicitly supplied. Peers and CDN assets are not distributed.",
-    "MG4 assets: adapters/notepad and adapters/markdown carry the suite-owned workbench adapters, the deterministic derivation builders, and their recorded manifests; the launcher derives GET /notepad-workbench.html and GET /markdown-workbench.html from the pinned blobs at start and serves no peer bytes.",
+    "MG4 assets: adapters/notepad, adapters/markdown, and adapters/notebook carry the suite-owned workbench adapters, the deterministic derivation builders, and their recorded manifests; the launcher derives GET /notepad-workbench.html, GET /markdown-workbench.html, and GET /notebook-workbench.html from the pinned blobs at start and serves no peer bytes.",
     "",
   ].join("\n"),{flag:"wx"});
   console.log("Package created with allowlisted suite runtime files only. Peer repositories remain external inputs.");

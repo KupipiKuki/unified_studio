@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { parseContract, ContractValidationError } from "../contracts/v1/index.ts";
 import { deriveNotepadWorkbench, WORKBENCH_PATH, WORKBENCH_ADAPTER_PATH } from "../adapters/notepad/derive.mjs";
 import { deriveMarkdownWorkbench, MD_WORKBENCH_PATH, MD_WORKBENCH_ADAPTER_PATH } from "../adapters/markdown/derive.mjs";
+import { deriveNotebookWorkbench, NB_WORKBENCH_PATH, NB_WORKBENCH_ADAPTER_PATH } from "../adapters/notebook/derive.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MAX_REQUEST = 2 * 1024 * 1024;
@@ -178,6 +179,33 @@ async function addMarkdownWorkbench(pages: Map<string, PeerAsset>): Promise<void
   pages.set(MD_WORKBENCH_ADAPTER_PATH, { body: adapterBody, contentType: "text/javascript; charset=utf-8" });
 }
 
+// MG4 Notebook increment: identical pattern for the third and final workbench.
+// The derivation is deterministic from the pinned Notebook blob (one inserted
+// same-origin <script> reference immediately before the unique bare <script>
+// line that opens the app's main script block, nothing else) and is
+// re-verified against adapters/notebook/workbench-derivation.json on every
+// start; any mismatch aborts startup. GET /notebook.html stays byte-exact.
+async function addNotebookWorkbench(pages: Map<string, PeerAsset>): Promise<void> {
+  const pinned = pages.get("/notebook.html");
+  if (!pinned) throw new Error("MG4 notebook derivation failed: the pinned Notebook page was not loaded.");
+  const adapterBody = await fs.readFile(path.join(ROOT, "adapters", "notebook", "notebook-workbench-adapter.js"));
+  const manifest = JSON.parse(await fs.readFile(path.join(ROOT, "adapters", "notebook", "workbench-derivation.json"), "utf8")) as
+    { insertedLine: string; adapterSha256: string; derivedSha256: string; derivedBytes: number; sourceBlob: string };
+  const notebookPin = PINS.find((pin) => pin.id === "notebook");
+  if (!notebookPin || manifest.sourceBlob !== notebookPin.blob) {
+    throw new Error("MG4 notebook derivation failed: the manifest does not bind the launcher's pinned Notebook blob.");
+  }
+  const { bytes } = deriveNotebookWorkbench(pinned.body, manifest.insertedLine);
+  const adapterSha256 = createHash("sha256").update(adapterBody).digest("hex");
+  const derivedSha256 = createHash("sha256").update(bytes).digest("hex");
+  if (adapterSha256 !== manifest.adapterSha256) throw new Error(`MG4 notebook derivation failed: adapter content mismatch (got ${adapterSha256}).`);
+  if (derivedSha256 !== manifest.derivedSha256 || bytes.length !== manifest.derivedBytes) {
+    throw new Error(`MG4 notebook derivation failed: derived document mismatch (got ${derivedSha256} / ${bytes.length} bytes).`);
+  }
+  pages.set(NB_WORKBENCH_PATH, { body: bytes, contentType: "text/html; charset=utf-8" });
+  pages.set(NB_WORKBENCH_ADAPTER_PATH, { body: adapterBody, contentType: "text/javascript; charset=utf-8" });
+}
+
 function sameIdentity(a: { dev: bigint; ino: bigint }, b: { dev: bigint; ino: bigint }): boolean {
   return a.dev === b.dev && a.ino === b.ino;
 }
@@ -336,6 +364,7 @@ async function main(): Promise<void> {
   const peers = loadPeers(options.peerRoot);
   await addNotepadWorkbench(peers);
   await addMarkdownWorkbench(peers);
+  await addNotebookWorkbench(peers);
   let workspaceRoot: string | undefined;
   let workspaceIdentity: WorkspaceIdentity | undefined;
   if (options.workspace) {
@@ -497,9 +526,9 @@ async function main(): Promise<void> {
         if (!asset) { send(res, 404, "Not found", "text/plain; charset=utf-8"); return; }
         const extraHeaders: Record<string, string> = {};
         // The derived workbench documents may only be framed by the suite shell;
-        // the pinned /notepad.html and /markdown.html responses keep their
-        // original (absent) CSP.
-        if (url.pathname === WORKBENCH_PATH || url.pathname === MD_WORKBENCH_PATH) extraHeaders["Content-Security-Policy"] = `frame-ancestors ${suiteOrigin()}`;
+        // the pinned /notepad.html, /markdown.html, and /notebook.html responses
+        // keep their original (absent) CSP.
+        if (url.pathname === WORKBENCH_PATH || url.pathname === MD_WORKBENCH_PATH || url.pathname === NB_WORKBENCH_PATH) extraHeaders["Content-Security-Policy"] = `frame-ancestors ${suiteOrigin()}`;
         send(res, 200, asset.body, asset.contentType, false, extraHeaders);
         return;
       }
