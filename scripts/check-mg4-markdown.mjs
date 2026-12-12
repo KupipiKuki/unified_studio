@@ -16,13 +16,13 @@ import { createServer } from "node:http";
 
 const { values: opt, positionals } = parseArgs({ options: {
   "peer-root": { type: "string" }, browser: { type: "boolean" },
-  "playwright-module": { type: "string" },
+  "playwright-module": { type: "string" }, "expect-head": { type: "string" },
 }, allowPositionals: true, strict: true });
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const out = positionals[0] && path.resolve(positionals[0]);
 if (positionals.length !== 1 || !path.isAbsolute(positionals[0]) || !opt["peer-root"] ||
     !path.isAbsolute(opt["peer-root"]) || !out || out === root || out.startsWith(root + path.sep)) {
-  console.error("Usage: node scripts/check-mg4-markdown.mjs <absolute-external-evidence-dir> --peer-root <absolute-dir> [--browser] [--playwright-module <path>]");
+  console.error("Usage: node scripts/check-mg4-markdown.mjs <absolute-external-evidence-dir> --peer-root <absolute-dir> [--expect-head <sha>] [--browser] [--playwright-module <path>]");
   process.exit(2);
 }
 const peerRoot = path.resolve(opt["peer-root"]);
@@ -48,15 +48,18 @@ const file = p => readFile(path.join(root,p));
 let pin, manifest, derived;
 
 await run("MGM-ID-01","Frozen identity, clean start, scope/API route boundary","US-001, US-008",async()=>{
-  if(report.candidate.head!=="00e00710707551a5357582ab69c6bd5918f97ffc" ||
-     report.candidate.tree!=="76b3b635119fb98f4e7d7f7fb55972a491ae89f1") throw Error("frozen candidate identity differs");
+  const problems=[];
+  if(opt["expect-head"]&&report.candidate.head!==opt["expect-head"]) problems.push(`expected HEAD ${opt["expect-head"]}, observed ${report.candidate.head}`);
   const dirty=git(["status","--porcelain"]).split(/\r?\n/).filter(Boolean);
-  if(dirty.length!==1||!dirty[0].endsWith("scripts/check-mg4-markdown.mjs")) throw Error(`unexpected pre-run worktree status ${JSON.stringify(dirty)}`);
+  if(dirty.length) problems.push(`worktree is not clean at verifier start: ${JSON.stringify(dirty)}`);
+  const tracked=git(["ls-files","--error-unmatch","scripts/check-mg4-markdown.mjs"]);
+  if(tracked!=="scripts/check-mg4-markdown.mjs") problems.push(`battery file is not tracked: ${tracked}`);
   const main=(await file("launcher/main.ts")).toString();
   const routes=[...main.matchAll(/["'](\/api\/v1\/[^"']+)["']/g)].map(x=>x[1]);
   if(!routes.includes("/api/v1/read")||!routes.includes("/api/v1/save")||routes.some(x=>!["/api/v1/read","/api/v1/save"].includes(x)))
-    throw Error(`API route boundary mismatch: ${JSON.stringify([...new Set(routes)])}`);
-  return {head:report.candidate.head,tree:report.candidate.tree,clean:true,apiRoutes:[...new Set(routes)]};
+    problems.push(`API route boundary mismatch: ${JSON.stringify([...new Set(routes)])}`);
+  if(problems.length) throw Error(problems.join("; "));
+  return {head:report.candidate.head,tree:report.candidate.tree,expectedHead:opt["expect-head"]||null,clean:true,trackedBattery:tracked,apiRoutes:[...new Set(routes)]};
 });
 
 await run("MGM-PIN-01","Pinned raw blob and launcher source binding","US-002",async()=>{
@@ -418,11 +421,20 @@ for(const [id,name,isHost,reciprocal] of [
     {reason:!opt.browser?"browser battery not run (--browser omitted)":!isHost?"not run on this host":"required Markdown rows did not all execute and pass in both browsers",host:process.platform,requiredRows:Object.fromEntries(required.map((k,i)=>[k,states[i]]))});
 }
 
-await run("MGM-SELF-01","Verifier changed only its assigned new file; no commit","US-008",async()=>{
-  if(git(["rev-parse","HEAD"])!=="00e00710707551a5357582ab69c6bd5918f97ffc") throw Error("HEAD changed");
-  const changed=git(["status","--porcelain"]).split(/\r?\n/).filter(Boolean);
-  if(changed.length!==1||!changed[0].endsWith("scripts/check-mg4-markdown.mjs")) throw Error(`unexpected worktree changes ${JSON.stringify(changed)}`);
-  return {head:git(["rev-parse","HEAD"]),tree:git(["rev-parse","HEAD^{tree}"]),onlyNewFile:changed[0],committed:false};
+await run("MGM-SELF-01","Frozen worktree stayed clean and verifier bytes match tracked commit","US-008",async()=>{
+  const head=git(["rev-parse","HEAD"]),tree=git(["rev-parse","HEAD^{tree}"]);
+  const problems=[];
+  const dirty=git(["status","--porcelain"]).split(/\r?\n/).filter(Boolean);
+  if(dirty.length) problems.push(`worktree is not clean before verifier finalization: ${JSON.stringify(dirty)}`);
+  const tracked=git(["ls-files","--error-unmatch","scripts/check-mg4-markdown.mjs"]);
+  if(tracked!=="scripts/check-mg4-markdown.mjs") problems.push(`battery file is not tracked: ${tracked}`);
+  const working=await file("scripts/check-mg4-markdown.mjs");
+  const committed=execFileSync("git",["show","HEAD:scripts/check-mg4-markdown.mjs"],{cwd:root});
+  if(!working.equals(committed)) problems.push(`working verifier bytes differ from committed blob: workingSha256=${sha(working)} committedBlob=${gitBlob(committed)}`);
+  const after=git(["status","--porcelain"]).split(/\r?\n/).filter(Boolean);
+  if(after.length) problems.push(`worktree became dirty during verification: ${JSON.stringify(after)}`);
+  if(problems.length) throw Error(JSON.stringify({problems,head,tree,trackedBattery:tracked,batterySha256:sha(working),committedBlob:gitBlob(committed),dirtyBefore:dirty,dirtyAfter:after}));
+  return {head,tree,trackedBattery:tracked,batterySha256:sha(working),committedBlob:gitBlob(committed),cleanBeforeAndAfter:true};
 });
 
 report.statusVector=report.checks.map(c=>`${c.id}=${c.status}`).join("\n");
