@@ -407,8 +407,22 @@ if (opt.browser) {
         const statusBefore = await execStatus();
         await page.locator("#exec-run").click();
         await until(async () => (await execStatus()).startsWith("running"), 60000, "run to start");
-        const frame = page.frames().find(f => f.url().startsWith(app.execOrigin));
-        if (!frame) throw Error(`${ename}: execution host frame not found`);
+        // The suite flips the status to `running` in the same task that appends
+        // the host iframe (launcher/app.js execStartRun). The child document
+        // commits asynchronously: until exec.html loads, the frame URL is still
+        // `about:blank`, and exec.js registers its message listener only when
+        // that document runs. Sampling page.frames() once here raced that
+        // commit in a retained WSL2 attempt (MG6-ISO-01, "execution host frame
+        // not found"). Poll for the host origin, then wait for its load before
+        // reading the frame or posting the forged run.
+        let frame = null;
+        await until(async () => {
+          const candidate = page.frames().find(f => f.url().startsWith(app.execOrigin));
+          if (!candidate) return false;
+          try { await candidate.waitForLoadState("load", { timeout: 5000 }); } catch { return false; }
+          frame = candidate;
+          return true;
+        }, 60000, "execution host frame to load");
         const forged = page.evaluate(execOrigin => new Promise(resolve => {
           const handler = event => {
             if (event.origin === execOrigin && event.data?.type === "studio:exec-done") {
