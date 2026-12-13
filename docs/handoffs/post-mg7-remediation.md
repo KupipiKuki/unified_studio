@@ -90,6 +90,39 @@ Windows and WSL2, Chromium and Firefox, with the prepared WSL2 toolchain under `
 
 The accepted package at `9ac6d3fa` and the three standalone pages remain the rollback. This branch can be abandoned without touching the accepted branch, its worktree, or the peer repositories.
 
+## Verifier invocation (documented before the frozen evidence run)
+
+The remediation policy lives in the separately named, revision-bound `scripts/check-mg7-remediation.mjs`; the accepted batteries are unchanged. All invocations require an absolute evidence directory outside the checkout.
+
+Service-only pass plus the R1 rejection controls, per host:
+
+```text
+node scripts/check-mg7-remediation.mjs <evidence-dir> --peer-root <peer-root> --controls --expect-head <candidate>
+```
+
+Full run (Windows example; the WSL2 command uses the toolchain exports below and `--peer-root /mnt/c/Git`):
+
+```text
+node scripts/check-mg7-remediation.mjs <evidence-dir> --peer-root C:/Git --browser --playwright-module C:/Git/notebook_studio/node_modules/playwright/index.mjs --controls --expect-head <candidate>
+```
+
+R2 prerequisite controls: repeat the full-run command with `--browser` and no `--playwright-module` (the host row must fail and the process must exit nonzero), and without any browser argument (both platform rows `unrun`; the process exits 0 when every service row passes). Pass `--expect-manifest <Windows manifest SHA-256>` on the second host to enforce identical LF manifests across hosts.
+
+R4 is `MGRM-MD-01` inside the full run: Chromium and Firefox each open a benign page from a distinct loopback origin with a live `window.opener`, deliver `studio:hello`, `studio:state`, and `studio:save-request`, require the browser-level observer to record every message with that origin, then require the suite status, active-tab label, tab count, editor value, workspace bytes, downloads, and save-request count to be unchanged under the production CSP. The peer API/session denial, active-tab dirty, and saved-byte parity assertions remain in the retained accepted Markdown battery.
+
+R6 is automatic in the full run and in `MGRM-SEL-01`: the evaluated mg5 and nested Notebook attempts are selected from the attempt directories, their counts and frozen bytes are verified, and every earlier attempt under `reg/` is recorded with its report SHA-256 and outcome.
+
+WSL2 setup: clone the frozen bundle on the Linux filesystem and set the prepared toolchain:
+
+```bash
+export PATH="$HOME/.cache/unified-studio-ag0/node-v24.20.0-linux-x64/bin:$PATH"
+export PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/unified-studio-ag0/browsers"
+export LD_LIBRARY_PATH="$HOME/.cache/unified-studio-ag0/local-libs/usr/lib/x86_64-linux-gnu"
+playwright_module="$HOME/.cache/unified-studio-ag0/node_modules/playwright/index.mjs"
+```
+
+Record the absolute report path and its SHA-256; copy the raw reports, package manifests, and the `--controls` messages to the shared evidence location before the WSL2 process exits.
+
 ## Gate
 
 Freeze one candidate, run the remediation verifier and the historical chain on both hosts, then independent QA and Auditor review. Record the exact revision, model trace, every retained attempt, and any deferred item. Deferred items require an owner and a next decision point.
