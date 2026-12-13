@@ -7,10 +7,18 @@ The repo's default primary agent is `studio-architect`. OpenCode discovers five 
 | Role | Project agent | Default | Eligible alternatives |
 | --- | --- | --- | --- |
 | Architect | `studio-architect` | `openai/gpt-6.2-sol` | Another connected OpenAI Sol release |
-| Auditor | `studio-auditor` | `opencode-go/gemini-4-argon` | DeepSeek V4.1 Flash or another connected Gemini model |
-| Primary coder and preparer | `studio-coder` | `alibaba-token-plan/qwen3.8-flash` | OpenAI Luna or GLM 5.3 Flash |
-| Secondary coder | `studio-secondary-coder` | `openai/gpt-6-luna` | An unused model from the coding pool |
-| QA/QC | `studio-qaqc` | `opencode-go/minimax-m3.1-flash` | Tencent HY4 Flash, Mistral Large 4, or a coding model that did not contribute to the candidate |
+| Auditor | `studio-auditor` | `mistral/mistral-large-4` (or the Vibe bridge alias `mistral-large-4-0`) | Another connected Mistral model |
+| Primary coder and preparer | `studio-coder` | `opencode/glm-5.3-flash` | GLM 5.3 through another connected provider |
+| Secondary coder | `studio-secondary-coder` | `opencode-go/qwen3.8-flash` | An unused model from the coding pool |
+| QA/QC | `studio-qaqc` | `opencode/gpt-6-luna` | A coding model that did not contribute to the candidate |
+
+The assignment above reflects the 2026-12-13 credit-based run: the OpenCode subscription quota was exhausted while credits remained, so the coder and QA roles moved to `opencode/` credit models and the secondary coder to `opencode-go/`. The Auditor can run either through the `mistral/mistral-large-4` OpenCode provider or through the read-only NCM Mistral Vibe bridge in `scripts/mistral-audit.ps1`, which drives `ncm-mistral` with the Vibe alias `mistral-large-4-0`, requires a clean checkout, and writes its receipt and scope check outside the repository. Use one path per review and record which produced the verdict.
+
+```powershell
+# Auditor through the bridge (brief is a Markdown file outside the checkout):
+powershell -NoProfile -File scripts/mistral-audit.ps1 -PromptFile C:\path\to\audit-brief.md
+```
+
 
 The Architect owns technical direction, phase reviews, and the SysML project model. The Auditor owns the scope and model conformance review. The coders own the implementation handoff. QA owns independent behavioral evidence. Use distinct model families for independent roles, even if multiple providers package the same model. Record the actual provider/model in the evidence. Catalog visibility can vary by connection and entitlement. Use `/models` to resolve an eligible alternative and change the affected entry in `opencode.json` for your run.
 
