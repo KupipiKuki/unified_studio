@@ -1,0 +1,25 @@
+{
+  "name": "timeout-then-successful-retry",
+  "expected": {
+    "reason": "timeout-then-successful-retry",
+    "selected": "retry",
+    "valid": true,
+    "retained": ["first"]
+  },
+  "attempts": [
+    {
+      "label": "first",
+      "reportSha256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "counts": { "pass": 15, "fail": 1, "unrun": 1 },
+      "failing": [
+        { "id": "MGM-BRW-01", "reason": "page.goto: Timeout 30000ms exceeded." }
+      ]
+    },
+    {
+      "label": "retry",
+      "reportSha256": "3333333333333333333333333333333333333333333333333333333333333333",
+      "counts": { "pass": 15, "fail": 0, "unrun": 1 },
+      "failing": []
+    }
+  ]
+}

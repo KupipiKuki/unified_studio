@@ -1,0 +1,19 @@
+{
+  "name": "functional-failure",
+  "expected": {
+    "reason": "functional-failure-no-retry",
+    "selected": "first",
+    "valid": false,
+    "retained": []
+  },
+  "attempts": [
+    {
+      "label": "first",
+      "reportSha256": "6666666666666666666666666666666666666666666666666666666666666666",
+      "counts": { "pass": 14, "fail": 1, "unrun": 1 },
+      "failing": [
+        { "id": "MG5-REG-01", "reason": "regressions failed: markdown 11/1/1" }
+      ]
+    }
+  ]
+}

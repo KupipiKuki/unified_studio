@@ -76,6 +76,15 @@ below). Two builds from the same revision produce byte-identical manifests and f
 hashes: no timestamps, no absolute paths, sorted keys. The package contains no peer
 bytes and no CDN assets.
 
+**Build prerequisite (enforced by the packer).** The checkout's tracked package inputs
+(the allowlisted runtime sources and `VERSION`) must be byte-identical to their committed
+blobs at `HEAD`. The packer verifies every input against `git show HEAD:<path>` before it
+creates the output directory. A CRLF checkout or an index-masked working-tree edit is
+rejected, not normalized: the build exits non-zero, names each mismatching path with its
+expected and observed byte length and SHA-256, and leaves no package or manifest behind.
+A clean `git status` alone is not sufficient. Use a checkout with LF working-tree bytes
+for the tracked package inputs.
+
 ## Launching and workspace approval
 
 From the package directory:
@@ -102,9 +111,28 @@ node launcher/main.ts --peer-root C:\Git [--workspace C:\path\to\approved-direct
 Notebook execution (explicit **Run saved notebook** only) loads Pyodide 0.25.1 from
 `https://cdn.jsdelivr.net/pyodide/v0.25.1/full/` at run time — the same pin the
 standalone Notebook app carries. Pyodide is **not distributed** with anything here.
-Pins, documents, transfers, and the standalone pages work offline; a run without the
-CDN fails honestly (`failed: … Failed to fetch the pinned Pyodide runtime …`) and writes
-nothing. See the MG6 [handoff](handoffs/mg6.md) for the full isolation model.
+A run without the CDN fails honestly (`failed: … Failed to fetch the pinned Pyodide runtime …`)
+and writes nothing. See the MG6 [handoff](handoffs/mg6.md) for the full isolation model.
+
+### Offline behavior, measured (2026-12-13, fresh profiles, Chromium, all external requests blocked)
+
+The three standalone pages and the workbench frames they provide are **not uniformly offline**:
+
+| Operation | Offline result |
+| --- | --- |
+| Pin verification (`scripts/verify-pins.mjs`) | Works; it reads the local Git object store. |
+| Byte-exact serving of `/notepad.html`, `/markdown.html`, `/notebook.html` | Works; the launcher serves the pinned blobs from the local peer checkouts. |
+| Workspace read, save, and transfer | Work; they are local service operations. |
+| Markdown workbench **editor** | Degraded, not a verified offline mode: the workbench attaches and the editor textarea mounts, but preview/highlight libraries and fonts fail to load and the fresh-profile editor value was empty. |
+| Notepad workbench **editor** | **Not ready**: CodeMirror and fonts are loaded from CDNs, so the editor does not initialize with the network blocked. |
+| Notebook workbench **editor** | **Not ready**: CodeMirror, fonts, and the app's other CDN assets do not load. |
+| Notebook execution | Requires the pinned Pyodide CDN; fails honestly offline. |
+
+The suite does not bundle those CDN assets. A network-restricted deployment should be
+treated as an unsupported mode for the Notepad, Markdown, and Notebook editors until a
+distribution decision provides local assets; Markdown mounts its editor but loses
+preview, highlighting, fonts, and initial content. This replaces the earlier blanket
+statement that the standalone pages work offline.
 
 ## Upgrade and rollback
 
@@ -160,10 +188,51 @@ Manual procedure (the release route this rehearsal proves):
   is documented manual steps against a peer root the user provides.
 - Verified platform scope: Windows (this environment) and WSL2 per the gate evidence
   rows; other platforms are untested.
-- Execution requires the pinned CDN at run time; offline execution fails honestly.
+- Execution requires the pinned CDN at run time; offline execution fails honestly, and
+  the Notepad and Notebook editors are not offline-ready (see the measured table above).
+- **Filesystem:** create-only saves install the target with a hard link, so the workspace
+  filesystem must permit hard links (and the launcher refuses linked or multiply-linked
+  targets). A filesystem or sandbox that returns `EPERM` for `link(2)` cannot complete a
+  create-only transfer or save.
+- **Dirty-source scope:** the transfer dirty guard observes the source workbench's active
+  tab; the pane treats the active document as the source, so save the intended source
+  before transferring.
+- **Durability:** the journal directory is fsynced where the platform allows, but the
+  reused document save fsyncs file data without the document's parent directory. A power
+  loss (not the process-crash hook) can therefore leave a journal record without the
+  directory entry; a later replay fails closed with a `409 conflict`. Keep ordinary
+  backups.
+- **Execution boundary:** isolation is a browser origin plus a terminated Web Worker, not
+  an OS sandbox; the Pyodide heap is measured where the platform exposes it, not capped.
 - Workspace writes are capped (32 MiB files, 2 MiB JSON requests); the service trusts the
   local filesystem namespace and is not a hostile-filesystem or same-user TOCTOU barrier
   (see the [MG3 handoff](handoffs/mg3.md)). Keep ordinary backups for valuable data.
+
+## Planned workbenches
+
+CSV Studio (US-006) and Structured Studio (US-007) are **planned**, not delivered. Their
+proposal handoffs and acceptance fixtures are in
+[the workbenches handoff](handoffs/workbenches.md); they require an explicit scope
+decision before implementation and are not part of this release.
+
+## Verification hosts and where reports live
+
+Windows and WSL2 are the supported verification hosts, with Chromium and Firefox.
+
+- **Windows:** native checkout, Node 24.20.0, peers under a local absolute root (for the
+  gates, `C:\Git`), Playwright entry point supplied explicitly (for the gates,
+  `C:\Git\notebook_studio\node_modules\playwright\index.mjs`). Use an external persistent
+  evidence directory; the gate batteries refuse to write inside the checkout.
+- **WSL2:** transfer the frozen revision as a Git bundle and clone it on the Linux
+  filesystem. The prepared toolchain used by the gates lives under
+  `~/.cache/unified-studio-ag0` (Node 24.20.0, Playwright and browsers, and the Chromium
+  system libraries: set `PATH`, `PLAYWRIGHT_BROWSERS_PATH`, and `LD_LIBRARY_PATH` as the
+  gate runners do). Use `/mnt/c/Git` as the peer root after confirming the pins.
+- **Reports:** each battery writes a JSON report to the directory passed on the command
+  line and prints its SHA-256 and status vector. QA copies the raw reports (and package
+  manifests) to the shared evidence location before the WSL2 command exits; the exact
+  path and report SHA-256 belong in the phase record. Never write reports into the
+  repository.
 
 ## Release manifest fields
 
