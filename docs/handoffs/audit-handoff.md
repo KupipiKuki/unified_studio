@@ -191,3 +191,13 @@ Run these deliberately; a battery that passes without the behavior is a finding:
 7. **Attestation:** confirmation that you changed nothing and made no commit.
 
 Do not accept a claim because a gate record asserts it. Reproduce or mark it unverified.
+
+## Remediation addendum (2026-12-13)
+
+The remediation ledger in section 5 compresses QA finding IDs. The authoritative mapping against the original reports is:
+
+- **MG5:** the initial QA review raised F1–F3 (origin, inert opening, coverage); the focused recheck raised V1–V5 verifier defects and V6 as a product observation. There is no MG5 N-series.
+- **MG6:** QA raised F1–F12 and N1–N6; F11 and F12 were product observations, and the rest were verifier defects or notes.
+- **MG7:** QA raised F1–F4 initially; the focused recheck closed F1–F4 and added F5–F7.
+
+Commit author strings are uniform (`Scratch <scratch@example.invalid>`) and are not authorship evidence; independence rests on the phase records, the separate commits, and the QA and Auditor artifacts. This addendum corrects the ledger labels only; no historical report hash or verdict changes.

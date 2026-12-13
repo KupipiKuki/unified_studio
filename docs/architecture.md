@@ -31,4 +31,21 @@ The shared contract must preserve source bytes or declared encoding and line end
 
 Start legacy integration with Notepad as the pilot. Proceed to Markdown and then Notebook after each preceding integration gate is met. CSV and Structured workbench prototypes can use synthetic fixtures while the shared contracts are being defined, with integration decisions tied to the architecture. Additional workbenches remain research candidates.
 
+## Post-migration roadmap
+
+All modeled gates are accepted and the migration is closed at the MG7 release record. The post-MG7 remediation branch reconciles the independent audit and changes no product behavior. The following items are explicitly **not** delivered and carry an owner and a next decision point:
+
+| Item | Status | Owner | Next decision point |
+| --- | --- | --- | --- |
+| CSV Studio (US-006) | Planned candidate; proposal and acceptance fixtures in [the workbenches handoff](handoffs/workbenches.md) | Architect | Explicit scope decision |
+| Structured Studio (US-007) | Planned candidate; proposal in [the workbenches handoff](handoffs/workbenches.md) | Architect | Explicit scope decision |
+| XS-01 Notebook hosted Linux historical-ref workflow | Open; reproduced in [the AG0 baseline](../docs/handoffs/ag0-baseline.md) and tracked in [the cross-Studio findings](handoffs/cross-studio.md#findings-and-acceptance) | Notebook Studio maintainers | Peer repository gate |
+| XS-02 bidirectional HTML editor-mode mismatch | Open; peer-owned | Notebook and Notepad Studio maintainers | Peer repository gate |
+| XS-03 premature acknowledgment after a failed write | Open; peer-owned | Notebook Studio maintainers | Peer repository gate |
+| `.ipynb` save-back | Out of scope; `.nb` envelope only | Notebook Studio maintainers | Peer repository decision |
+| Public distribution and licensing | Out of scope; private, unlicensed setup | Architect | Before any public release |
+| Installer, auto-update, offline assets/execution, heap cap | Undelivered; constraints recorded in [the release record](release.md#limitations) | Architect | After the distribution decision |
+
+The suite does not own peer defects. Resolve XS-01 through XS-03 in the peer repository that owns the behavior, then re-pin and re-verify. Carried suite limitations (active-tab dirty scope, document-parent fsync, browser-scoped execution, filesystem hard links) are recorded in the [release record](release.md#limitations).
+
 This plan carries forward the architecture addendum in the [Notebook Studio remediation plan](https://github.com/KupipiKuki/notebook_studio/blob/c5b76606cab0744fb2116a77a10fe8ae6b855b45/notebook_studio_remediation_plan.md) and the [Notepad Studio remediation plan](https://github.com/KupipiKuki/notepad_studio/blob/f9e0dedc13b3902e617e8df8307acccbfcc91a49/notepad_studio_remediation_plan.md). Standalone remediation gates stay with their originating projects.

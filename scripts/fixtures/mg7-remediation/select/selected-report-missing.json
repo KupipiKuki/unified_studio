@@ -1,0 +1,24 @@
+{
+  "name": "selected-report-missing",
+  "expected": {
+    "reason": "selected-report-missing",
+    "selected": null,
+    "valid": false,
+    "retained": ["first"],
+    "errorIncludes": "selected report missing"
+  },
+  "attempts": [
+    {
+      "label": "first",
+      "reportSha256": "7777777777777777777777777777777777777777777777777777777777777777",
+      "counts": { "pass": 15, "fail": 1, "unrun": 1 },
+      "failing": [
+        { "id": "MGM-BRW-01", "reason": "page.goto: Timeout 30000ms exceeded." }
+      ]
+    },
+    {
+      "label": "retry",
+      "report": "missing"
+    }
+  ]
+}

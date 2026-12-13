@@ -7,8 +7,10 @@ Unified Studio is the integration project for five local-first workbenches. It o
 | [Notepad Studio](https://github.com/KupipiKuki/notepad_studio) | Text editing, search, diff, and macros |
 | [Markdown Studio](https://github.com/KupipiKuki/markdown_studio) | Markdown editing and preview |
 | [Notebook Studio](https://github.com/KupipiKuki/notebook_studio) | Polyglot notebook editing and controlled execution |
-| CSV Studio | Delimited-file editing, filtering, sorting, charts, and calculations |
-| Structured Studio | Source-linked tree and variable inspection for JSON, XML, and HTML |
+| CSV Studio (planned) | Delimited-file editing, filtering, sorting, charts, and calculations |
+| Structured Studio (planned) | Source-linked tree and variable inspection for JSON, XML, and HTML |
+
+CSV Studio and Structured Studio are **planned, not delivered**; their proposals and acceptance fixtures are in the [workbenches handoff](docs/handoffs/workbenches.md) and require an explicit scope decision.
 
 AG0 selected a browser workbench shell with a Node.js/TypeScript loopback service. The [approved architecture decision](docs/adr/ag0-architecture.md) records the prototype comparison and release limits.
 
@@ -84,10 +86,30 @@ Enforced limits (recorded as enforced in the MG6 battery; Pyodide's WASM heap is
 
 Cancellation and recovery: **Cancel** posts `studio:exec-cancel`, the host calls `worker.terminate()` (user code is never asked to cooperate), and the suite removes the iframe — the status reads `cancelled`, partial output is marked display-only, and the document and workspace bytes stay byte-identical. A timeout, a worker crash, a CDN failure, or a cancellation never writes anything and always leaves a clean state: the next Run mints a fresh capability and succeeds (verified). Results are data only: stdout, stderr, and tracebacks go to the output pane, are capped, and are never written into the notebook or any workspace file, journaled, or sent anywhere.
 
-Offline behavior (measured, not promised): the runtime is fetched from the pinned CDN at run time, the same dependency the standalone app has; with the CDN blocked a run fails honestly (`failed: … Failed to fetch the pinned Pyodide runtime from …`) and writes nothing. MG7 owns distribution and any offline story.
+Offline behavior (measured, not promised): the runtime is fetched from the pinned CDN at run time, the same dependency the standalone app has; with the CDN blocked a run fails honestly (`failed: … Failed to fetch the pinned Pyodide runtime from …`) and writes nothing. The measured fresh-profile results for all three standalone pages are in the [release record](docs/release.md#offline-behavior-measured-2026-12-13-fresh-profiles-chromium-all-external-requests-blocked): pins and workspace operations work offline, but the Notepad and Notebook editors are not offline-ready because their editors load from CDNs.
 
 Rollback: the exec origin, the Run control, and the fragment handshake are purely additive — stopping use of the Execute pane restores MG5 behavior exactly (read/save/transfer routes, both original listeners, the byte-exact pins, and the journal are untouched), no persistent state is created by execution (nothing to clean; the capability lives only in memory), and each app's standalone page and its own run control remain the rollback for execution workflows.
 
 ## Release and rollback
 
-The `0.1.0` release is a documented private setup: [docs/release.md](docs/release.md) records the prerequisites, peer acquisition at the pinned commits, the license/notice position (private suite, GPLv3 peers, no peer or CDN bytes distributed), the upgrade/rollback route, and the limitations. Verify the supplied peer root against the three recorded pins before launch with `node scripts/verify-pins.mjs --peer-root C:\Git` (fails closed with the exact mismatch), and rehearse install → rollback → upgrade with `node scripts/release-rehearse.mjs`. `node scripts/package-mg3.mjs <new-absolute-directory>` emits the allowlisted package plus `release-manifest.json` with the suite revision, the three peer pins, the Node version, and the SHA-256 of every packaged file.
+The `0.1.0` release is a documented private setup: [docs/release.md](docs/release.md) records the prerequisites, peer acquisition at the pinned commits, the license/notice position (private suite, GPLv3 peers, no peer or CDN bytes distributed), the upgrade/rollback route, and the limitations. The packer verifies every allowlisted input against its committed blob at `HEAD` before it creates the package, so a CRLF checkout or an index-masked edit is rejected with the exact path, byte lengths, and SHA-256 values. Verify the supplied peer root against the three recorded pins before launch with `node scripts/verify-pins.mjs --peer-root C:\Git` (fails closed with the exact mismatch), and rehearse install, rollback, and upgrade with `node scripts/release-rehearse.mjs`. `node scripts/package-mg3.mjs <new-absolute-directory>` emits the allowlisted package plus `release-manifest.json` with the suite revision and tree, `inputsVerifiedAgainst`, the three peer pins, the Node version, and the SHA-256 of every packaged file.
+
+## Roadmap, ownership, and open items
+
+The AG0-to-MG7 migration is closed. The post-MG7 remediation branch reconciles the independent audit's findings; it adds no product behavior. The remaining items are owned and are **not** delivered by this release:
+
+| Item | Status | Owner | Next decision point |
+| --- | --- | --- | --- |
+| CSV Studio (US-006) | Planned; proposal and fixtures recorded | Architect | Explicit scope decision against [the workbenches handoff](docs/handoffs/workbenches.md) |
+| Structured Studio (US-007) | Planned; proposal recorded | Architect | Explicit scope decision against [the workbenches handoff](docs/handoffs/workbenches.md) |
+| XS-01 (Notebook hosted Linux historical-ref workflow) | Open; peer-owned | Notebook Studio maintainers | Peer repository gate |
+| XS-02 (bidirectional HTML editor-mode mismatch) | Open; peer-owned | Notebook and Notepad Studio maintainers | Peer repository gate |
+| XS-03 (premature acknowledgment after a failed write) | Open; peer-owned | Notebook Studio maintainers | Peer repository gate |
+| `.ipynb` save-back | Deliberately out of scope; documents use the `.nb` envelope | Notebook Studio maintainers | Peer repository decision |
+| Public distribution and licensing | Out of scope; private, unlicensed setup | Architect | Before any public release |
+| Installer, auto-update, telemetry | Not implemented | Architect | After the distribution decision |
+| Offline editor assets and offline execution | Not implemented; Notepad and Notebook editors are CDN-dependent | Architect | After the distribution decision |
+| Pyodide WASM heap cap | Measured only where the browser exposes it, never claimed as enforced | Architect | Requires runtime support |
+| Large-document limits (2 MiB request cap, 32 MiB file cap) | Documented and enforced; changing them requires a contract revision | Architect | Contract revision |
+
+Carried limitations are recorded in [docs/release.md](docs/release.md#limitations): the transfer dirty guard observes the active tab, the reused document save does not fsync the document's parent directory, execution isolation is the browser origin plus a terminated worker rather than an OS sandbox, and create-only saves require a filesystem that permits hard links.

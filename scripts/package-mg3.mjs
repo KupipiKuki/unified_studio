@@ -38,6 +38,18 @@ try {
     const info=await lstat(full);
     if (!info.isFile() || info.isSymbolicLink() || await realpath(full)!==full) throw new Error(`Unsafe package input: ${source}`);
   }
+  const gitAt=args=>execFileSync("git",args,{cwd:root,encoding:"utf8"}).trim();
+  const gitBytes=args=>execFileSync("git",args,{cwd:root,maxBuffer:1<<28});
+  let suite;
+  try { suite={revision:gitAt(["rev-parse","HEAD"]),tree:gitAt(["rev-parse","HEAD^{tree}"])}; }
+  catch { throw new Error("Release manifest requires the suite Git checkout: git rev-parse failed in "+root); }
+  for (const source of [...files.map(([source])=>source),"VERSION"]) {
+    let expected;
+    try { expected=gitBytes(["show","HEAD:"+source]); }
+    catch { throw new Error(`Package input ${source} is not readable from HEAD: git show HEAD:${source} failed in ${root}. The build checkout must be a Git repository whose HEAD carries every allowlisted input.`); }
+    const observed=await readFile(path.join(root,source));
+    if(!expected.equals(observed)) throw new Error(`Package input ${source} differs from HEAD: expected ${expected.length} bytes sha256 ${sha256(expected)}, observed ${observed.length} bytes sha256 ${sha256(observed)}`);
+  }
   await mkdir(output);
   createdOutput=true;
   for (const [source,destination] of files) {
@@ -49,14 +61,12 @@ try {
   const versionMatch=versionText.match(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)\r?\n$/);
   if(!versionMatch) throw new Error("VERSION must contain exactly one semantic version line plus a trailing newline.");
   const version=versionText.trim();
-  const gitAt=args=>execFileSync("git",args,{cwd:root,encoding:"utf8"}).trim();
-  let suite;
-  try { suite={revision:gitAt(["rev-parse","HEAD"]),tree:gitAt(["rev-parse","HEAD^{tree}"])}; }
-  catch { throw new Error("Release manifest requires the suite Git checkout: git rev-parse failed in "+root); }
   await writeFile(path.join(output,"README.md"),[
     "# Unified Studio local launcher package",
     "",
     "Requires Node.js 24 and the exact pinned peer Git checkouts as an external input.",
+    "",
+    "Build prerequisite: this package is only produced from a Git checkout whose tracked package inputs (the allowlisted runtime sources and VERSION) are byte-identical to their committed blobs at HEAD; the packer verifies every input before creating the output directory or writing any file. A CRLF checkout or an index-masked working-tree edit is rejected, not normalized: the build fails, names each mismatching path with its expected and observed byte length and SHA-256, and leaves no package behind.",
     "",
     `Release ${version}: release-manifest.json records the suite revision and tree, the three peer pins (commit, blob, byte length, SHA-256 when recorded), the Node version used at build time, and the SHA-256 of every packaged file except the manifest itself. See docs/release.md in the suite repository for setup, pin verification, upgrade, and rollback.`,
     "",
@@ -81,7 +91,7 @@ try {
       commit:manifest.sourceCommits.launcherPin,blob:manifest.sourceBlob,
       bytes:manifest.sourceBytes,sha256:typeof manifest.sourceSha256==="string"?manifest.sourceSha256:null};
   }
-  const releaseManifest={kind:"unified-studio-release-manifest",schemaVersion:1,version,node:process.version,suite,peers,
+  const releaseManifest={kind:"unified-studio-release-manifest",schemaVersion:1,version,node:process.version,suite,inputsVerifiedAgainst:suite.revision,peers,
     files:Object.fromEntries(Object.entries(fileHashes).sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0))};
   await writeFile(path.join(output,"release-manifest.json"),JSON.stringify(releaseManifest,null,2)+"\n",{flag:"wx"});
   console.log(`Package created with allowlisted suite runtime files only plus release-manifest.json (release ${version}). Peer repositories remain external inputs.`);

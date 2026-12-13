@@ -1,0 +1,28 @@
+{
+  "name": "timeout-then-failed-retry",
+  "expected": {
+    "reason": "timeout-then-failed-retry",
+    "selected": "retry",
+    "valid": false,
+    "retained": ["first", "retry"]
+  },
+  "attempts": [
+    {
+      "label": "first",
+      "reportSha256": "4444444444444444444444444444444444444444444444444444444444444444",
+      "counts": { "pass": 15, "fail": 1, "unrun": 1 },
+      "failing": [
+        { "id": "MGM-BRW-01", "reason": "page.goto: Timeout 30000ms exceeded." }
+      ]
+    },
+    {
+      "label": "retry",
+      "reportSha256": "5555555555555555555555555555555555555555555555555555555555555555",
+      "counts": { "pass": 14, "fail": 2, "unrun": 1 },
+      "failing": [
+        { "id": "MGM-BRW-01", "reason": "page.goto: Timeout 30000ms exceeded." },
+        { "id": "MG5-REG-01", "reason": "regressions failed: notebook 14/1/1" }
+      ]
+    }
+  ]
+}

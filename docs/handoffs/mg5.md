@@ -113,3 +113,14 @@ The journal lives at `<workspace>/.studio-state/transfers/`, one record per `tra
 WSL2 needs the prepared toolchain under `~/.cache/unified-studio-ag0` (Node v24.20.0, Playwright and browsers, Chromium system libraries). The shared worktree `.git` pointer is unreadable from WSL2, so the revision is delivered as a Git bundle into a Linux-local clone, as at MG4.
 
 Model trace for this gate: Architect session `opencode/deepseek-v4.1-flash-free` against the configured `openai/gpt-6.2-sol` default; primary coder `alibaba-token-plan/qwen3.8-flash`; secondary coder `openai/gpt-6-luna` (skeleton only, so the Architect authored the verifier); QA `opencode-go/minimax-m3.1-flash`; Auditor `opencode-go/gemini-4-argon`. QA verdict PASS (initial and focused recheck) and Auditor verdict PASS on the frozen revision. Evidence remains in OpenCode scratch under `mg5-verify/`, `mg5-gate-evidence.md`, and `~/.cache/unified-studio-ag0/mg5-evidence-wsl/`.
+
+## Remediation addendum (2026-12-13)
+
+The frozen verification table above lists two independent QA reports without their revisions. They were produced at earlier verifier revisions, not at the accepted candidate:
+
+- `ae96c95a7ec8f466e08da2f0889377b9a356bddbff11199e1d3f2718f0ac676d` was the QA initial Windows run at `b3113624`, the revision before the final retry-classification change.
+- `5c924c324f5696982807396c3b8581410595118842beabd367113e3486409661` was the QA focused recheck Windows run at `3403dd69`.
+
+The accepted candidate remains `09253aa4`. Its matching final platform reports are Windows `7c2d3444655f16ffc561a6ff2013f5f7eb327a5b9af8330b6a3536b704db7085` and WSL2 `3e7a3208d4c85881c2ac35a9f8dc1927f869fbeaafcf5d82d8b6ade34af5b605`, both 15 pass / 0 fail / 1 unrun.
+
+The verifier-only delta from `3403dd69` to `09253aa4` is: the derived-platform row is matched by id across all three accepted batteries instead of Markdown-only wording, and a retry writes to a separate attempt directory so the first attempt's report survives. No product bytes changed. Historical report hashes and statuses are unchanged.

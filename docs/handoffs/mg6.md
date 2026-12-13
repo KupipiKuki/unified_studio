@@ -109,3 +109,9 @@ QA's focused recheck found no product defect and recorded six verifier-robustnes
 WSL2 uses the prepared toolchain under `~/.cache/unified-studio-ag0`; the revision is delivered as a Git bundle into a Linux-local clone, as at MG4 and MG5.
 
 Model trace for this gate: Architect session `opencode/deepseek-v4.1-flash-free` against the configured `openai/gpt-6.2-sol` default; primary coder `alibaba-token-plan/qwen3.8-flash`; secondary coder `openai/gpt-6-luna` (skeleton only, so the Architect authored the verifier); QA `<qa model>`; Auditor `<auditor model>`. QA verdict `PASS (initial and focused recheck)` and Auditor verdict `PASS` on the frozen revision. Evidence remains in OpenCode scratch under `mg6-verify/`, `mg6-gate-evidence.md`, and `~/.cache/unified-studio-ag0/mg6-evidence-wsl/`.
+
+## Remediation addendum (2026-12-13)
+
+The model trace above contains record placeholders `<qa model>` and `<auditor model>`. The actual independent roles at the frozen revision were QA `opencode-go/minimax-m3.1-flash` and Auditor `opencode-go/gemini-4-argon`; both verdicts were PASS, and their report hashes are in the gate text. The placeholders were a documentation defect, not unavailable provenance; they are corrected here without altering the original trace line or the evidence.
+
+Commit author strings in this repository are uniform (`Scratch <scratch@example.invalid>`) and are not authorship evidence. Role separation is established by the phase records and by file and commit separation, and independent QA and audit review the same frozen revision.

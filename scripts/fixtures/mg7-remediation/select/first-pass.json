@@ -1,0 +1,17 @@
+{
+  "name": "first-pass",
+  "expected": {
+    "reason": "first-pass",
+    "selected": "first",
+    "valid": true,
+    "retained": []
+  },
+  "attempts": [
+    {
+      "label": "first",
+      "reportSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "counts": { "pass": 15, "fail": 0, "unrun": 1 },
+      "failing": []
+    }
+  ]
+}
