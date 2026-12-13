@@ -123,15 +123,16 @@ The three standalone pages and the workbench frames they provide are **not unifo
 | Pin verification (`scripts/verify-pins.mjs`) | Works; it reads the local Git object store. |
 | Byte-exact serving of `/notepad.html`, `/markdown.html`, `/notebook.html` | Works; the launcher serves the pinned blobs from the local peer checkouts. |
 | Workspace read, save, and transfer | Work; they are local service operations. |
-| Markdown workbench **editor** | Ready in a fresh profile; preview/highlight libraries and fonts fail, so rendering is degraded. |
+| Markdown workbench **editor** | Degraded, not a verified offline mode: the workbench attaches and the editor textarea mounts, but preview/highlight libraries and fonts fail to load and the fresh-profile editor value was empty. |
 | Notepad workbench **editor** | **Not ready**: CodeMirror and fonts are loaded from CDNs, so the editor does not initialize with the network blocked. |
 | Notebook workbench **editor** | **Not ready**: CodeMirror, fonts, and the app's other CDN assets do not load. |
 | Notebook execution | Requires the pinned Pyodide CDN; fails honestly offline. |
 
 The suite does not bundle those CDN assets. A network-restricted deployment should be
-treated as an unsupported mode for the Notepad and Notebook editors until a distribution
-decision provides local assets. This replaces the earlier blanket statement that the
-standalone pages work offline.
+treated as an unsupported mode for the Notepad, Markdown, and Notebook editors until a
+distribution decision provides local assets; Markdown mounts its editor but loses
+preview, highlighting, fonts, and initial content. This replaces the earlier blanket
+statement that the standalone pages work offline.
 
 ## Upgrade and rollback
 
