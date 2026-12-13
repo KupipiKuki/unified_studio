@@ -201,3 +201,18 @@ The remediation ledger in section 5 compresses QA finding IDs. The authoritative
 - **MG7:** QA raised F1–F4 initially; the focused recheck closed F1–F4 and added F5–F7.
 
 Commit author strings are uniform (`Scratch <scratch@example.invalid>`) and are not authorship evidence; independence rests on the phase records, the separate commits, and the QA and Auditor artifacts. This addendum corrects the ledger labels only; no historical report hash or verdict changes.
+
+## Remediation outcome (2026-12-13)
+
+This section answers the independent audit point by point. The audit's verdicts (Project state **FAIL**, Remediations **FAIL**, Scope drift **PASS**, Roadmap **FAIL**) and its R1–R6 stand as issued; this is the subsequent disposition, not a rewrite.
+
+| Finding | Disposition | Evidence |
+| --- | --- | --- |
+| R1 · package attests `HEAD` while copying working-tree bytes | **Closed** — the packer compares every allowlisted input and `VERSION` against `git show HEAD:<path>` before creating output, and the verifier binds the packer, pin verifier, and rehearsal scripts to `HEAD`. | CRLF and index-masked controls reject with exact path/bytes/SHA-256 and no output on both hosts; two builds per host; identical cross-host manifest `b00d4a2f…`. |
+| R2 · `MG7-PLAT-01` can pass without browser evidence | **Closed** — the separately named remediation verifier fails the host row when `--browser` lacks a usable module, leaves both rows unrun for service-only, and passes the host row only with the regression chain plus both engines. | Missing-module and unusable-module controls exit 1 on Windows and WSL2; full runs 8/0/1 per host; reciprocal row unrun. |
+| R3 · MG5 provenance and MG6 placeholders | **Closed** — dated addenda bind the QA reports to their revisions, keep `09253aa4` as accepted, distinguish the final platform reports, resolve the placeholders, and reconcile this ledger. | The two addenda above; no historical hash or status changed. |
+| R4 · Markdown origin row is CSP-blocked and hardcoded | **Closed** — a distinct loopback origin with a live `window.opener` delivers hello/state/save-request; a browser-level observer records them; the bridge ignores them and no visible or persisted state changes under the production CSP. | `MGRM-MD-01` passes in Chromium and Firefox on both hosts. |
+| R5 · release claims offline support without measurement | **Closed** — release, README, and architecture state the measured per-editor result, label CSV and Structured as planned, and give every open item an owner and decision point. | QA re-measured 53 blocked requests; Notepad and Notebook not ready, Markdown degraded. |
+| R6 · MG7 regression reads a hardcoded `mg5-first` | **Closed** — the evaluated `mg5` and nested Notebook attempts are selected from the attempt directories, with counts, frozen bytes, and parent/child hashes cross-checked and earlier attempts retained. | `MGRM-SEL-01` passes all five fixtures; full runs select `first-pass`. |
+
+The remediation candidate is `d163a5f63987990a16fe09a7b9a5794b5e89b112` (tree `aa8a6d6a1e74dd3b6bfba2cd6d6612903a5cf535`) on `phase/post-mg7-remediation`, with the gate record in [the remediation handoff](post-mg7-remediation.md#gate-evidence). Independent QA and the Auditor both returned `PASS` on that frozen revision. One QA WSL2 attempt failed on an accepted-battery flake (`MG6-ISO-01`) and is retained with its hash; the accepted battery is byte-identical to `c3e1ff58`, and the follow-up owner and decision point are recorded in the gate. Scope drift remains **PASS**: the diff is confined to the packer, the new verifier and fixtures, and documentation.
