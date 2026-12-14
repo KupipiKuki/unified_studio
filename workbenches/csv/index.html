@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CSV Workbench</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 8px; color: #111; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 8px; border: 1px solid #bbb; border-radius: 4px; }
+  .toolbar label { display: inline-flex; gap: 4px; align-items: center; font-size: 13px; }
+  #csv-status, #csv-error { margin-top: 6px; font-size: 13px; min-height: 1.2em; }
+  #csv-error { color: #b00020; }
+  #csv-table { border-collapse: collapse; margin-top: 8px; max-width: 100%; }
+  #csv-table th, #csv-table td { border: 1px solid #aaa; padding: 2px 4px; text-align: left; vertical-align: top; }
+  #csv-table thead th { background: #f0f0f0; }
+  #csv-table th.adjusted { font-style: italic; }
+  #csv-table td.selected { outline: 2px solid #0b57d0; outline-offset: -2px; }
+  #csv-table input { border: none; background: transparent; font: inherit; width: 100%; box-sizing: border-box; }
+  #csv-table .col-filter { border: 1px solid #ccc; font-weight: normal; }
+  .sort-arrow { margin-left: 4px; }
+  #csv-source { width: 100%; min-height: 160px; margin-top: 8px; box-sizing: border-box; font-family: ui-monospace, Consolas, monospace; white-space: pre; }
+  .source-actions { margin-top: 4px; }
+</style>
+</head>
+<body>
+  <div class="toolbar">
+    <label>File <input type="file" id="csv-file" accept=".csv,.tsv,.txt,text/csv,text/plain"></label>
+    <label>Delimiter
+      <select id="csv-delimiter">
+        <option value=",">Comma</option>
+        <option value=";">Semicolon</option>
+        <option value="&#9;">Tab</option>
+        <option value="|">Pipe</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="csv-header" checked> Header row</label>
+    <label>Import encoding
+      <select id="csv-import-encoding">
+        <option value="auto" selected>Auto</option>
+        <option value="utf-8">UTF-8</option>
+        <option value="windows-1252">windows-1252</option>
+      </select>
+    </label>
+    <label>Filter <input type="search" id="csv-filter" placeholder="Filter all columns"></label>
+    <label>Sort mode
+      <select id="csv-sort-mode">
+        <option value="text" selected>Text</option>
+        <option value="number">Number</option>
+      </select>
+    </label>
+    <label>Export encoding
+      <select id="csv-export-encoding">
+        <option value="utf-8" selected>UTF-8</option>
+        <option value="windows-1252">windows-1252</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="csv-export-bom"> BOM</label>
+    <label>Line ending
+      <select id="csv-eol">
+        <option value="&#13;&#10;" selected>CRLF</option>
+        <option value="&#10;">LF</option>
+        <option value="&#13;">CR</option>
+      </select>
+    </label>
+    <label>Export scope
+      <select id="csv-export-scope">
+        <option value="all" selected>All rows</option>
+        <option value="filtered">Filtered view</option>
+      </select>
+    </label>
+    <button id="csv-export" type="button">Export</button>
+    <button id="csv-add-row" type="button">Add row</button>
+    <button id="csv-add-col" type="button">Add column</button>
+    <button id="csv-delete-row" type="button">Delete row</button>
+    <button id="csv-delete-col" type="button">Delete column</button>
+    <button id="csv-undo" type="button" disabled>Undo</button>
+  </div>
+
+  <div id="csv-status" aria-live="polite"></div>
+  <div id="csv-error" aria-live="polite"></div>
+
+  <table id="csv-table"></table>
+
+  <textarea id="csv-source" aria-label="CSV source text" spellcheck="false"></textarea>
+  <div class="source-actions">
+    <button id="csv-apply-source" type="button">Apply source</button>
+  </div>
+
+  <script type="module" src="./csv-ui.js"></script>
+</body>
+</html>
