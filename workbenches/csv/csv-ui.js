@@ -1047,23 +1047,38 @@ function applySource() {
 
 // ---------- export ----------
 
-function exportSelection(scopeValue) {
-  // Mirrors the scope mapping passed to core.buildExport; used only to locate
-  // an unmappable character in the error path.
+// The table buildExport serializes: state.table plus, when the calculated-
+// columns export checkbox is on and at least one definition is usable, the
+// calculated columns appended exactly as buildExport does.
+function exportTable() {
+  if (!state.includeCalculatedInExport || !state.calculatedColumns) {
+    return state.table;
+  }
+  const usable = state.calculatedColumns
+    .filter((def) => !def.error)
+    .map((def) => ({ name: def.name, values: def.values }));
+  if (usable.length === 0) {
+    return state.table;
+  }
+  return calc.appendCalculatedColumns(state.table, usable);
+}
+
+function exportLayout(scopeValue) {
+  const table = exportTable();
   const c = currentControls();
-  const includeHeader = c.header && state.table.header != null;
+  const includeHeader = c.header && table.header != null;
   return {
-    headerRow: includeHeader ? state.table.header : null,
+    headerRow: includeHeader ? table.header : null,
     rows: scopeValue === "filtered"
-      ? state.visibleRowIndexes.map((i) => state.table.rows[i])
-      : state.table.rows,
+      ? state.visibleRowIndexes.map((i) => table.rows[i])
+      : table.rows,
     delimiter: c.delimiter,
     eol: c.eol,
   };
 }
 
 function locateUnmappable(scopeValue, offset) {
-  const selection = exportSelection(scopeValue);
+  const selection = exportLayout(scopeValue);
   const serialized = core.serializeDelimited(
     { header: selection.headerRow, rows: selection.rows, delimiter: selection.delimiter, eol: selection.eol },
     { delimiter: selection.delimiter, eol: selection.eol, header: selection.headerRow !== null },
@@ -1096,19 +1111,11 @@ function buildExport(scope) {
     encoding: c.exportEncoding,
     bom: c.exportBom,
   };
-  let exportTable = state.table;
-  if (state.includeCalculatedInExport) {
-    const usable = state.calculatedColumns
-      .filter((def) => !def.error)
-      .map((def) => ({ name: def.name, values: def.values }));
-    if (usable.length > 0) {
-      exportTable = calc.appendCalculatedColumns(state.table, usable);
-    }
-  }
+  const table = exportTable();
   if (scopeValue === "all") {
-    return core.buildExport(exportTable, Object.assign({ scope: "all" }, base));
+    return core.buildExport(table, Object.assign({ scope: "all" }, base));
   }
-  return core.buildExport(exportTable, Object.assign({ scope: "view", rowIndexes: state.visibleRowIndexes.slice() }, base));
+  return core.buildExport(table, Object.assign({ scope: "view", rowIndexes: state.visibleRowIndexes.slice() }, base));
 }
 
 function doExport() {
