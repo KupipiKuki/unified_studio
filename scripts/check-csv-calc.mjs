@@ -665,8 +665,8 @@ async function browserEngine(engine, playwright, base) {
     const bars = await page.locator("#csv-chart svg rect").count();
     check("chart renders one bar per point", bars === 4, bars);
     const role = await page.locator("#csv-chart svg").getAttribute("role");
-    const titleText = await page.locator("#csv-chart svg title").innerText();
-    const descText = await page.locator("#csv-chart svg desc").innerText();
+    const titleText = await page.locator("#csv-chart svg title").evaluate((el) => el.textContent);
+    const descText = await page.locator("#csv-chart svg desc").evaluate((el) => el.textContent);
     check("chart is accessible", role === "img" && titleText.length > 0 && descText.length > 0, { role, titleText, descText });
     const fallbackRows = await page.locator("#csv-chart-table tr").count();
     check("text fallback lists the plotted pairs", fallbackRows === 5, fallbackRows);

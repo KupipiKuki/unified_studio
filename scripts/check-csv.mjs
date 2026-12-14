@@ -287,7 +287,12 @@ await run("CSV-UI-01", "Page ids, no HTML injection, no storage or network", asy
   assert(new Set(ids).size === ids.length, "duplicate ids");
   assert(!/innerHTML|insertAdjacentHTML|document\.write/.test(ui), "HTML injection API used");
   assert(!/localStorage|sessionStorage|indexedDB/.test(ui), "storage used");
-  assert(!/https?:\/\//.test(ui) && !/fetch\(/.test(ui), "network access in the UI");
+  // A network reference is an HTTP(S) URL other than the XML namespace literals
+  // that DOM APIs require, or a request API. The SVG namespace URI is an
+  // identifier, not a request; the chart rows assert the rendered SVG end to end.
+  const withoutNamespace = ui.replace(/["']http:\/\/www\.w3\.org\/[^"']*["']/g, '""');
+  assert(!/https?:\/\//.test(withoutNamespace), "network access in the UI");
+  assert(!/fetch\(|XMLHttpRequest|sendBeacon|new WebSocket|EventSource/.test(ui), "network request API in the UI");
   assert(/window\.csvStudio\s*=/.test(ui), "automation surface missing");
   return { ids: ids.length, required: required.length };
 });
@@ -298,6 +303,9 @@ const serverFiles = new Map([
   ["/index.html", ["index.html", "text/html; charset=utf-8"]],
   ["/csv-ui.js", ["csv-ui.js", "text/javascript; charset=utf-8"]],
   ["/csv-core.js", ["csv-core.js", "text/javascript; charset=utf-8"]],
+  // Modules the page imports; an unknown path is still a 404, so the map stays a
+  // closed list rather than a directory server.
+  ["/csv-calc.js", ["csv-calc.js", "text/javascript; charset=utf-8"]],
 ]);
 
 async function withServer(fn) {
