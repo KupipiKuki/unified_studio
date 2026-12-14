@@ -21,6 +21,21 @@
   .sort-arrow { margin-left: 4px; }
   #csv-source { width: 100%; min-height: 160px; margin-top: 8px; box-sizing: border-box; font-family: ui-monospace, Consolas, monospace; white-space: pre; }
   .source-actions { margin-top: 4px; }
+  .panel { border: 1px solid #bbb; border-radius: 4px; padding: 8px; margin-top: 8px; }
+  .panel label { display: inline-flex; gap: 4px; align-items: center; font-size: 13px; margin-right: 12px; }
+  .panel button { font-size: 13px; }
+  #csv-summary { margin-top: 6px; font-size: 13px; }
+  #csv-summary dl { display: grid; grid-template-columns: max-content auto; gap: 0 12px; margin: 0; }
+  #csv-summary dd { margin: 0; }
+  #csv-calc-list { margin: 6px 0 0 18px; padding: 0; font-size: 13px; }
+  #csv-calc-list li { margin-bottom: 2px; }
+  #csv-calc-list span { margin-right: 8px; }
+  #csv-calc-status, #csv-chart-status { margin-top: 6px; font-size: 13px; min-height: 1.2em; }
+  #csv-chart svg { display: block; max-width: 100%; background: #fafafa; }
+  #csv-chart-table { margin-top: 6px; border-collapse: collapse; font-size: 13px; }
+  #csv-chart-table th, #csv-chart-table td { border: 1px solid #aaa; padding: 2px 6px; text-align: left; }
+  #csv-table .calc-cell { background: #f6f6f6; }
+  #csv-export-calc-label { display: inline-flex; gap: 4px; align-items: center; font-size: 13px; margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -81,6 +96,50 @@
   <div id="csv-error" aria-live="polite"></div>
 
   <table id="csv-table"></table>
+
+  <section class="panel">
+    <div class="section-title">Summary</div>
+    <label>Column <select id="csv-summary-column"></select></label>
+    <label>Scope
+      <select id="csv-summary-scope">
+        <option value="all" selected>All rows</option>
+        <option value="visible">Visible rows</option>
+      </select>
+    </label>
+    <div id="csv-summary" aria-live="polite"></div>
+  </section>
+
+  <section class="panel">
+    <div class="section-title">Calculated columns</div>
+    <label>Name <input type="text" id="csv-calc-name" placeholder="Calc 1"></label>
+    <label>Expression <input type="text" id="csv-calc-expression" placeholder="[Column] * 2" spellcheck="false"></label>
+    <button id="csv-calc-add" type="button">Add column</button>
+    <ol id="csv-calc-list"></ol>
+    <div id="csv-calc-status" aria-live="polite"></div>
+  </section>
+
+  <section class="panel">
+    <div class="section-title">Chart</div>
+    <label>Type
+      <select id="csv-chart-type">
+        <option value="bar" selected>Bar</option>
+        <option value="line">Line</option>
+      </select>
+    </label>
+    <label>Values <select id="csv-chart-y"></select></label>
+    <label>Labels <select id="csv-chart-label"></select></label>
+    <label>Scope
+      <select id="csv-chart-scope">
+        <option value="all" selected>All rows</option>
+        <option value="visible">Visible rows</option>
+      </select>
+    </label>
+    <div id="csv-chart" role="img" aria-label="Chart"></div>
+    <div id="csv-chart-status" aria-live="polite"></div>
+    <table id="csv-chart-table"></table>
+  </section>
+
+  <label id="csv-export-calc-label"><input type="checkbox" id="csv-export-calc"> Include calculated columns in export</label>
 
   <textarea id="csv-source" aria-label="CSV source text" spellcheck="false"></textarea>
   <div class="source-actions">

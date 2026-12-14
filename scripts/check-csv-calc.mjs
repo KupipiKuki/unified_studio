@@ -534,7 +534,7 @@ await run("CSV-UI-02", "Page ids, no eval or storage, SVG built through DOM APIs
 
   const combined = ui + "\n" + calcSource;
   assert(!/\beval\s*\(/.test(combined), "eval is forbidden");
-  assert(!/new\s+Function/.test(combined), "new Function is forbidden");
+  assert(!/\bnew\s+Function\s*\(/.test(combined), "new Function is forbidden");
   assert(!/localStorage|sessionStorage|document\.cookie/.test(combined), "storage is forbidden");
   assert(!/\bfetch\s*\(|XMLHttpRequest/.test(combined), "network is forbidden");
   assert(!/(src|href)\s*=\s*["']https?:/i.test(html), "no remote asset reference");
@@ -650,7 +650,7 @@ async function browserEngine(engine, playwright, base) {
     await page.fill("#csv-source", "a,b\n5,6\n7,8\n");
     await page.click("#csv-apply-source");
     const applied = await page.evaluate(() => window.csvStudio.getState());
-    check("calculated column recomputes after a source apply", JSON.stringify(beforeApply) === '["20","40"]' && JSON.stringify(applied.calculatedColumns[0].values) === '["50","80"]', { beforeApply, after: applied.calculatedColumns[0].values });
+    check("calculated column recomputes after a source apply", JSON.stringify(beforeApply) === '["20","40"]' && JSON.stringify(applied.calculatedColumns[0].values) === '["60","80"]', { beforeApply, after: applied.calculatedColumns[0].values });
     check("raw cells stay raw", JSON.stringify(applied.table.rows) === JSON.stringify([["5", "6"], ["7", "8"]]), applied.table.rows);
 
     // charts

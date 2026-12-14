@@ -3,7 +3,9 @@
 // All cell values are inserted as text (element.value / textContent), never HTML.
 
 import * as core from "./csv-core.js";
+import * as calc from "./csv-calc.js";
 
+const SVG_NS = "http://www.w3.org/2000/svg";
 const EOL_LABELS = { "\r\n": "CRLF", "\n": "LF", "\r": "CR" };
 const DELIMITERS = [",", ";", "\t", "|"];
 const UNDO_LIMIT = 30; // contract requires at least 20
@@ -30,6 +32,22 @@ const els = {
   applySource: document.getElementById("csv-apply-source"),
   status: document.getElementById("csv-status"),
   error: document.getElementById("csv-error"),
+  summaryColumn: document.getElementById("csv-summary-column"),
+  summaryScope: document.getElementById("csv-summary-scope"),
+  summary: document.getElementById("csv-summary"),
+  calcName: document.getElementById("csv-calc-name"),
+  calcExpression: document.getElementById("csv-calc-expression"),
+  calcAdd: document.getElementById("csv-calc-add"),
+  calcList: document.getElementById("csv-calc-list"),
+  calcStatus: document.getElementById("csv-calc-status"),
+  chartType: document.getElementById("csv-chart-type"),
+  chartY: document.getElementById("csv-chart-y"),
+  chartLabel: document.getElementById("csv-chart-label"),
+  chartScope: document.getElementById("csv-chart-scope"),
+  chart: document.getElementById("csv-chart"),
+  chartStatus: document.getElementById("csv-chart-status"),
+  chartTable: document.getElementById("csv-chart-table"),
+  exportCalc: document.getElementById("csv-export-calc"),
 };
 
 const state = {
@@ -44,6 +62,10 @@ const state = {
   sourceText: "",
   sourceOffsets: [],    // from core.serializeDelimited, record 0 is the header when header is on
   undoStack: [],
+  calculatedColumns: [],// [{ name, expression, error, values, errors, errorCount }]
+  summary: null,        // summarizeColumn result
+  chart: null,          // prepareChart result
+  includeCalculatedInExport: false,
 };
 
 function currentControls() {
@@ -131,6 +153,14 @@ function buildHeaderRow(width) {
     }
     headerTr.appendChild(th);
   }
+  state.calculatedColumns.forEach((def, index) => {
+    const th = document.createElement("th");
+    th.dataset.calcColumn = String(index);
+    th.scope = "col";
+    th.className = "calc-cell";
+    th.textContent = def.name;
+    headerTr.appendChild(th);
+  });
   thead.appendChild(headerTr);
 
   const filterTr = document.createElement("tr");
@@ -177,6 +207,15 @@ function buildBody(width) {
       if (isSelected(rowIndex, c)) td.classList.add("selected");
       tr.appendChild(td);
     }
+    state.calculatedColumns.forEach((def, index) => {
+      const td = document.createElement("td");
+      td.dataset.calcColumn = String(index);
+      td.dataset.rowIndex = String(rowIndex);
+      td.className = "calc-cell";
+      const value = def.error || def.values[rowIndex] == null ? "" : def.values[rowIndex];
+      td.textContent = value;
+      tr.appendChild(td);
+    });
     tbody.appendChild(tr);
   }
   return tbody;
@@ -297,8 +336,379 @@ function clampSelection() {
 function refreshAfterTableChange() {
   clampSelection();
   refreshView();
+  rebuildColumnSelects();
+  recomputeDerived();
+  renderDerived();
   renderSource();
   updateUndoButton();
+}
+
+// ---------- derived state (summary, calculated columns, chart) ----------
+
+// Re-run every derived computation against the current table and view.
+// A calculated-column definition is never removed by an evaluation failure;
+// it keeps its place in the list carrying the definition error.
+function recomputeDerived() {
+  if (!state.table) {
+    state.summary = null;
+    state.chart = null;
+    return;
+  }
+  for (const def of state.calculatedColumns) {
+    const result = calc.evaluateColumnDefinition(def.expression, state.table);
+    if (result.ok) {
+      def.values = result.values;
+      def.errors = result.errors;
+      def.errorCount = result.errorCount;
+      def.error = null;
+    } else {
+      def.values = [];
+      def.errors = [];
+      def.errorCount = 0;
+      def.error = { code: result.code, message: result.message };
+    }
+  }
+  const columnIndex = Number(els.summaryColumn.value);
+  state.summary = calc.summarizeColumn(
+    state.table,
+    Number.isInteger(columnIndex) ? columnIndex : 0,
+    {
+      scope: els.summaryScope.value === "visible" ? "visible" : "all",
+      visibleRowIndexes: state.visibleRowIndexes.slice(),
+    });
+  const yColumn = Number(els.chartY.value);
+  const labelValue = els.chartLabel.value;
+  state.chart = calc.prepareChart(state.table, {
+    type: els.chartType.value === "line" ? "line" : "bar",
+    yColumn: Number.isInteger(yColumn) ? yColumn : 0,
+    labelColumn: labelValue === "none" ? null : Number(labelValue),
+    scope: els.chartScope.value === "visible" ? "visible" : "all",
+    visibleRowIndexes: state.visibleRowIndexes.slice(),
+    width: 640,
+    height: 360,
+  });
+}
+
+function renderDerived() {
+  // The table carries calculated cells, so it is re-rendered here as well;
+  // refreshView() may have run while the values were still stale.
+  renderTable();
+  renderSummaryPanel();
+  renderCalcListPanel();
+  renderChartPanel();
+}
+
+function renderSummaryPanel() {
+  els.summary.textContent = "";
+  const summary = state.summary;
+  if (!summary) return;
+  const dl = document.createElement("dl");
+  const addRow = (term, value) => {
+    const dt = document.createElement("dt");
+    dt.textContent = term;
+    const dd = document.createElement("dd");
+    dd.textContent = value;
+    dl.appendChild(dt);
+    dl.appendChild(dd);
+  };
+  addRow("Column", summary.header);
+  addRow("Rows in scope", String(summary.count));
+  addRow("Blank", String(summary.blank));
+  addRow("Numeric", String(summary.numeric));
+  addRow("Non-numeric", String(summary.nonNumeric));
+  addRow("Sum", summary.sum === "" ? "(none)" : summary.sum);
+  addRow("Mean", summary.mean === "" ? "(none)" : summary.mean);
+  addRow("Min", summary.min === "" ? "(none)" : summary.min);
+  addRow("Max", summary.max === "" ? "(none)" : summary.max);
+  els.summary.appendChild(dl);
+}
+
+function renderCalcListPanel() {
+  els.calcList.textContent = "";
+  state.calculatedColumns.forEach((def, index) => {
+    const li = document.createElement("li");
+    const name = document.createElement("span");
+    name.textContent = def.name;
+    li.appendChild(name);
+    const expression = document.createElement("span");
+    expression.textContent = " = " + def.expression;
+    li.appendChild(expression);
+    if (def.error) {
+      const error = document.createElement("span");
+      error.textContent = " " + def.error.code + " " + def.error.message;
+      li.appendChild(error);
+    } else if (def.errorCount > 0) {
+      const errors = document.createElement("span");
+      errors.textContent = " " + def.errorCount + " row error(s)";
+      li.appendChild(errors);
+    }
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "Remove";
+    remove.dataset.calcRemove = String(index);
+    remove.addEventListener("click", () => removeCalculatedColumn(index));
+    li.appendChild(remove);
+    els.calcList.appendChild(li);
+  });
+}
+
+function renderChartPanel() {
+  els.chart.textContent = "";
+  els.chartTable.textContent = "";
+  const chart = state.chart;
+  if (!chart || !chart.ok) {
+    els.chartStatus.textContent = chart
+      ? (chart.code === "#LIMIT!" ? chart.message : "No numeric values to plot")
+      : "";
+    return;
+  }
+  if (chart.empty) {
+    els.chartStatus.textContent = "No numeric values to plot";
+    return;
+  }
+  els.chartStatus.textContent =
+    "Plotted " + chart.points.length + " of " + chart.total + " rows; " + chart.skipped + " skipped";
+  renderChartSvg(chart);
+  renderChartFallbackTable(chart);
+}
+
+function renderChartSvg(chart) {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  const width = chart.geometry.width;
+  const height = chart.geometry.height;
+  svg.setAttribute("viewBox", "0 0 " + width + " " + height);
+  svg.setAttribute("width", String(width));
+  svg.setAttribute("height", String(height));
+  svg.setAttribute("role", "img");
+  const summary =
+    (chart.type === "bar" ? "Bar chart" : "Line chart") + ": " +
+    chart.points.length + " of " + chart.total + " rows plotted" +
+    (chart.skipped > 0 ? ", " + chart.skipped + " skipped" : "");
+  svg.setAttribute("aria-label", summary);
+  const title = document.createElementNS(SVG_NS, "title");
+  title.textContent = summary;
+  const desc = document.createElementNS(SVG_NS, "desc");
+  desc.textContent = summary;
+  svg.appendChild(title);
+  svg.appendChild(desc);
+
+  const plotLeft = 48;
+  const plotTop = 8;
+  const plotBottom = height - 28;
+  const plotRight = width - 8;
+  const axisMin = Number(chart.geometry.axis.min);
+  const axisMax = Number(chart.geometry.axis.max);
+  const span = axisMax - axisMin > 0 ? axisMax - axisMin : 1;
+  const yFor = (value) => plotTop + (plotBottom - plotTop) * (Number(value) - axisMin) / span;
+
+  const makeLine = (x1, y1, x2, y2) => {
+    const line = document.createElementNS(SVG_NS, "line");
+    line.setAttribute("x1", String(x1));
+    line.setAttribute("y1", String(y1));
+    line.setAttribute("x2", String(x2));
+    line.setAttribute("y2", String(y2));
+    line.setAttribute("stroke", "#555");
+    return line;
+  };
+  // The axis (vertical) and the zero baseline (horizontal, or the plot bottom
+  // when every plotted value is positive).
+  svg.appendChild(makeLine(plotLeft, plotTop, plotLeft, plotBottom));
+  const baselineY = chart.geometry.zeroBaseline ? yFor(0) : plotBottom;
+  svg.appendChild(makeLine(plotLeft, baselineY, plotRight, baselineY));
+
+  for (const tick of chart.geometry.axis.ticks) {
+    const y = yFor(tick);
+    const mark = makeLine(plotLeft - 4, y, plotLeft, y);
+    mark.setAttribute("stroke", "#999");
+    svg.appendChild(mark);
+    const label = document.createElementNS(SVG_NS, "text");
+    label.setAttribute("x", String(plotLeft - 6));
+    label.setAttribute("y", String(y + 4));
+    label.setAttribute("text-anchor", "end");
+    label.setAttribute("font-size", "11");
+    label.textContent = tick;
+    svg.appendChild(label);
+  }
+
+  if (chart.type === "bar") {
+    for (const bar of chart.geometry.bars) {
+      const rect = document.createElementNS(SVG_NS, "rect");
+      rect.setAttribute("x", String(bar.x));
+      rect.setAttribute("y", String(bar.y));
+      rect.setAttribute("width", String(bar.w));
+      rect.setAttribute("height", String(bar.h));
+      rect.setAttribute("fill", "#0b57d0");
+      svg.appendChild(rect);
+    }
+  } else {
+    const points = chart.geometry.line
+      .map((p) => p.x + "," + p.y)
+      .join(" ");
+    const polyline = document.createElementNS(SVG_NS, "polyline");
+    polyline.setAttribute("points", points);
+    polyline.setAttribute("fill", "none");
+    polyline.setAttribute("stroke", "#0b57d0");
+    svg.appendChild(polyline);
+    for (const p of chart.geometry.line) {
+      const circle = document.createElementNS(SVG_NS, "circle");
+      circle.setAttribute("cx", String(p.x));
+      circle.setAttribute("cy", String(p.y));
+      circle.setAttribute("r", "3");
+      circle.setAttribute("fill", "#0b57d0");
+      svg.appendChild(circle);
+    }
+  }
+  els.chart.appendChild(svg);
+}
+
+function renderChartFallbackTable(chart) {
+  const thead = document.createElement("thead");
+  const headRow = document.createElement("tr");
+  for (const name of ["Label", "Value"]) {
+    const th = document.createElement("th");
+    th.textContent = name;
+    headRow.appendChild(th);
+  }
+  thead.appendChild(headRow);
+  const tbody = document.createElement("tbody");
+  for (const point of chart.points) {
+    const tr = document.createElement("tr");
+    const label = document.createElement("td");
+    label.textContent = point.label;
+    const value = document.createElement("td");
+    value.textContent = point.value;
+    tr.appendChild(label);
+    tr.appendChild(value);
+    tbody.appendChild(tr);
+  }
+  els.chartTable.appendChild(thead);
+  els.chartTable.appendChild(tbody);
+}
+
+// ---------- calculated-column management ----------
+
+function rebuildColumnSelects() {
+  const names = state.table ? core.displayHeaders(displayTable()) : [];
+  const entries = names.map((name, index) => ({ value: String(index), label: name }));
+  rebuildSelect(els.summaryColumn, entries, entries.length > 0 ? entries[0].value : "");
+  rebuildSelect(els.chartY, entries, entries.length > 0 ? entries[0].value : "");
+  rebuildSelect(els.chartLabel, entries, "none");
+}
+
+function rebuildSelect(select, entries, fallback) {
+  const previous = select.value;
+  select.textContent = "";
+  if (fallback === "none") {
+    const none = document.createElement("option");
+    none.value = "none";
+    none.textContent = "Row position";
+    select.appendChild(none);
+  }
+  for (const entry of entries) {
+    const option = document.createElement("option");
+    option.value = entry.value;
+    option.textContent = entry.label;
+    select.appendChild(option);
+  }
+  const values = Array.prototype.map.call(select.options, (o) => o.value);
+  select.value = values.indexOf(previous) !== -1 ? previous : fallback;
+}
+
+function calculatedNames(excludeIndex) {
+  return state.calculatedColumns
+    .filter((_, index) => index !== excludeIndex)
+    .map((def) => def.name);
+}
+
+// Shared by the Add button and the automation surface: unique name, definition
+// error recorded on the definition instead of thrown.
+function addCalculatedColumn(rawName, rawExpression) {
+  if (!state.table) {
+    return { ok: false, error: { code: "#VALUE!", message: "No data loaded." } };
+  }
+  const expression = typeof rawExpression === "string" ? rawExpression : String(rawExpression == null ? "" : rawExpression);
+  if (expression.trim() === "") {
+    return { ok: false, error: { code: "#SYNTAX!", message: "Enter an expression." } };
+  }
+  const typedName = rawName == null ? "" : String(rawName).trim();
+  const base = typedName !== "" ? typedName : "Calc " + (state.calculatedColumns.length + 1);
+  const taken = core.displayHeaders(displayTable()).concat(calculatedNames(-1));
+  const def = {
+    name: calc.makeUniqueName(base, taken),
+    expression,
+    error: null,
+    values: [],
+    errors: [],
+    errorCount: 0,
+  };
+  const result = calc.evaluateColumnDefinition(def.expression, state.table);
+  if (result.ok) {
+    def.values = result.values;
+    def.errors = result.errors;
+    def.errorCount = result.errorCount;
+  } else {
+    def.error = { code: result.code, message: result.message };
+  }
+  state.calculatedColumns.push(def);
+  recomputeDerived();
+  renderDerived();
+  renderCalcAddStatus(def);
+  return { ok: true, name: def.name };
+}
+
+function renderCalcAddStatus(def) {
+  if (def.error) {
+    els.calcStatus.textContent = def.name + ": " + def.error.code + " " + def.error.message;
+  } else if (def.errorCount > 0) {
+    const firstRow = def.errors.length > 0 ? def.errors[0].row + 1 : "?";
+    els.calcStatus.textContent =
+      def.name + ": " + def.errorCount + " row error(s), first at row " + firstRow;
+  } else {
+    els.calcStatus.textContent = def.name + ": evaluated " + def.values.length + " rows";
+  }
+}
+
+function removeCalculatedColumn(index) {
+  if (index < 0 || index >= state.calculatedColumns.length) return false;
+  state.calculatedColumns.splice(index, 1);
+  recomputeDerived();
+  renderDerived();
+  return true;
+}
+
+function setCalculatedColumnName(index, rawName) {
+  const def = state.calculatedColumns[index];
+  if (!def) {
+    return { ok: false, error: { code: "#RANGE!", message: "No calculated column at index " + index + "." } };
+  }
+  const name = rawName == null ? "" : String(rawName).trim();
+  if (name === "") {
+    return { ok: false, error: { code: "#VALUE!", message: "Name must not be empty." } };
+  }
+  def.name = calc.makeUniqueName(name, calculatedNames(index));
+  recomputeDerived();
+  renderDerived();
+  return { ok: true, name: def.name };
+}
+
+function setSummary(options = {}) {
+  if (options.column !== undefined) els.summaryColumn.value = String(options.column);
+  if (options.scope !== undefined) els.summaryScope.value = options.scope === "visible" ? "visible" : "all";
+  recomputeDerived();
+  renderDerived();
+  return state.summary ? structuredClone(state.summary) : null;
+}
+
+function setChart(options = {}) {
+  if (options.type !== undefined) els.chartType.value = options.type === "line" ? "line" : "bar";
+  if (options.yColumn !== undefined) els.chartY.value = String(options.yColumn);
+  if (options.labelColumn !== undefined) {
+    els.chartLabel.value = options.labelColumn == null ? "none" : String(options.labelColumn);
+  }
+  if (options.scope !== undefined) els.chartScope.value = options.scope === "visible" ? "visible" : "all";
+  recomputeDerived();
+  renderDerived();
+  return state.chart ? structuredClone(state.chart) : null;
 }
 
 // ---------- undo ----------
@@ -549,6 +959,8 @@ function adoptTable(table, options) {
     state.filter = "";
     els.filter.value = "";
     state.columnFilters = {};
+    // A fresh table invalidates every calculated definition.
+    state.calculatedColumns = [];
   }
   refreshAfterTableChange();
   renderError();
@@ -680,10 +1092,19 @@ function buildExport(scope) {
     encoding: c.exportEncoding,
     bom: c.exportBom,
   };
-  if (scopeValue === "all") {
-    return core.buildExport(state.table, Object.assign({ scope: "all" }, base));
+  let exportTable = state.table;
+  if (state.includeCalculatedInExport) {
+    const usable = state.calculatedColumns
+      .filter((def) => !def.error)
+      .map((def) => ({ name: def.name, values: def.values }));
+    if (usable.length > 0) {
+      exportTable = calc.appendCalculatedColumns(state.table, usable);
+    }
   }
-  return core.buildExport(state.table, Object.assign({ scope: "view", rowIndexes: state.visibleRowIndexes.slice() }, base));
+  if (scopeValue === "all") {
+    return core.buildExport(exportTable, Object.assign({ scope: "all" }, base));
+  }
+  return core.buildExport(exportTable, Object.assign({ scope: "view", rowIndexes: state.visibleRowIndexes.slice() }, base));
 }
 
 function doExport() {
@@ -742,6 +1163,10 @@ function getState() {
       : null,
     dirty: state.dirty,
     parseError: state.parseError ? structuredClone(state.parseError) : null,
+    calculatedColumns: structuredClone(state.calculatedColumns),
+    summary: state.summary ? structuredClone(state.summary) : null,
+    chart: state.chart ? structuredClone(state.chart) : null,
+    includeCalculatedInExport: state.includeCalculatedInExport,
   };
 }
 
@@ -751,7 +1176,19 @@ function serializeSource() {
   return { ok: true, text: result.text, offsets: result.offsets };
 }
 
-const csvStudio = { loadText, loadBytes, getState, buildExport, selectCell, serializeSource };
+const csvStudio = {
+  loadText,
+  loadBytes,
+  getState,
+  buildExport,
+  selectCell,
+  serializeSource,
+  addCalculatedColumn,
+  setCalculatedColumnName,
+  removeCalculatedColumn,
+  setSummary,
+  setChart,
+};
 window.csvStudio = csvStudio;
 
 // ---------- wiring ----------
@@ -763,6 +1200,8 @@ els.importEncoding.addEventListener("change", renderStatus);
 els.filter.addEventListener("input", () => {
   state.filter = els.filter.value;
   refreshView();
+  recomputeDerived();
+  renderDerived();
   renderStatus();
 });
 els.sortMode.addEventListener("change", refreshView);
@@ -777,6 +1216,21 @@ els.deleteRow.addEventListener("click", deleteRow);
 els.deleteCol.addEventListener("click", deleteColumn);
 els.undo.addEventListener("click", undo);
 els.applySource.addEventListener("click", applySource);
+els.exportCalc.addEventListener("change", () => {
+  state.includeCalculatedInExport = els.exportCalc.checked;
+  renderStatus();
+});
+els.summaryColumn.addEventListener("change", () => { recomputeDerived(); renderDerived(); });
+els.summaryScope.addEventListener("change", () => { recomputeDerived(); renderDerived(); });
+els.chartType.addEventListener("change", () => { recomputeDerived(); renderDerived(); });
+els.chartY.addEventListener("change", () => { recomputeDerived(); renderDerived(); });
+els.chartLabel.addEventListener("change", () => { recomputeDerived(); renderDerived(); });
+els.chartScope.addEventListener("change", () => { recomputeDerived(); renderDerived(); });
+els.calcAdd.addEventListener("click", () => {
+  const result = addCalculatedColumn(els.calcName.value, els.calcExpression.value);
+  if (!result.ok) els.calcStatus.textContent = result.error.message;
+});
 
 renderSource();
 renderStatus();
+renderDerived();
