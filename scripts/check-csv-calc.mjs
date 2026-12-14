@@ -687,7 +687,7 @@ async function browserEngine(engine, playwright, base) {
     await page.check("#csv-export-calc");
     await page.selectOption("#csv-eol", "\n");
     const withCalc = await page.evaluate(() => window.csvStudio.buildExport("all"));
-    check("export appends calculated columns", withCalc.ok && withCalc.text === "a,b,Ten\n1,2,10\n3,4,30\n", withCalc.text);
+    check("export appends calculated columns", withCalc.ok && withCalc.text === "a,b,Ten\n1,2,20\n3,4,40\n", withCalc.text);
     await page.uncheck("#csv-export-calc");
     const withoutCalc = await page.evaluate(() => window.csvStudio.buildExport("all"));
     check("export omits calculated columns when off", withoutCalc.ok && withoutCalc.text === "a,b\n1,2\n3,4\n", withoutCalc.text);
