@@ -26,6 +26,8 @@ powershell -NoProfile -File scripts/vibe-coder.ps1 -Repo C:\path\to\worktree `
     -EvidenceDir C:\path\to\evidence
 ```
 
+The shared `mistral-cli` user-level skill documents the full Vibe contract: model ids and aliases, thinking levels, headless limits, tool gating, approval policy, export evidence, resume, and Windows/WSL invocation. The two scripts above are the project's tested adapters; the skill is the general reference for other tasks.
+
 
 The Architect owns technical direction, phase reviews, and the SysML project model. The Auditor owns the scope and model conformance review. The coders own the implementation handoff. QA owns independent behavioral evidence. Use distinct model families for independent roles, even if multiple providers package the same model. Record the actual provider/model in the evidence. Catalog visibility can vary by connection and entitlement. Use `/models` to resolve an eligible alternative and change the affected entry in `opencode.json` for your run.
 
