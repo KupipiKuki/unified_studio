@@ -97,6 +97,9 @@ await run("CSV-PARSE-01", "Quoted delimiters, multiline cells, doubled quotes, a
     assert(eq(r.table.rows[2], ["3", inner, "30"]), `${label}: multiline field ${JSON.stringify(r.table.rows[2])}`);
     assert(r.table.rows[0][1] === 'He said "hi"', `${label}: doubled quote ${JSON.stringify(r.table.rows[0])}`);
   }
+  const crlfFixture = core.parseDelimited(await fixtureText("crlf.csv"));
+  assert(crlfFixture.ok && crlfFixture.table.eol === "\r\n", JSON.stringify(crlfFixture.error || crlfFixture.table.eol));
+  assert(eq(crlfFixture.table.rows, [["1", "ann"], ["2", "bob"]]) && crlfFixture.table.rows.length === 2, JSON.stringify(crlfFixture.table.rows));
 });
 
 await run("CSV-PARSE-02", "Ragged rows preserve every field, are flagged, and round-trip", async () => {
@@ -147,6 +150,11 @@ await run("CSV-PARSE-05", "Four delimiters, header on and off", async () => {
   for (const r of [tab, pipe, comma]) assert(r.ok && eq(r.table.header, ["a", "b"]), JSON.stringify(r));
   const noHeader = core.parseDelimited(await fixtureText("headerless.csv"), { header: false });
   assert(noHeader.ok && noHeader.table.header === null && eq(noHeader.table.rows, [["1", "2"], ["3", "4"]]), JSON.stringify(noHeader));
+  const empty = await fixtureText("empty.csv");
+  const emptyOn = core.parseDelimited(empty);
+  const emptyOff = core.parseDelimited(empty, { header: false });
+  assert(emptyOn.ok && eq(emptyOn.table.header, []) && emptyOn.table.rows.length === 0 && eq(emptyOn.table.ragged, []), JSON.stringify(emptyOn));
+  assert(emptyOff.ok && emptyOff.table.header === null && emptyOff.table.rows.length === 0, JSON.stringify(emptyOff));
 });
 
 // ---------- encoding ----------
@@ -436,6 +444,8 @@ async function browserEngine(engine, playwright, base) {
     }
     const edited21 = await page.evaluate(() => window.csvStudio.getState());
     check("twenty-one edits committed", edited21.table.rows[0][0] === "u21", edited21.table.rows[0][0]);
+    const sourceAfterEdit = await page.locator("#csv-source").inputValue();
+    check("cell edit refreshes the source view", sourceAfterEdit.includes("u21"), sourceAfterEdit.split("\n")[1]);
     for (let n = 0; n < 21; n++) await page.click("#csv-undo");
     const undone = await page.evaluate(() => window.csvStudio.getState());
     check("twenty-one undos restore the original cell", undone.table.rows[0][0] === "ann", undone.table.rows[0][0]);
@@ -529,14 +539,21 @@ if (!opt.browser) {
           return r;
         });
       }
-      // Undo depth and structural undo are proven inside each engine run; record them from the Chromium result.
-      const chromium = report.checks.find((c) => c.id === "CSV-BRW-01");
-      if (chromium && chromium.status === "pass") {
-        const undoRows = chromium.detail.assertions.filter((a) => /undo/i.test(a.name));
-        const allOk = undoRows.length >= 6 && undoRows.every((a) => a.ok);
-        row("CSV-UNDO-01", "Twenty-one edits, structural edits, and a filtered view all undo", allOk ? "pass" : "fail", { assertions: undoRows });
+      // Undo depth and structural undo are proven inside each engine run; require both engines.
+      const rowsToUndo = ["CSV-BRW-01", "CSV-BRW-02"].map((id) => report.checks.find((c) => c.id === id));
+      const undoRuns = rowsToUndo.map((c) => c && c.status === "pass"
+        ? (c.detail.assertions || []).filter((a) => /undo/i.test(a.name))
+        : null);
+      const allOk = undoRuns.every((r) => r && r.length >= 6 && r.every((a) => a.ok));
+      if (allOk) {
+        row("CSV-UNDO-01", "Twenty-one edits, structural edits, and a filtered view all undo in both engines", "pass",
+          { chromium: undoRuns[0], firefox: undoRuns[1] });
+      } else if (rowsToUndo.some((c) => c && c.status === "fail")) {
+        row("CSV-UNDO-01", "Twenty-one edits, structural edits, and a filtered view all undo in both engines", "fail",
+          { chromium: undoRuns[0], firefox: undoRuns[1] });
       } else {
-        skip("CSV-UNDO-01", "Twenty-one edits, structural edits, and a filtered view all undo", "Chromium row did not pass");
+        skip("CSV-UNDO-01", "Twenty-one edits, structural edits, and a filtered view all undo in both engines",
+          "an engine did not run");
       }
     });
   }
