@@ -75,8 +75,9 @@ const fixtureBytes = async (name) => new Uint8Array(await read(`scripts/fixtures
 await run("CSV-SELF-01", "Battery self-check: tracked, clean tree, recorded hashes", async () => {
   const tracked = git(["ls-files", "scripts/check-csv.mjs"]).length > 0;
   const status = git(["status", "--porcelain", "-uall"]);
+  report.candidate.clean = status === "";
   assert(tracked, "scripts/check-csv.mjs is not tracked");
-  assert(status === "", `worktree is not clean:\n${status}`);
+  assert(report.candidate.clean, `worktree is not clean:\n${status}`);
   const fixtures = (await readdir(path.join(root, "scripts/fixtures/csv"))).sort();
   for (const f of fixtures) report.fixtures[f] = sha(await read(`scripts/fixtures/csv/${f}`));
   const files = {};
