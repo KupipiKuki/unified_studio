@@ -117,6 +117,9 @@ await run("CSV-SELF-02", "Battery self-check: tracked, clean tree, hashes, incre
   }
   const inc1 = JSON.parse(await readFile(path.join(inc1Out, "csv-report.json"), "utf8"));
   assert(inc1.summary.fail === 0, `increment-1 battery reported ${inc1.summary.fail} failure(s)`);
+  if (opt.browser && opt["playwright-module"]) {
+    assert(inc1.summary.unrun === 0, `increment-1 battery reported ${inc1.summary.unrun} unrun row(s) in browser mode`);
+  }
   assert(inc1.candidate.head === report.candidate.head, `increment-1 battery ran at ${inc1.candidate.head}`);
 
   return {
@@ -157,6 +160,18 @@ await run("CSV-SUM-01", "Column summaries separate blank, numeric, and text in b
   assert(missing.sum === "3" && missing.mean === "3" && missing.min === "3" && missing.max === "3",
     `ragged aggregate ${JSON.stringify([missing.sum, missing.mean])}`);
 
+  // A numeric-pattern cell outside the accepted decimal bounds cannot join an
+  // exact aggregate, so it counts as nonNumeric and never inflates the divisor.
+  const ranged = { header: ["v"], rows: [["1"], ["1e-21"], [""], ["2"]] };
+  const mixedRange = c.summarizeColumn(ranged, 0, { scope: "all" });
+  assert(mixedRange.count === 4 && mixedRange.blank === 1 && mixedRange.numeric === 2 && mixedRange.nonNumeric === 1,
+    `out-of-bounds cell counts as nonNumeric: ${JSON.stringify(mixedRange)}`);
+  assert(mixedRange.sum === "3" && mixedRange.mean === "1.5" && mixedRange.blank + mixedRange.numeric + mixedRange.nonNumeric === 4,
+    `mean must divide by the aggregated count: ${JSON.stringify([mixedRange.sum, mixedRange.mean])}`);
+  const allRanged = c.summarizeColumn({ header: ["v"], rows: [["1e-21"]] }, 0, { scope: "all" });
+  assert(allRanged.numeric === 0 && allRanged.nonNumeric === 1 && allRanged.sum === "" && allRanged.mean === "",
+    `a column of out-of-range cells has no aggregate: ${JSON.stringify(allRanged)}`);
+
   return { all, note, visible, missing };
 });
 
@@ -193,6 +208,13 @@ await run("CSV-CALC-01", "Precedence, parentheses, unary, functions, duplicate h
   const duplicates = await parseFixture("duplicates.csv");
   assert(at("[Name] + [Name (2)] * [Name (3)]", duplicates, 0) === "7", "duplicate headers resolve by display name");
   assert(at("[Name] + [Name (2)] * [Name (3)]", duplicates, 1) === "34", "duplicate headers second row");
+
+  // `if` evaluates only the taken branch, so an untaken branch cannot raise.
+  const lazy = c.evaluateColumnDefinition("if(1 = 1, 5, 1 / 0)", mixed);
+  assert(lazy.ok && lazy.values.every((v) => v === "5") && lazy.errorCount === 0,
+    `untaken if branch must not evaluate: ${JSON.stringify(lazy)}`);
+  const lazyRow = c.evaluateColumnDefinition("if([load] = 0, 0, 10 / [load])", mixed);
+  assert(lazyRow.ok && lazyRow.values[0] === "0.1", `if with a division in the untaken branch: ${JSON.stringify(lazyRow.values.slice(0, 2))}`);
 
   const bad = [
     ["", "#SYNTAX!"], ["1 +", "#SYNTAX!"], ["", "#SYNTAX!"], ["[nope] + 1", "#NAME?"],
@@ -248,6 +270,13 @@ await run("CSV-CALC-02", "Per-row error codes, definition errors, and row isolat
   const syntax = c.evaluateColumnDefinition("2 *", mixed);
   assert(!syntax.ok && syntax.code === "#SYNTAX!" && typeof syntax.offset === "number",
     `syntax definition ${JSON.stringify(syntax)}`);
+
+  // An out-of-bounds literal is a range problem, not a silent zero.
+  const bigLiteral = c.evaluateColumnDefinition("1" + "0".repeat(40) + " + 1", mixed);
+  assert(bigLiteral.ok && bigLiteral.values.every((v) => v === "#RANGE!") && bigLiteral.errorCount === mixed.rows.length,
+    `out-of-bounds literal must be #RANGE! on every row: ${JSON.stringify(bigLiteral).slice(0, 200)}`);
+  const tenToNine = c.evaluateColumnDefinition("1e9", mixed);
+  assert(!tenToNine.ok && tenToNine.code === "#SYNTAX!", `exponent literal is a syntax error: ${JSON.stringify(tenToNine)}`);
 
   return { doubled: doubled.values, bounded: bounded.values };
 });
@@ -457,6 +486,13 @@ await run("CSV-EXP-02", "Calculated columns append in order, markers verbatim, s
   ]);
   assert(eq(two.header.slice(-2), ["Double", "Plus"]), `definition order ${JSON.stringify(two.header)}`);
   assert(two.rows[0].slice(-2).join("|") === "14|8", `appended values ${JSON.stringify(two.rows[0])}`);
+
+  // A definition that failed to parse has no values, so it contributes no column.
+  assert(eq(c.appendCalculatedColumns(changed, []).header, changed.header), "no definitions appends nothing");
+  const usable = [{ name: "Double", values }].filter(() => true);
+  const withFailed = c.appendCalculatedColumns(changed, usable);
+  assert(eq(withFailed.header.slice(-1), ["Double"]) && withFailed.header.length === changed.header.length + 1,
+    `only usable definitions append: ${JSON.stringify(withFailed.header)}`);
 
   return { text: all.text.split("\n").slice(0, 3) };
 });
@@ -716,6 +752,32 @@ async function browserEngine(engine, playwright, base) {
     const badStatus = await page.locator("#csv-calc-status").innerText();
     check("definition error names the column", /Bad/.test(badStatus), badStatus);
     check("definition error is recorded", badState.some((c) => c.name === "Bad" && c.error && c.error.code === "#NAME?"), badState);
+
+    // a failed definition contributes no exported column; the good one still does
+    await page.check("#csv-export-calc");
+    const withBad = await page.evaluate(() => window.csvStudio.buildExport("all"));
+    check("a failed definition adds no export column", withBad.ok && withBad.text === "a,b,Ten\n1,2,20\n3,4,40\n", withBad.ok ? withBad.text : withBad.error);
+
+    // encoding failure names the cell even when calculated columns are appended
+    await page.evaluate(() => window.csvStudio.loadText("name,x\nraw,漢\n", { delimiter: ",", header: true }));
+    await page.fill("#csv-calc-name", "Ten");
+    await page.fill("#csv-calc-expression", "1");
+    await page.click("#csv-calc-add");
+    await page.selectOption("#csv-export-encoding", "windows-1252");
+    const refused = await page.evaluate(() => window.csvStudio.buildExport("all"));
+    check("unmappable export still fails closed", refused.ok === false && refused.error.code === "unmappable", refused.ok ? "exported" : refused.error.code);
+    let downloadedDuringFailure = false;
+    const onDownload = () => { downloadedDuringFailure = true; };
+    page.on("download", onDownload);
+    await page.click("#csv-export");
+    await page.waitForTimeout(500);
+    page.off("download", onDownload);
+    const failureText = await page.locator("#csv-error").innerText();
+    check("unmappable export names the cell with calculated columns on",
+      /row 2, column 2/.test(failureText) && failureText.includes("漢"), failureText);
+    check("unmappable export downloads nothing", downloadedDuringFailure === false, downloadedDuringFailure);
+    await page.selectOption("#csv-export-encoding", "utf-8");
+    await page.uncheck("#csv-export-calc");
 
     check("no page errors", errors.length === 0, errors);
     return result;
