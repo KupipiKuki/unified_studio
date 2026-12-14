@@ -1,6 +1,6 @@
 // csv-ui.js — CSV workbench UI: toolbar, editable grid, source view.
 // All state is in memory; every table change re-renders both views.
-// All cell values are inserted as text (input.value / textContent), never HTML.
+// All cell values are inserted as text (element.value / textContent), never HTML.
 
 import * as core from "./csv-core.js";
 
@@ -164,9 +164,9 @@ function buildBody(width) {
     tr.dataset.rowIndex = String(rowIndex);
     for (let c = 0; c < width; c++) {
       const td = document.createElement("td");
-      const input = document.createElement("input");
-      input.type = "text";
+      const input = document.createElement("textarea");
       input.className = "cell-input";
+      input.rows = 1;
       // Pad short rows for display only; stored records stay ragged.
       input.value = row[c] == null ? "" : row[c];
       input.dataset.rowIndex = String(rowIndex);
@@ -188,6 +188,7 @@ function renderTable() {
   const width = displayWidth();
   els.table.appendChild(buildHeaderRow(width));
   els.table.appendChild(buildBody(width));
+  for (const cell of els.table.querySelectorAll("textarea.cell-input")) growCell(cell);
 }
 
 function renderTableBody() {
@@ -198,6 +199,12 @@ function renderTableBody() {
   } else if (state.table) {
     els.table.appendChild(fresh);
   }
+  for (const cell of fresh.querySelectorAll("textarea.cell-input")) growCell(cell);
+}
+
+function growCell(cell) {
+  cell.style.height = "auto";
+  cell.style.height = cell.scrollHeight + "px";
 }
 
 function renderSource() {
@@ -312,7 +319,7 @@ function undo() {
 
 function findCellInput(rowIndex, columnIndex) {
   return els.table.querySelector(
-    'td input.cell-input[data-row-index="' + rowIndex + '"][data-column-index="' + columnIndex + '"]');
+    'td textarea.cell-input[data-row-index="' + rowIndex + '"][data-column-index="' + columnIndex + '"]');
 }
 
 function highlightSelection() {
@@ -382,6 +389,7 @@ function attachCellListeners(input) {
     }
   });
   input.addEventListener("change", () => commitCell(input));
+  input.addEventListener("input", () => growCell(input));
   input.addEventListener("keydown", (event) => {
     if (!state.table) return;
     switch (event.key) {
@@ -406,9 +414,14 @@ function attachCellListeners(input) {
         }
         break;
       case "Enter":
-        event.preventDefault();
-        commitCell(input);
-        moveSelection(1, 0);
+        if (event.shiftKey) {
+          // Let the textarea insert the newline, then keep the cell visible.
+          requestAnimationFrame(() => growCell(input));
+        } else {
+          event.preventDefault();
+          commitCell(input);
+          moveSelection(1, 0);
+        }
         break;
       case "Tab":
         event.preventDefault();

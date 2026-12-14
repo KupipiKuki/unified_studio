@@ -15,7 +15,8 @@
   #csv-table thead th { background: #f0f0f0; }
   #csv-table th.adjusted { font-style: italic; }
   #csv-table td.selected { outline: 2px solid #0b57d0; outline-offset: -2px; }
-  #csv-table input { border: none; background: transparent; font: inherit; width: 100%; box-sizing: border-box; }
+  #csv-table input, #csv-table textarea.cell-input { border: none; background: transparent; font: inherit; width: 100%; box-sizing: border-box; }
+  #csv-table textarea.cell-input { display: block; resize: none; overflow: hidden; min-height: 1em; }
   #csv-table .col-filter { border: 1px solid #ccc; font-weight: normal; }
   .sort-arrow { margin-left: 4px; }
   #csv-source { width: 100%; min-height: 160px; margin-top: 8px; box-sizing: border-box; font-family: ui-monospace, Consolas, monospace; white-space: pre; }
