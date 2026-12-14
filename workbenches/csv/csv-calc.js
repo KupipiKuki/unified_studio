@@ -10,8 +10,8 @@
 //     for pixel geometry and tick scaling inside `prepareChart`.
 //   - Accepted decimal text: a plain decimal (`123`, `-0.5`, `.5`, `+7.`), or
 //     exponent form (`1e3`, `2.5E-4`) whose expanded decimal scale is at most
-//     20 with at most 40 significant digits; plain decimals have no such
-//     limit. Output is canonical: no exponent, no leading "+", no trailing
+//     20 with at most 40 significant digits; those bounds apply to every
+//     accepted decimal, plain or exponent form. Output is canonical: no exponent, no leading "+", no trailing
 //     fractional zeros, "0.5" not ".5", "-0.5" for negatives, "0" for zero.
 //   - Every fallible call returns an object with `ok`; user input never
 //     throws. Row markers (#MISSING!, #VALUE!, #DIV/0!, #RANGE!) and
@@ -69,7 +69,7 @@ function parseDecimalValue(text) {
   if (eMatch === null) {
     const p = parsePlainDecimal(t);
     if (p === null) return { invalid: true };
-    const significant = (p.int + p.frac).replace(/^0+(?=\d)/, "").replace(/0+$/, "") || "0";
+    const significant = (p.int + p.frac).replace(/^0+(?=\d)/, "") || "0";
     if (significant.length > MAX_SIGNIFICANT_DIGITS) return { range: true };
     if (p.frac.length > MAX_EXPANDED_SCALE) return { range: true };
     return makeRep(p.neg, p.int + p.frac, p.frac.length);
@@ -387,8 +387,9 @@ function resolveScope(options, rowCount) {
 /**
  * Summary of one column over a scope. `count` is the number of rows in scope;
  * a cell is blank when the column index is beyond the row's fields or the text
- * is empty after trimming; numeric per isNumericText; anything else
- * nonNumeric. sum/mean/min/max are canonical decimal strings, all "" when
+ * is empty after trimming; numeric per isNumericText within the accepted
+ * decimal bounds (an out-of-bounds numeric-pattern cell is nonNumeric);
+ * anything else nonNumeric. sum/mean/min/max are canonical decimal strings, all "" when
  * numeric is 0. Scope "visible" uses visibleRowIndexes in the given order.
  *
  * @param {{ header: string[] | null, rows: string[][] }} table
@@ -426,9 +427,12 @@ export function summarizeColumn(table, columnIndex, options = {}) {
       nonNumeric += 1;
       continue;
     }
-    numeric += 1;
     const rep = parseDecimalValue(cell);
-    if (rep.invalid || rep.range) continue;
+    if (rep.invalid || rep.range) {
+      nonNumeric += 1;
+      continue;
+    }
+    numeric += 1;
     if (sumRep === null) sumRep = rep;
     else sumRep = addReps(sumRep, rep);
     if (minRep === null || compareReps(rep, minRep) < 0) minRep = rep;
@@ -510,8 +514,7 @@ function tokenizeExpression(source) {
           offset: i,
         };
       }
-      const value = formatDec(text);
-      tokens.push({ type: "num", text, value: value === null ? "0" : value, offset: i });
+      tokens.push({ type: "num", text, offset: i });
       i += text.length;
       continue;
     }
@@ -611,7 +614,7 @@ function parsePrimary(state) {
   if (tok === null) return { error: syntaxError(state, "Unexpected end of expression.", null) };
   if (tok.type === "num") {
     state.pos += 1;
-    return { ast: { kind: "num", value: tok.value } };
+    return { ast: { kind: "num", text: tok.text } };
   }
   if (tok.type === "ref") {
     state.pos += 1;
@@ -764,7 +767,16 @@ export function parseExpression(source, headers) {
 
 function evalNode(node, table, rowIndex) {
   if (node.kind === "num") {
-    return { ok: true, value: node.value };
+    const rep = parseDecimalValue(node.text);
+    if (rep.invalid || rep.range) {
+      const literal = node.text.length > MAX_SIGNIFICANT_DIGITS ? node.text.slice(0, MAX_SIGNIFICANT_DIGITS) : node.text;
+      return {
+        ok: false,
+        code: "#RANGE!",
+        message: 'Numeric literal "' + literal + '" is outside the accepted decimal range.',
+      };
+    }
+    return { ok: true, value: canonicalFromRep(rep) };
   }
   if (node.kind === "ref") {
     const rows = table && Array.isArray(table.rows) ? table.rows : [];
