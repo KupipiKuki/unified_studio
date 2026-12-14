@@ -26,7 +26,7 @@ Out of scope: text-valued calculated columns and string functions, cross-column 
 1. **Base preserved.** Increment 1 behavior and the increment-1 battery are unchanged. The phase must pass both batteries at its head.
 2. **Raw data untouched.** Summaries, calculated columns, and charts are derived views. They never mutate `table.rows`, `table.header`, `table.ragged`, the source text, or export-all order.
 3. **Numeric definition.** A cell is numeric only when its exact stored text matches `/^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$/`. Nothing is trimmed or coerced in storage. Blank means a missing cell (index beyond the row) or text that is empty after whitespace. Non-numeric is anything neither blank nor numeric.
-4. **Exact decimal arithmetic.** `+`, `-`, `*`, comparison, `abs`, `min`, `max`, and aggregate sums are exact decimal operations: no binary floating point in any result. Division, mean, and `round` produce at most 12 fractional digits, rounded half-up. Numeric literals in expressions are plain decimal (no exponent). A referenced cell using exponent notation is accepted when its decimal scale is at most 20 and it has at most 40 significant digits; otherwise that row reports `#RANGE!`. Results are formatted without exponent, without a leading `+`, without trailing fractional zeros, and with a single `0` before a bare decimal point.
+4. **Exact decimal arithmetic.** `+`, `-`, `*`, comparison, `abs`, `min`, `max`, and aggregate sums are exact decimal operations: no binary floating point in any result. Division, mean, and `round` produce at most 12 fractional digits, rounded half-up. Numeric literals in expressions are plain decimal (no exponent). Any accepted decimal text - a referenced cell, a literal, or a value passed to the module - is accepted only when its expanded decimal scale is at most 20 and it has at most 40 significant digits; otherwise that row reports `#RANGE!` and `formatDec` returns `null`. Results are formatted without exponent, without a leading `+`, without trailing fractional zeros, and with a single `0` before a bare decimal point.
 5. **Summaries.** For the selected column and an explicit scope (`all` rows or `visible` rows, filter and sort applied), report: `count` (rows in scope), `blank`, `numeric`, `nonNumeric`, `sum`, `mean`, `min`, `max`. `sum`, `mean`, `min`, and `max` are decimal strings; when `numeric` is 0 they are empty, not `0`. Counts always agree: `blank + numeric + nonNumeric = count`.
 6. **Expression grammar.** A small numeric grammar with column references by displayed header:
 
@@ -56,7 +56,7 @@ Out of scope: text-valued calculated columns and string functions, cross-column 
 
 `workbenches/csv/csv-calc.js` is an ES module with no dependencies, no DOM, and no module-level mutable state, matching `csv-core.js` in style. Values cross the API as **decimal strings**, never numbers. Every fallible call returns an object with `ok`.
 
-Every decimal function accepts any accepted decimal text: a plain decimal, or exponent form whose expanded scale is at most 20 with at most 40 significant digits. Out-of-bounds input returns `{ ok:false, code:"#RANGE!" }` from arithmetic and `null` from `formatDec`.
+Every decimal function accepts any accepted decimal text: a plain decimal or exponent form whose expanded scale is at most 20 and which has at most 40 significant digits. Out-of-bounds input returns `{ ok:false, code:"#RANGE!" }` from arithmetic and `null` from `formatDec`.
 
 ```js
 export function isBlankText(text)              // null/undefined/""/whitespace only -> boolean
