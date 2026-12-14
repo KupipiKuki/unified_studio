@@ -620,6 +620,10 @@ function applySource() {
   const parse = parseWithControls(els.source.value, {});
   if (!parse.ok) {
     statusNotApplied("edit", parse.error);
+    // Keep the retained table; restore the source view to the last good
+    // serialization so the failed draft does not linger in the textarea.
+    renderSource();
+    if (state.selected) applySourceSelection(state.selected.rowIndex, state.selected.columnIndex);
     return;
   }
   adoptTable(parse.table, { reset: false });
