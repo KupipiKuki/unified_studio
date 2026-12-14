@@ -207,13 +207,20 @@ function growCell(cell) {
   cell.style.height = cell.scrollHeight + "px";
 }
 
+function sourceSerialization() {
+  const c = currentControls();
+  // The textarea normalizes CRLF to LF, so the source view is LF-only and all
+  // offsets are measured against the LF text. The export EOL control applies
+  // to exported bytes only, not to this view.
+  return core.serializeDelimited(state.table, { delimiter: c.delimiter, eol: "\n", header: c.header });
+}
+
 function renderSource() {
   if (!state.table) {
     state.sourceText = "";
     state.sourceOffsets = [];
   } else {
-    const c = currentControls();
-    const result = core.serializeDelimited(state.table, { delimiter: c.delimiter, eol: c.eol, header: c.header });
+    const result = sourceSerialization();
     if (result.ok) {
       state.sourceText = result.text;
       state.sourceOffsets = result.offsets;
@@ -733,9 +740,8 @@ function getState() {
 }
 
 function serializeSource() {
-  const c = currentControls();
   const table = state.table ? state.table : { header: null, rows: [] };
-  const result = core.serializeDelimited(table, { delimiter: c.delimiter, eol: c.eol, header: c.header });
+  const result = sourceSerialization();
   if (!result.ok) return { ok: false, error: result.error };
   return { ok: true, text: result.text, offsets: result.offsets };
 }
