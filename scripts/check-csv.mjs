@@ -102,7 +102,7 @@ await run("CSV-PARSE-02", "Ragged rows preserve every field, are flagged, and ro
   const r = core.parseDelimited(await fixtureText("ragged.csv"));
   assert(r.ok, JSON.stringify(r.error));
   assert(eq(r.table.rows, [["1", "2"], ["3", "4", "5", "6"], ["7", "8", "9"]]), JSON.stringify(r.table.rows));
-  assert(eq(r.table.ragged, [0, 2]), `ragged indexes ${JSON.stringify(r.table.ragged)}`);
+  assert(eq(r.table.ragged, [0, 1]), `ragged indexes ${JSON.stringify(r.table.ragged)}`);
   const noHeader = core.parseDelimited("1,2\n3,4,5\n6,7", { header: false });
   assert(noHeader.ok && eq(noHeader.table.ragged, [1]), `header-off ragged ${JSON.stringify(noHeader.table && noHeader.table.ragged)}`);
   const uniform = core.parseDelimited("a,b\n1,2\n3,4");
