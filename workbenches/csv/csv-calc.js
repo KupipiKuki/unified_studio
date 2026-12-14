@@ -77,10 +77,13 @@ function parseDecimalValue(text) {
   const mant = parsePlainDecimal(t.slice(0, eMatch.index));
   if (mant === null) return { invalid: true };
   const exp = Number(t.slice(eMatch.index + 1));
-  let digits = mant.int + mant.frac;
+  let digits = (mant.int + mant.frac).replace(/^0+(?=\d)/, "") || "0";
   let scale = mant.frac.length - exp;
-  const significant = digits.replace(/^0+(?=\d)/, "").replace(/0+$/, "") || "0";
-  if (significant.length > MAX_SIGNIFICANT_DIGITS) return { range: true };
+  // Bound the expansion before building any digit string: a negative scale
+  // appends -scale zeros to the right, so a huge exponent must not reach
+  // "0".repeat, and trailing zeros count toward the significant-digit bound.
+  if (!Number.isFinite(scale)) return { range: true };
+  if (digits.length + Math.max(-scale, 0) > MAX_SIGNIFICANT_DIGITS) return { range: true };
   if (scale > MAX_EXPANDED_SCALE) return { range: true };
   if (scale < 0) {
     digits += "0".repeat(-scale);

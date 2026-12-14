@@ -351,8 +351,14 @@ await run("CSV-CALC-04", "Exact decimal arithmetic, half-up rounding, and range 
   assert(c.formatDec("007") === "7", "leading zeros");
   assert(c.formatDec("-0") === "0", "negative zero");
   assert(c.formatDec("1e-21") === null, "out-of-bounds scale is not formattable");
-  assert(c.formatDec("1".repeat(41)) === null, "out-of-bounds significant digits");
-  assert(c.addDec("1e-21", "1").ok === false && c.addDec("1e-21", "1").code === "#RANGE!",
+  assert(c.formatDec("1" + "0".repeat(40)) === null, "41-digit magnitude is not formattable");
+  assert(c.formatDec("1e40") === null, "an exponent expanding past 40 digits is not formattable");
+  assert((c.formatDec("1e39") || "").length === 40, "an exponent expanding to exactly 40 digits is formattable");
+  assert(c.formatDec("1.5e2") === "150", "a small positive exponent expands exactly");
+  assert((c.formatDec("1e-20") || "").length === 22, "a scale of 20 is formattable");
+  assert(c.formatDec("1e999999999") === null, "an absurd exponent is out of range, not an allocation");
+  assert(c.formatDec("1e" + "9".repeat(400)) === null, "an infinite exponent is out of range, not a throw");
+  assert(c.addDec("1" + "0".repeat(41), "1").ok === false && c.addDec("1e40", "0").code === "#RANGE!",
     "out-of-bounds arithmetic fails closed");
 
   assert(c.classifyCell("") === "blank" && c.classifyCell("   ") === "blank" && c.classifyCell("0") === "numeric" &&
