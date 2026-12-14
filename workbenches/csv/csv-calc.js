@@ -59,7 +59,7 @@ function parsePlainDecimal(t) {
 
 // Parse accepted decimal text, or report why it is not accepted:
 // { invalid: true } for text outside the numeric pattern, { range: true } for
-// exponent form beyond the expanded scale / significant-digit bounds.
+// text beyond the expanded scale / significant-digit bounds.
 function parseDecimalValue(text) {
   if (typeof text !== "string" || !NUMERIC_RE.test(text)) {
     return { invalid: true };
@@ -69,6 +69,9 @@ function parseDecimalValue(text) {
   if (eMatch === null) {
     const p = parsePlainDecimal(t);
     if (p === null) return { invalid: true };
+    const significant = (p.int + p.frac).replace(/^0+(?=\d)/, "").replace(/0+$/, "") || "0";
+    if (significant.length > MAX_SIGNIFICANT_DIGITS) return { range: true };
+    if (p.frac.length > MAX_EXPANDED_SCALE) return { range: true };
     return makeRep(p.neg, p.int + p.frac, p.frac.length);
   }
   const mant = parsePlainDecimal(t.slice(0, eMatch.index));
