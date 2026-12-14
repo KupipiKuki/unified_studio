@@ -321,7 +321,7 @@ async function browserEngine(engine, playwright, base) {
       return { r, state: window.csvStudio.getState() };
     }, quoted);
     check("quoted load", loaded.r.ok && loaded.state.table.rows[2][1] === "line one\nline two", loaded.r.error);
-    const cellValue = await page.locator('input[data-row-index="2"][data-column-index="1"]').inputValue();
+    const cellValue = await page.locator('[data-row-index="2"][data-column-index="1"]').inputValue();
     check("multiline cell displays the exact value", cellValue === "line one\nline two", cellValue);
     const source = await page.locator("#csv-source").inputValue();
     check("source shows the quoted field", source.includes('"line one\nline two"'), source.slice(0, 120));
@@ -346,7 +346,7 @@ async function browserEngine(engine, playwright, base) {
     // ragged padding vs storage
     const rag = await page.evaluate((t) => { window.csvStudio.loadText(t, { delimiter: ",", header: true }); return window.csvStudio.getState(); }, ragged);
     check("ragged storage stays ragged", JSON.stringify(rag.table.rows.map((r) => r.length)) === JSON.stringify([2, 4, 3]), rag.table.rows.map((r) => r.length));
-    const padded = await page.locator('tr[data-row-index="0"] input').count();
+    const padded = await page.locator('tr[data-row-index="0"] textarea').count();
     check("ragged view pads to the widest row", padded === 4, padded);
 
     // filter
@@ -397,7 +397,7 @@ async function browserEngine(engine, playwright, base) {
     check("malformed reports unapplied", /not applied/i.test(statusText), statusText);
 
     // undo
-    const undoCell = page.locator('input[data-row-index="0"][data-column-index="0"]');
+    const undoCell = page.locator('[data-row-index="0"][data-column-index="0"]');
     await undoCell.fill("zzz");
     await page.keyboard.press("Tab");
     const edited = await page.evaluate(() => window.csvStudio.getState());
