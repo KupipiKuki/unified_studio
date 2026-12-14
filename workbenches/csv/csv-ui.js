@@ -685,7 +685,11 @@ function setCalculatedColumnName(index, rawName) {
   if (name === "") {
     return { ok: false, error: { code: "#VALUE!", message: "Name must not be empty." } };
   }
-  def.name = calc.makeUniqueName(name, calculatedNames(index));
+  const taken = core.displayHeaders(displayTable()).concat(calculatedNames(index));
+  if (taken.indexOf(name) !== -1) {
+    return { ok: false, error: { code: "#VALUE!", message: name + " is already used by a column." } };
+  }
+  def.name = name;
   recomputeDerived();
   renderDerived();
   return { ok: true, name: def.name };

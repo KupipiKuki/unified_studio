@@ -116,6 +116,8 @@ getState()                             // adds calculatedColumns, summary, chart
 buildExport(scope)                     // appends calculated columns when the checkbox is on
 ```
 
+A calculated name is unique against the display headers and the other calculated names. `addCalculatedColumn` uniquifies silently (`a` becomes `a (2)`, a duplicate `X` becomes `X (2)`). `setCalculatedColumnName` rejects an empty name or a colliding one with `error.code === "#VALUE!"` and leaves both the name and the rendered header unchanged; renaming a column to its own current name succeeds.
+
 Required new element ids: `csv-summary-column`, `csv-summary-scope`, `csv-summary`, `csv-calc-name`, `csv-calc-expression`, `csv-calc-add`, `csv-calc-list`, `csv-calc-status`, `csv-chart-type`, `csv-chart-y`, `csv-chart-label`, `csv-chart-scope`, `csv-chart`, `csv-chart-table`, `csv-chart-status`, `csv-export-calc`. Calculated headers render as `th[data-calc-column]` and values as non-editable `td[data-calc-column][data-row-index]` with `textContent`, never HTML. Each definition row in `#csv-calc-list` carries a `button[data-calc-remove="<index>"]`. Select values are the numeric column indexes as strings; the label select adds a `"none"` option.
 
 A definition error keeps the definition in the list with `error: { code, message }` and empty `values`, and `#csv-calc-status` names that column. A row error puts the marker in the cell and a message naming the 1-based data row and the column into `#csv-calc-status`. Bars are `<rect>` elements inside `#csv-chart`; the line series is a `polyline` or `path.line`. `#csv-chart-table` holds one header row plus one row per plotted point. `#csv-chart` and `#csv-chart-table` are cleared when the chart refuses or plots nothing, and `#csv-chart-status` states the reason or the cap.
@@ -139,6 +141,18 @@ A definition error keeps the definition in the list with `error: { code, message
 | `CSV-BRW-04` | Firefox page behavior | Same observations in the second engine |
 
 Rows that cannot run on a host are recorded `unrun` or `blocked` with the reason and are never upgraded later.
+
+## Change-control record
+
+Two changes touch material that increment 1 froze. Both are recorded here because the accepted gate says such a change needs an explicit decision before it happens.
+
+1. **Decimal bound generalised (contract, not code frozen).** Contract item 4 originally bounded only exponent-form input. The module applied the bound to every accepted decimal, which is the safer reading and the one the field now states; `scripts/check-csv-calc.mjs` and this handoff were corrected to match. No accepted increment-1 byte changed.
+
+2. **Two narrow amendments to the accepted increment-1 battery (`scripts/check-csv.mjs`).** Both were forced by an additive module and neither weakens an existing criterion:
+   - Its closed static file map did not serve the module the page now imports, so both browser rows timed out waiting for the automation surface. The map gains exactly one entry, `/csv-calc.js`, and remains a closed list rather than a directory server.
+   - Its network assertion rejected any `http://` literal, which the SVG namespace URI necessarily is. The assertion now strips XML namespace literals and then forbids request APIs as well as URLs (`fetch(`, `XMLHttpRequest`, `sendBeacon`, `new WebSocket`, `EventSource`), so it covers more request surfaces than before while permitting a namespace identifier that issues no request.
+
+   The card states the rendered SVG is asserted end to end by the chart rows, which is the evidence the namespace exemption relies on.
 
 ## Roles
 

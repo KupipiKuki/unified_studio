@@ -636,6 +636,22 @@ async function browserEngine(engine, playwright, base) {
     await page.click("#csv-calc-add");
     const names = await page.evaluate(() => window.csvStudio.getState().calculatedColumns.map((c) => c.name));
     check("duplicate name is made unique", names.length === 2 && names[1] !== "Double", names);
+
+    // rename honours the same uniqueness rule (contract item 8)
+    const renameHeader = await page.evaluate(() => {
+      const collideHeader = window.csvStudio.setCalculatedColumnName(0, "load");
+      const collideCalc = window.csvStudio.setCalculatedColumnName(1, "Double");
+      const ownName = window.csvStudio.setCalculatedColumnName(0, "Double");
+      const renamed = window.csvStudio.setCalculatedColumnName(0, "LoadTotal");
+      const state = window.csvStudio.getState().calculatedColumns.map((c) => c.name);
+      return { collideHeader, collideCalc, ownName, renamed, state };
+    });
+    check("rename onto a display header is rejected", renameHeader.collideHeader.ok === false && renameHeader.collideHeader.error.code === "#VALUE!", renameHeader.collideHeader);
+    check("rename onto another calculated column is rejected", renameHeader.collideCalc.ok === false && renameHeader.collideCalc.error.code === "#VALUE!", renameHeader.collideCalc);
+    check("rename to its own name succeeds", renameHeader.ownName.ok === true && renameHeader.ownName.name === "Double", renameHeader.ownName);
+    check("rename to a free name succeeds", renameHeader.renamed.ok === true && renameHeader.renamed.name === "LoadTotal" && renameHeader.state[0] === "LoadTotal", renameHeader);
+    const renamedHeaderText = await page.locator('th[data-calc-column="0"]').evaluate((el) => el.textContent);
+    check("renamed header renders", renamedHeaderText === "LoadTotal", renamedHeaderText);
     await page.click('button[data-calc-remove="1"]');
     const remaining = await page.evaluate(() => window.csvStudio.getState().calculatedColumns.length);
     check("calculated column removed", remaining === 1, remaining);
