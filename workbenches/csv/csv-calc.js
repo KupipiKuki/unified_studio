@@ -10,9 +10,10 @@
 //     for pixel geometry and tick scaling inside `prepareChart`.
 //   - Accepted decimal text: a plain decimal (`123`, `-0.5`, `.5`, `+7.`), or
 //     exponent form (`1e3`, `2.5E-4`) whose expanded decimal scale is at most
-//     20 with at most 40 significant digits; those bounds apply to every
-//     accepted decimal, plain or exponent form. Output is canonical: no exponent, no leading "+", no trailing
-//     fractional zeros, "0.5" not ".5", "-0.5" for negatives, "0" for zero.
+//     20 and a magnitude of at most 40 digits after the leading zeros; those
+//     bounds apply to every accepted decimal, plain or exponent form. Output is
+//     canonical: no exponent, no leading "+", no trailing fractional zeros,
+//     "0.5" not ".5", "-0.5" for negatives, "0" for zero.
 //   - Every fallible call returns an object with `ok`; user input never
 //     throws. Row markers (#MISSING!, #VALUE!, #DIV/0!, #RANGE!) and
 //     definition errors (#SYNTAX!, #NAME?) are returned, never raised.
@@ -183,7 +184,7 @@ function outOfRangeResult() {
   return {
     ok: false,
     code: "#RANGE!",
-    message: "Decimal is outside the accepted range (expanded scale at most 20, at most 40 significant digits).",
+    message: "Decimal is outside the accepted range (expanded scale at most 20, magnitude at most 40 digits after leading zeros).",
   };
 }
 
