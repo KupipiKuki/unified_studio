@@ -7,16 +7,23 @@ The repo's default primary agent is `studio-architect`. OpenCode discovers five 
 | Role | Project agent | Default | Eligible alternatives |
 | --- | --- | --- | --- |
 | Architect | `studio-architect` | `openai/gpt-6.2-sol` | Another connected OpenAI Sol release |
-| Auditor | `studio-auditor` | `mistral/mistral-large-4` (or the Vibe bridge alias `mistral-large-4-0`) | Another connected Mistral model |
-| Primary coder and preparer | `studio-coder` | `opencode/glm-5.3-flash` | GLM 5.3 through another connected provider |
+| Auditor | `studio-auditor` | Vibe bridge `scripts/mistral-audit.ps1` with alias `mistral-large-4-0` (the `mistral/*` API is depleted) | Another connected Mistral model with quota |
+| Primary coder and preparer | `studio-coder` | `opencode/glm-5.3-flash` (OpenCode credit path) or the Vibe CLI adapter `scripts/vibe-coder.ps1` with alias `zai-glm-5-3-flash` | GLM 5.3 Flash through another provider that has quota |
 | Secondary coder | `studio-secondary-coder` | `opencode-go/qwen3.8-flash` | An unused model from the coding pool |
 | QA/QC | `studio-qaqc` | `opencode/gpt-6-luna` | A coding model that did not contribute to the candidate |
 
-The assignment above reflects the 2026-12-13 credit-based run: the OpenCode subscription quota was exhausted while credits remained, so the coder and QA roles moved to `opencode/` credit models and the secondary coder to `opencode-go/`. The Auditor can run either through the `mistral/mistral-large-4` OpenCode provider or through the read-only NCM Mistral Vibe bridge in `scripts/mistral-audit.ps1`, which drives `ncm-mistral` with the Vibe alias `mistral-large-4-0`, requires a clean checkout, and writes its receipt and scope check outside the repository. Use one path per review and record which produced the verdict.
+The assignment above reflects the 2026-12-13 credit-based run: the OpenCode subscription quota was exhausted while credits remained, so the coder and QA roles moved to `opencode/` credit models and the secondary coder to `opencode-go/`. The Vibe bridge in `scripts/mistral-audit.ps1` drives `ncm-mistral` with the Vibe alias `mistral-large-4-0`, requires a clean checkout, and writes its receipt and scope check outside the repository.
+
+The Mistral API was depleted later on 2026-12-13 while the Vibe CLI subscription still held quota, so the `mistral/*` OpenCode provider is no longer an option for review or coding work. The Auditor therefore runs through the read-only NCM Vibe bridge, which keeps its receipt and scope check outside the repository; the `mistral/mistral-large-4` entry stays in `opencode.json` as the recorded assignment but cannot dispatch until the API is restored. Use one path per review and record which produced the verdict. The primary coder therefore has two quota-backed paths: the OpenCode credit entry in `opencode.json`, and the write-capable `scripts/vibe-coder.ps1` adapter that runs a headless Vibe session on the Mistral-hosted GLM 5.3 Flash alias `zai-glm-5-3-flash`. The adapter keeps the bridge's read-only guarantees on the write side: it refuses a dirty checkout, requires the prompt file and evidence directory to stay outside the repository, enforces a path allowlist against per-file `git status --porcelain -uall` output, verifies the observed model alias and `finished` outcome, and fails closed on a violation or an empty change set. The adapter never edits files itself, so the recorded model and the changed paths come from the same run. Record which path produced each candidate.
 
 ```powershell
 # Auditor through the bridge (brief is a Markdown file outside the checkout):
 powershell -NoProfile -File scripts/mistral-audit.ps1 -PromptFile C:\path\to\audit-brief.md
+
+# Primary coder through the quota-backed Vibe adapter (clean checkout, scoped paths):
+powershell -NoProfile -File scripts/vibe-coder.ps1 -Repo C:\path\to\worktree `
+    -PromptFile C:\path\to\coder-brief.md -AllowPath 'src/**','docs/**' `
+    -EvidenceDir C:\path\to\evidence
 ```
 
 
