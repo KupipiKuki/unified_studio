@@ -212,7 +212,9 @@ function sourceSerialization() {
   // The textarea normalizes CRLF to LF, so the source view is LF-only and all
   // offsets are measured against the LF text. The export EOL control applies
   // to exported bytes only, not to this view.
-  return core.serializeDelimited(state.table, { delimiter: c.delimiter, eol: "\n", header: c.header });
+  return core.serializeDelimited(
+    state.table ? state.table : { header: null, rows: [], delimiter: c.delimiter, eol: "\n" },
+    { delimiter: c.delimiter, eol: "\n", header: c.header });
 }
 
 function renderSource() {
@@ -740,7 +742,6 @@ function getState() {
 }
 
 function serializeSource() {
-  const table = state.table ? state.table : { header: null, rows: [] };
   const result = sourceSerialization();
   if (!result.ok) return { ok: false, error: result.error };
   return { ok: true, text: result.text, offsets: result.offsets };
