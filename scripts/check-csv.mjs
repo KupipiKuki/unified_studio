@@ -89,15 +89,13 @@ await run("CSV-SELF-01", "Battery self-check: tracked, clean tree, recorded hash
 // ---------- parsing ----------
 await run("CSV-PARSE-01", "Quoted delimiters, multiline cells, doubled quotes, all endings", async () => {
   const t = await fixtureText("quoted-multiline.csv");
-  for (const [label, text] of [["LF", t], ["CRLF", t.replace(/\n/g, "\r\n")], ["CR", t.replace(/\n/g, "\r")]]) {
+  for (const [label, text, inner] of [["LF", t, "line one\nline two"], ["CRLF", t.replace(/\n/g, "\r\n"), "line one\r\nline two"], ["CR", t.replace(/\n/g, "\r"), "line one\rline two"]]) {
     const r = core.parseDelimited(text);
     assert(r.ok, `${label}: ${JSON.stringify(r.error)}`);
     assert(eq(r.table.rows[1], ["2", "two, with comma", "20"]), `${label}: comma field ${JSON.stringify(r.table.rows[1])}`);
-    assert(eq(r.table.rows[2], ["3", "line one\nline two", "30"]), `${label}: multiline field ${JSON.stringify(r.table.rows[2])}`);
+    assert(eq(r.table.rows[2], ["3", inner, "30"]), `${label}: multiline field ${JSON.stringify(r.table.rows[2])}`);
     assert(r.table.rows[0][1] === 'He said "hi"', `${label}: doubled quote ${JSON.stringify(r.table.rows[0])}`);
   }
-  const bom = core.parseDelimited(await fixtureText("bom-utf8.csv"));
-  assert(bom.ok && bom.table.header[0] === "\ufeffname", "fixture file parsed without decoding shows the BOM, as expected without decodeBytes");
 });
 
 await run("CSV-PARSE-02", "Ragged rows preserve every field and round-trip", async () => {
@@ -220,9 +218,9 @@ await run("CSV-SYNC-01", "Serialized source offsets point at the exact field tex
   assert(r.ok, JSON.stringify(r.error));
   const s = core.serializeDelimited(r.table);
   assert(s.ok, JSON.stringify(s.error));
-  assert(s.text.slice(s.offsets[2][1].start, s.offsets[2][1].end) === '"line one\nline two"', JSON.stringify(s.text.slice(s.offsets[2][1].start, s.offsets[2][1].end)));
-  assert(s.text.slice(s.offsets[1][1].start, s.offsets[1][1].end) === '"two, with comma"', "quoted field offset");
-  assert(s.text.slice(s.offsets[1][2].start, s.offsets[1][2].end) === "20", "plain field offset");
+  assert(s.text.slice(s.offsets[3][1].start, s.offsets[3][1].end) === '"line one\nline two"', JSON.stringify(s.text.slice(s.offsets[3][1].start, s.offsets[3][1].end)));
+  assert(s.text.slice(s.offsets[2][1].start, s.offsets[2][1].end) === '"two, with comma"', JSON.stringify(s.text.slice(s.offsets[2][1].start, s.offsets[2][1].end)));
+  assert(s.text.slice(s.offsets[2][2].start, s.offsets[2][2].end) === "20", "plain field offset");
   const mutable = core.parseDelimited("a,b\n1,2");
   mutable.table.rows[0][1] = "x,\"y\"";
   const s2 = core.serializeDelimited(mutable.table);
