@@ -382,9 +382,19 @@ async function browserEngine(engine, playwright, base) {
       page.waitForEvent("download", { timeout: 10000 }).catch(() => null),
       page.click("#csv-export"),
     ]).then(([d]) => d);
-    check("export control downloads", download !== null, "no download event");
+    check("export control downloads", download !== null, download ? download.suggestedFilename() : "no download event");
+    check("export control names the file", download !== null && download.suggestedFilename() === "table.csv", download && download.suggestedFilename());
     const status = await page.locator("#csv-status").innerText();
     check("export status names rows and scope", /1/.test(status) && /filtered|visible/i.test(status), status);
+
+    // tab-delimited export names the file table.txt
+    await page.selectOption("#csv-delimiter", "\t");
+    const tabDownload = await Promise.all([
+      page.waitForEvent("download", { timeout: 10000 }).catch(() => null),
+      page.click("#csv-export"),
+    ]).then(([d]) => d);
+    check("tab export names the file table.txt", tabDownload !== null && tabDownload.suggestedFilename() === "table.txt", tabDownload && tabDownload.suggestedFilename());
+    await page.selectOption("#csv-delimiter", ",");
 
     // sort view only
     await page.fill("#csv-filter", "");
@@ -398,12 +408,15 @@ async function browserEngine(engine, playwright, base) {
 
     // malformed retention
     const before = await page.evaluate(() => window.csvStudio.getState().table.rows);
+    const beforeSource = await page.locator("#csv-source").inputValue();
     await page.fill("#csv-source", 'a,b\n1,"open\n2,3\n');
     await page.click("#csv-apply-source");
     const after = await page.evaluate(() => window.csvStudio.getState());
     const errText = await page.locator("#csv-error").innerText();
     const statusText = await page.locator("#csv-status").innerText();
+    const sourceAfter = await page.locator("#csv-source").inputValue();
     check("malformed keeps the prior table", JSON.stringify(after.table.rows) === JSON.stringify(before), after.table.rows);
+    check("malformed restores the prior source", sourceAfter === beforeSource, sourceAfter);
     check("malformed reports a position", /\d/.test(errText) && /line|column/i.test(errText), errText);
     check("malformed reports unapplied", /not applied/i.test(statusText), statusText);
 

@@ -73,4 +73,10 @@ Freeze one candidate commit before QA. Evidence lives outside the checkout per r
 
 ## Rollback
 
-Every product path is new (`workbenches/csv/`, `scripts/fixtures/csv/`, `scripts/check-csv.mjs`). Reverting the phase branch restores the accepted line exactly; no launcher, contract, model, peer, packaging, or accepted-battery byte changes. The rehearsal is `git diff --name-only e8ef05e..HEAD` outside the authorized paths, which must be empty.
+Every product path is new (`workbenches/csv/`, `scripts/fixtures/csv/`, `scripts/check-csv.mjs`). Reverting the phase branch restores the base `3a93638`, which is already byte-equal to the accepted line `e8ef05e` on every product path. The phase line additionally carries the workflow tooling commits (`docs/opencode-workflow.md`, `scripts/vibe-coder.ps1`) that predate this phase and are not part of the increment. The rehearsal is
+
+```
+git diff --name-only e8ef05e..HEAD -- . ':(exclude)docs/opencode-workflow.md' ':(exclude)scripts/vibe-coder.ps1'
+```
+
+and must list only the authorized new paths plus this handoff. No launcher, contract, model, peer, packaging, or accepted-battery byte changes.
