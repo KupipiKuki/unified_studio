@@ -349,7 +349,8 @@ async function browserEngine(engine, playwright, base) {
     const padded = await page.locator('tr[data-row-index="0"] textarea').count();
     check("ragged view pads to the widest row", padded === 4, padded);
 
-    // filter
+    // filter (reload the fixture the filter expectations describe)
+    await page.evaluate((t) => { window.csvStudio.loadText(t, { delimiter: ",", header: true }); }, duplicates);
     await page.fill("#csv-filter", "bob");
     const filtered = await page.evaluate(() => window.csvStudio.getState());
     check("global filter", JSON.stringify(filtered.visibleRowIndexes) === "[1]", filtered.visibleRowIndexes);
