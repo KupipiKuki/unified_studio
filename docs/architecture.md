@@ -37,7 +37,7 @@ All modeled gates are accepted and the migration is closed at the MG7 release re
 
 | Item | Status | Owner | Next decision point |
 | --- | --- | --- | --- |
-| CSV Studio (US-006) | Increment 1 accepted 2026-12-13: standalone workbench with raw-text inspection, filtering, stable sorting, and explicit all/visible export ([handoff](handoffs/csv-data-foundation.md#gate-evidence)); calculations, charts, and launcher integration remain planned | Architect | Increment 2 handoff |
+| CSV Studio (US-006) | Increments 1 and 2 accepted 2026-12-13 and 2026-12-14: standalone workbench with raw-text inspection, filtering, stable sorting, explicit all/visible export, exact-decimal column summaries, calculated columns, and bar and line charts ([increment 1](handoffs/csv-data-foundation.md#gate-evidence), [increment 2](handoffs/csv-calculations-charts.md#gate-evidence)); launcher integration and persistence remain planned | Architect | Launcher-integration handoff |
 | Structured Studio (US-007) | Planned candidate; proposal in [the workbenches handoff](handoffs/workbenches.md) | Architect | Explicit scope decision |
 | XS-01 Notebook hosted Linux historical-ref workflow | Open; reproduced in [the AG0 baseline](../docs/handoffs/ag0-baseline.md) and tracked in [the cross-Studio findings](handoffs/cross-studio.md#findings-and-acceptance) | Notebook Studio maintainers | Peer repository gate |
 | XS-02 bidirectional HTML editor-mode mismatch | Open; peer-owned | Notebook and Notepad Studio maintainers | Peer repository gate |
