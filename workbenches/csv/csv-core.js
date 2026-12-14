@@ -177,6 +177,8 @@ export function parseDelimited(text, options = {}) {
     if (i >= n) {
       row.push(parts.join(""));
       if (pending) rows.push(row);
+      row = [];
+      pending = false;
       break;
     }
 
@@ -201,6 +203,11 @@ export function parseDelimited(text, options = {}) {
       continue;
     }
     return { ok: false, error: { line, column: col, message: "Stray character after closing quote." } };
+  }
+
+  if (row.length > 0) {
+    row.push("");
+    rows.push(row);
   }
 
   if (eol === null) eol = "\r\n";
