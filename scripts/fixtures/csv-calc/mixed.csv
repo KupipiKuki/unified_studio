@@ -1,0 +1,8 @@
+site,load,note
+alpha,100,ok
+beta,,missing
+gamma,50.5,
+delta,n/a,skip
+epsilon, 42 ,spaced
+zeta,-7.25,neg
+eta,   ,blank-ish
