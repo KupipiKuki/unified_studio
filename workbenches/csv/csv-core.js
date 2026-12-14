@@ -8,6 +8,10 @@
 //   - Delimiters: "," ";" "\t" "|". EOLs: "\r\n" | "\n" | "\r".
 //   - Encodings: "utf-8" and "windows-1252" (label + encode/decode support).
 //   - Parse errors are fail-closed: no partial table is ever returned.
+//   - A successful parseDelimited table records `ragged`: the ascending 0-based
+//     indexes into `rows` whose field count differs from the reference width —
+//     `header.length` with a header, otherwise the first record's field count.
+//     `rows` is never padded; padding for display is the caller's job.
 
 const NUMERIC_RE = /^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$/;
 
@@ -76,10 +80,17 @@ function sortKeyedIndexes(indexes, rows, order) {
  * terminator never creates an empty trailing record; empty input yields
  * header [] (header on) or { header: null, rows: [] } (header off).
  *
+ * The returned table also carries `ragged`: the ascending 0-based indexes into
+ * `rows` whose field count differs from the reference width — `header.length`
+ * with a header, otherwise the first record's field count. Uniform tables get
+ * `ragged: []`. `rows` is never padded; padding for display is the caller's
+ * job, and serialization, filtering and sorting do not change the field.
+ *
  * @param {string} text Full input text.
  * @param {{ delimiter?: string, header?: boolean, encoding?: string }} [options]
  * @returns {{ ok: true, table: { header: string[] | null, rows: string[][],
- *   delimiter: string, eol: "\r\n" | "\n" | "\r", encoding: string } } |
+ *   delimiter: string, eol: "\r\n" | "\n" | "\r", encoding: string,
+ *   ragged: number[] } } |
  *   { ok: false, error: { line: number, column: number, message: string } }}
  *   Error line/column are 1-based at the offending character (for an
  *   unterminated quoted field, at its opening quote).
@@ -219,7 +230,13 @@ export function parseDelimited(text, options = {}) {
     dataRows = rows.length > 0 ? rows.slice(1) : [];
   }
 
-  return { ok: true, table: { header, rows: dataRows, delimiter, eol, encoding } };
+  const referenceWidth = header !== null ? header.length : dataRows.length > 0 ? dataRows[0].length : 0;
+  const ragged = [];
+  for (let r = header !== null ? 0 : 1; r < dataRows.length; r++) {
+    if (dataRows[r].length !== referenceWidth) ragged.push(r);
+  }
+
+  return { ok: true, table: { header, rows: dataRows, delimiter, eol, encoding, ragged } };
 }
 
 /**

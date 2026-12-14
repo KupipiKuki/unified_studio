@@ -98,15 +98,24 @@ await run("CSV-PARSE-01", "Quoted delimiters, multiline cells, doubled quotes, a
   }
 });
 
-await run("CSV-PARSE-02", "Ragged rows preserve every field and round-trip", async () => {
+await run("CSV-PARSE-02", "Ragged rows preserve every field, are flagged, and round-trip", async () => {
   const r = core.parseDelimited(await fixtureText("ragged.csv"));
   assert(r.ok, JSON.stringify(r.error));
   assert(eq(r.table.rows, [["1", "2"], ["3", "4", "5", "6"], ["7", "8", "9"]]), JSON.stringify(r.table.rows));
+  assert(eq(r.table.ragged, [0, 2]), `ragged indexes ${JSON.stringify(r.table.ragged)}`);
+  const noHeader = core.parseDelimited("1,2\n3,4,5\n6,7", { header: false });
+  assert(noHeader.ok && eq(noHeader.table.ragged, [1]), `header-off ragged ${JSON.stringify(noHeader.table && noHeader.table.ragged)}`);
+  const uniform = core.parseDelimited("a,b\n1,2\n3,4");
+  assert(uniform.ok && eq(uniform.table.ragged, []), "uniform table flagged ragged");
   const s = core.serializeDelimited(r.table);
   assert(s.ok, JSON.stringify(s.error));
   const back = core.parseDelimited(s.text);
   assert(back.ok && eq(back.table.rows, r.table.rows), "round-trip changed the ragged rows");
-  return { rows: r.table.rows.map((x) => x.length) };
+  const before = JSON.stringify(r.table.ragged);
+  core.sortRows(r.table, { column: 0, direction: "desc" });
+  core.filterRows(r.table, { query: "3" });
+  assert(JSON.stringify(r.table.ragged) === before, "a view operation changed ragged");
+  return { rows: r.table.rows.map((x) => x.length), ragged: r.table.ragged };
 });
 
 await run("CSV-PARSE-03", "Duplicate headers display uniquely, original text intact", async () => {
@@ -397,15 +406,69 @@ async function browserEngine(engine, playwright, base) {
     check("malformed reports a position", /\d/.test(errText) && /line|column/i.test(errText), errText);
     check("malformed reports unapplied", /not applied/i.test(statusText), statusText);
 
-    // undo
-    const undoCell = page.locator('[data-row-index="0"][data-column-index="0"]');
-    await undoCell.fill("zzz");
-    await page.keyboard.press("Tab");
-    const edited = await page.evaluate(() => window.csvStudio.getState());
-    check("edit committed", edited.table.rows[0][0] === "zzz", edited.table.rows[0][0]);
-    await page.click("#csv-undo");
+    // successful source edit replaces the table
+    await page.fill("#csv-source", "Name,Name,Name\ncat,paris,30\n");
+    await page.click("#csv-apply-source");
+    const applied = await page.evaluate(() => window.csvStudio.getState());
+    const appliedStatus = await page.locator("#csv-status").innerText();
+    check("source apply replaces the table", JSON.stringify(applied.table.rows) === JSON.stringify([["cat", "paris", "30"]]), applied.table.rows);
+    check("source apply is not reported unapplied", !/not applied/i.test(appliedStatus), appliedStatus);
+
+    // undo depth: twenty-one cell edits, then twenty-one undos
+    await page.evaluate((t) => { window.csvStudio.loadText(t, { delimiter: ",", header: true }); }, duplicates);
+    for (let n = 1; n <= 21; n++) {
+      await page.locator('[data-row-index="0"][data-column-index="0"]').fill(`u${n}`);
+      await page.keyboard.press("Tab");
+    }
+    const edited21 = await page.evaluate(() => window.csvStudio.getState());
+    check("twenty-one edits committed", edited21.table.rows[0][0] === "u21", edited21.table.rows[0][0]);
+    for (let n = 0; n < 21; n++) await page.click("#csv-undo");
     const undone = await page.evaluate(() => window.csvStudio.getState());
-    check("undo restores the cell", undone.table.rows[0][0] === "ann", undone.table.rows[0][0]);
+    check("twenty-one undos restore the original cell", undone.table.rows[0][0] === "ann", undone.table.rows[0][0]);
+    check("undo empties the stack", await page.locator("#csv-undo").isDisabled(), null);
+
+    // structural edits and their undo
+    await page.click("#csv-add-row");
+    const addRow = await page.evaluate(() => window.csvStudio.getState().table.rows.length);
+    check("add row appends", addRow === 3, addRow);
+    await page.click("#csv-undo");
+    const undoRow = await page.evaluate(() => window.csvStudio.getState().table.rows.length);
+    check("undo removes the added row", undoRow === 2, undoRow);
+
+    await page.click("#csv-add-col");
+    const addCol = await page.evaluate(() => window.csvStudio.getState().table.header.length);
+    check("add column appends", addCol === 4, addCol);
+    await page.click("#csv-undo");
+    const undoCol = await page.evaluate(() => window.csvStudio.getState().table.header.length);
+    check("undo removes the added column", undoCol === 3, undoCol);
+
+    await page.evaluate(() => window.csvStudio.selectCell(1, 0));
+    await page.click("#csv-delete-row");
+    const delRow = await page.evaluate(() => window.csvStudio.getState().table.rows.length);
+    check("delete row removes the selected row", delRow === 1, delRow);
+    await page.click("#csv-undo");
+    const undoDelRow = await page.evaluate(() => window.csvStudio.getState().table.rows.length);
+    check("undo restores the deleted row", undoDelRow === 2, undoDelRow);
+
+    await page.evaluate(() => window.csvStudio.selectCell(0, 2));
+    await page.click("#csv-delete-col");
+    const delCol = await page.evaluate(() => window.csvStudio.getState().table.header.length);
+    check("delete column removes the selected column", delCol === 2, delCol);
+    await page.click("#csv-undo");
+    const undoDelCol = await page.evaluate(() => window.csvStudio.getState().table.header.length);
+    check("undo restores the deleted column", undoDelCol === 3, undoDelCol);
+
+    // undo recomputes the filtered view
+    await page.fill("#csv-filter", "bob");
+    const beforeEdit = await page.evaluate(() => window.csvStudio.getState().visibleRowIndexes.slice());
+    await page.locator('[data-row-index="1"][data-column-index="0"]').fill("zzz");
+    await page.keyboard.press("Tab");
+    const afterEdit = await page.evaluate(() => window.csvStudio.getState().visibleRowIndexes.slice());
+    await page.click("#csv-undo");
+    const afterUndo = await page.evaluate(() => window.csvStudio.getState());
+    check("filtered edit hides the row", JSON.stringify(afterEdit) === "[]", afterEdit);
+    check("undo restores the filtered view", JSON.stringify(afterUndo.visibleRowIndexes) === JSON.stringify(beforeEdit) && afterUndo.table.rows[1][0] === "bob", { visible: afterUndo.visibleRowIndexes, cell: afterUndo.table.rows[1][0] });
+    await page.fill("#csv-filter", "");
 
     // inert HTML
     const xssState = await page.evaluate((t) => { window.csvStudio.loadText(t, { delimiter: ",", header: true }); return { pwned: Boolean(window.pwned), state: window.csvStudio.getState() }; }, xss);
@@ -452,13 +515,14 @@ if (!opt.browser) {
           return r;
         });
       }
-      // Undo is proven inside each engine run; record it from the Chromium result.
+      // Undo depth and structural undo are proven inside each engine run; record them from the Chromium result.
       const chromium = report.checks.find((c) => c.id === "CSV-BRW-01");
       if (chromium && chromium.status === "pass") {
-        const undo = chromium.detail.assertions.find((a) => a.name === "undo restores the cell");
-        row("CSV-UNDO-01", "Undo restores the previous cell value", undo && undo.ok ? "pass" : "fail", undo);
+        const undoRows = chromium.detail.assertions.filter((a) => /undo/i.test(a.name));
+        const allOk = undoRows.length >= 6 && undoRows.every((a) => a.ok);
+        row("CSV-UNDO-01", "Twenty-one edits, structural edits, and a filtered view all undo", allOk ? "pass" : "fail", { assertions: undoRows });
       } else {
-        skip("CSV-UNDO-01", "Undo restores the previous cell value", "Chromium row did not pass");
+        skip("CSV-UNDO-01", "Twenty-one edits, structural edits, and a filtered view all undo", "Chromium row did not pass");
       }
     });
   }
