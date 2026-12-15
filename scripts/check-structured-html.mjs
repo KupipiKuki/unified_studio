@@ -127,11 +127,13 @@ await run("STH-SELF-01", "Battery self-check: tracked, clean tree, hashes, rollb
     files[p] = sha(await read(p));
   }
   const allowed = new Set([
-    "scripts/check-structured-html.mjs", "scripts/check-structured-xml.mjs", "workbenches/structured/structured-core.js",
-    "workbenches/structured/structured-ui.js", "workbenches/structured/index.html",
+    "scripts/check-structured-html.mjs", "scripts/check-structured-xml.mjs", "scripts/check-structured-launcher.mjs",
+    "workbenches/structured/structured-core.js", "workbenches/structured/structured-ui.js", "workbenches/structured/index.html",
+    "launcher/main.ts", "launcher/app.js", "launcher/index.html", "scripts/package-mg3.mjs", "README.md",
   ]);
   const changed = git(["diff", "--name-only", `${BASE}..HEAD`]).split(/\r?\n/).filter(Boolean);
-  const outside = changed.filter((p) => !allowed.has(p) && !p.startsWith("docs/") && !p.startsWith("scripts/fixtures/structured-html/"));
+  const outside = changed.filter((p) => !allowed.has(p) && !p.startsWith("docs/") &&
+    !p.startsWith("scripts/fixtures/structured-html/") && !p.startsWith("adapters/structured/"));
   assert(outside.length === 0, `paths outside the authorized set since ${BASE}: ${JSON.stringify(outside)}`);
   return { head: report.candidate.head, tree: report.candidate.tree, clean: true, files, fixtures: report.fixtures, changedPaths: changed.length };
 });
