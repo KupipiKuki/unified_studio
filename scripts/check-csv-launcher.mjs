@@ -649,7 +649,7 @@ await run("CSV-LAUNCH-14", "Package build, contents, startup, and tampered-manif
   }
   assert(!entries.some((p) => /notepad_studio|markdown_studio|notebook_studio/.test(p)), "package contains peer repository content");
   const releaseManifest = JSON.parse((await readFile(path.join(pkg, "release-manifest.json"), "utf8")));
-  assert(eq(Object.keys(releaseManifest.peers || {}).sort(), ["markdown", "notepad", "notebook"]), `release peers changed: ${JSON.stringify(Object.keys(releaseManifest.peers || {}))}`);
+  assert(eq(Object.keys(releaseManifest.peers || {}).sort(), ["markdown", "notebook", "notepad"]), `release peers changed: ${JSON.stringify(Object.keys(releaseManifest.peers || {}))}`);
   for (const p of entries) {
     if (p === "release-manifest.json") continue;
     assert(releaseManifest.files[p] === sha(await readFile(path.join(pkg, p))), `release manifest hash mismatch for ${p}`);
