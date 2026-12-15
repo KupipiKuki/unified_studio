@@ -118,7 +118,7 @@ The accepted JSON battery `scripts/check-structured.mjs` runs unchanged except f
 | `STX-UI-01` | Static page checks | All 22 required ids once including `st-format`; `#st-format` options; `#st-var-type` XML options; no forbidden APIs; core exports present |
 | `STX-BRW-01` | Chromium page behavior | Format select; load catalog/mixed/ns fixtures by file and text; tree counts, attribute-first children, expand/collapse, row click selects only that node; inspector fields and XML metadata; source highlight and offset locate; variables table, XML type filter, filters; tree find; sibling index paths; failed XML load keeps the prior document; JSON still loads and works afterwards; zero page errors |
 | `STX-BRW-02` | Firefox page behavior | Same assertions in the second engine |
-| `STX-REG-01` | JSON regression | `scripts/check-structured.mjs` passes unchanged at this head: 14 pass / 0 fail / 0 unrun in browser mode, or 12 pass / 0 fail / 2 unrun without browser |
+| `STX-REG-01` | JSON regression | `scripts/check-structured.mjs` passes at this head with only the recorded `ST-UI-01` static-scan amendment (see Change-control record): 14 pass / 0 fail / 0 unrun in browser mode, or 12 pass / 0 fail / 2 unrun without browser |
 
 Rows that cannot run on a host are recorded `unrun` or `blocked` with the reason and are never upgraded later.
 

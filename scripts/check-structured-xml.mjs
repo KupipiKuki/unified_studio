@@ -1061,7 +1061,7 @@ if (!opt.browser) {
 }
 
 // ---------- JSON regression ----------
-await run("STX-REG-01", "Accepted JSON battery passes unchanged at this head", async () => {
+await run("STX-REG-01", "JSON battery passes at this head (documented ST-UI-01 static-scan amendment only)", async () => {
   const target = path.join(out, "reg-json");
   await rm(target, { recursive: true, force: true });
   const args = [path.join(root, "scripts/check-structured.mjs"), target];
