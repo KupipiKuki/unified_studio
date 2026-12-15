@@ -6,6 +6,6 @@
     "studio-auditor": { "model": "mistral/mistral-large-4" },
     "studio-coder": { "model": "opencode/glm-5.3-flash" },
     "studio-secondary-coder": { "model": "opencode-go/qwen3.8-flash" },
-    "studio-qaqc": { "model": "opencode/gpt-6-luna" }
+    "studio-qaqc": { "model": "openai/gpt-6-luna" }
   }
 }

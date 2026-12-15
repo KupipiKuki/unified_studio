@@ -42,6 +42,7 @@ const AUTHORIZED = new Set([
   "scripts/package-mg3.mjs",
   "scripts/check-structured-launcher.mjs",
   "scripts/check-structured-xml.mjs",
+  "opencode.json",
   "scripts/check-structured-html.mjs",
   "scripts/check-csv-launcher.mjs",
   "README.md",
@@ -180,6 +181,7 @@ await run("SLL-STATIC-01", "Shell, adapter, and package wiring for a read-only w
     assert(appJs.includes(needle), `app.js is missing ${needle}`);
   }
   assert(/cfg\.readOnly/.test(appJs), "createWorkbenchBridge does not honour readOnly");
+  assert(appJs.includes("read-only workbench"), "app.js does not refuse save/save-as on a read-only bridge");
   for (const channel of ["unified-studio-notepad-workbench-v1", "unified-studio-markdown-workbench-v1", "unified-studio-notebook-workbench-v1", "unified-studio-csv-workbench-v1"]) {
     assert(appJs.includes(channel), `existing channel changed: ${channel}`);
   }
@@ -356,7 +358,21 @@ if (opt.browser) {
       }
       check(ename, "opening never writes the workspace", unchanged);
       check(ename, "no download fires from the read-only pane", downloads.length === 0, downloads.length);
-      outcomes.readonly = { workspaceUnchanged: unchanged, zeroDownloads: true, sourceIsPre: true };
+      await frame().evaluate(({ channel, origin }) => {
+        parent.postMessage({ channel, type: "studio:save-request", id: "forged-save", relativePath: "forged.json", text: "{}", byteLength: 2 }, origin);
+        parent.postMessage({ channel, type: "studio:saveas-request", id: "forged-saveas", relativePath: "forged.json" }, origin);
+      }, { channel: "unified-studio-structured-workbench-v1", origin: app.origin });
+      await page.waitForTimeout(700);
+      let forgedWritten = true;
+      try { await readFile(path.join(ws, "forged.json")); } catch { forgedWritten = false; }
+      const forgedStatus = await page.locator("#sst-status").textContent();
+      check(ename, "forged save/save-as messages from the frame are refused", !forgedWritten && !/Saved /.test(forgedStatus), { forgedWritten, forgedStatus });
+      let forgedUnchanged = true;
+      for (const name of Object.keys(fixtures)) {
+        if (sha(await readFile(path.join(ws, name))) !== wsBefore[name]) forgedUnchanged = false;
+      }
+      check(ename, "shell-side refusal left the workspace untouched", forgedUnchanged, forgedUnchanged);
+      outcomes.readonly = { workspaceUnchanged: unchanged, zeroDownloads: true, sourceIsPre: true, forgedSaveRefused: !forgedWritten && !/Saved /.test(forgedStatus) && forgedUnchanged };
 
       // --- format handling and failures ---
       activeStage = "format";
@@ -654,6 +670,9 @@ await run("SLL-REG-03", "Historical launcher chain passes at this head", "US-008
     const c = rep.summary;
     assert(status === 0 && c.fail === 0 && (c.blocked || 0) === 0, `historical chain failed: ${JSON.stringify(c)}`);
     if (opt.browser) assert(c.pass === 7, `historical chain pass count unexpected: ${JSON.stringify(c)}`);
+    assert(c.unrun === 2, `historical chain unrun count unexpected: ${JSON.stringify(c)}`);
+    const unpinned = (rep.checks || []).filter((x) => x.status === "unrun").map((x) => x.id).sort();
+    assert(eq(unpinned, ["MGRM-PKG-02", "MGRM-PLAT-02"]), `historical chain unrun rows changed: ${JSON.stringify(unpinned)}`);
   }, true);
 });
 

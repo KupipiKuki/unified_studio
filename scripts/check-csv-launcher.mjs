@@ -109,7 +109,7 @@ await run("CSV-LAUNCH-01", "Frozen identity, clean tree, scope and API route bou
   const structuredPath = (p) => p.startsWith("workbenches/structured/") || p.startsWith("scripts/fixtures/structured") ||
     p === "scripts/check-structured.mjs" || p === "scripts/check-structured-xml.mjs" ||
     p === "scripts/check-structured-html.mjs" || p === "scripts/check-structured-launcher.mjs" ||
-    p.startsWith("adapters/structured/");
+    p === "opencode.json" || p.startsWith("adapters/structured/");
   const outside = changed.filter((p) => !AUTHORIZED.has(p) && !p.startsWith("docs/") && !structuredPath(p));
   assert(outside.length === 0, `paths outside the authorized set since ${BASE}: ${JSON.stringify(outside)}`);
   const frozenChanged = git(["diff", "--name-only", `${BASE}..HEAD`, "--", ...FROZEN_PATHS]).split(/\r?\n/).filter(Boolean);

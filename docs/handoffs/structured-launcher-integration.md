@@ -19,6 +19,7 @@ Authorized paths:
 - `scripts/check-structured-launcher.mjs` - new independent battery, authored by the Architect.
 - `README.md` - short Structured usage, read-only statement, fallback, and rollback paragraph.
 - `scripts/check-structured-xml.mjs` and `scripts/check-structured-html.mjs` - one narrow change-controlled scope allowance each (recorded below); no behavioral row changes.
+- `opencode.json` and `docs/opencode-workflow.md` - QA/QC role model corrected to `openai/gpt-6-luna` (OpenAI provider route) instead of `opencode/gpt-6-luna`.
 - Documentation updates at the gate: this handoff's gate record and the roadmap row.
 
 **Frozen, do not modify:** the three structure workbench files (`structured-core.js`, `structured-ui.js`, `index.html`), `scripts/check-structured.mjs`, all JSON/XML/HTML fixtures, the CSV workbench and its adapter/battery/fixtures, the three peer adapters, `launcher/transfer.ts`, `launcher/exec.*`, `contracts/`, `model/`, and every other accepted battery. If a frozen file appears to need a change, stop and raise change control instead of editing it.
@@ -44,13 +45,13 @@ Out of scope: editing or write-back, save/export, persistence, transfers involvi
 
 ## Change-control record
 
-Running the accepted batteries at this head requires three narrow allowances because their `CSV-LAUNCH-01`/`STX-SELF-01`/`STH-SELF-01` scope rows assert that only their phase's paths changed since their base. The launcher-integration phase legitimately adds `adapters/structured/**`, `scripts/check-structured-launcher.mjs`, `launcher/main.ts`, `launcher/app.js`, `launcher/index.html`, `scripts/package-mg3.mjs`, and `README.md`. First, both Structured scope rows gain exactly those entries; second, the accepted CSV launcher battery's scope row gains the Structured Studio path family (`workbenches/structured/**`, `scripts/fixtures/structured*`, the four `scripts/check-structured*.mjs` batteries, and `adapters/structured/**`) since that workstream postdates its base; third, the two Structured scope rows in turn allow the one-line `scripts/check-csv-launcher.mjs` amendment. No behavioral assertion changes in any battery, and every other row runs untouched. The new battery's own `SLL-SELF-01` asserts the same authorized set since `aa07063`.
+Running the accepted batteries at this head requires three narrow allowances because their `CSV-LAUNCH-01`/`STX-SELF-01`/`STH-SELF-01` scope rows assert that only their phase's paths changed since their base. The launcher-integration phase legitimately adds `adapters/structured/**`, `scripts/check-structured-launcher.mjs`, `launcher/main.ts`, `launcher/app.js`, `launcher/index.html`, `scripts/package-mg3.mjs`, and `README.md`. First, both Structured scope rows gain exactly those entries; second, the accepted CSV launcher battery's scope row gains the Structured Studio path family (`workbenches/structured/**`, `scripts/fixtures/structured*`, the four `scripts/check-structured*.mjs` batteries, and `adapters/structured/**`) since that workstream postdates its base; third, the two Structured scope rows in turn allow the one-line `scripts/check-csv-launcher.mjs` amendment. No behavioral assertion changes in any battery, and every other row runs untouched. Fourth, after the Auditor's review, `opencode.json` is allowed in all four scope rows for the QA/QC provider correction (`studio-qaqc` model `openai/gpt-6-luna`, with `docs/opencode-workflow.md` already covered by `docs/`); the two Auditor hardening notes are applied in the same change set (shell-side refusal of save/save-as on a read-only bridge, and `SLL-REG-03` pins the historical chain's two `unrun` rows `MGRM-PKG-02`/`MGRM-PLAT-02`). The new battery's own `SLL-SELF-01` asserts the same authorized set since `aa07063`.
 
 ## Roles
 
 - **Architect** (`opencode/deepseek-v4.1-flash-free`): this handoff, `scripts/check-structured-launcher.mjs`, and the gate record.
 - **Primary coder** (Vibe CLI `zai-glm-5-3-flash` through `scripts/vibe-coder.ps1`): adapter, derivation, manifest, launcher changes, package allowlist, README.
-- **QA/QC** (`opencode/gpt-6-luna`): independent battery run and hands-on browser checks in both engines on the frozen candidate.
+- **QA/QC** (`openai/gpt-6-luna`): independent battery run and hands-on browser checks in both engines on the frozen candidate.
 - **Auditor** (Vibe bridge `mistral-large-4-0` through `scripts/mistral-audit.ps1`): scope, contract conformance, and evidence review.
 
 ## Acceptance evidence

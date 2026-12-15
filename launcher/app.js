@@ -500,12 +500,25 @@ function createWorkbenchBridge(cfg) {
       return;
     }
     if (data.type === "studio:open-request") { await handleOpen(data.id); return; }
+    if (cfg.readOnly) {
+      // A read-only bridge (Structured inspector) refuses save/save-as from the
+      // shell side too, so write authority never depends on absent controls.
+      if (data.type === "studio:saveas-request" || data.type === "studio:save-request") {
+        post({ type: "studio:reply", id: data.id, outcome: "error", message: "read-only workbench" });
+        status("The read-only workbench refused a write request; nothing was saved.");
+      }
+      return;
+    }
     if (data.type === "studio:saveas-request") { handleSaveAs(data.id); return; }
     if (data.type === "studio:save-request") { await handleSave(data); return; }
   }
 
   function command(commandName) {
     if (!ready) { status("Workbench is not connected yet — click Attach workbench. Nothing was sent."); return; }
+    if (cfg.readOnly && commandName !== "open") {
+      status(`The read-only workbench has no ${commandName} command; nothing was sent.`);
+      return;
+    }
     if (commandName === "new") {
       const relativePath = id("path").value;
       const invalid = wbValidatePath(relativePath);
