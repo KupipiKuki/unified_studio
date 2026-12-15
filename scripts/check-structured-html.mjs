@@ -149,6 +149,8 @@ await run("STH-DISPATCH-01", "Format detection and parseDocument dispatch for HT
     ['<html><body>x</body></html>', "xml"],
     ['<div class=main>x</div>', "xml"],
     ['<!DOCTYPE note SYSTEM "x"><r/>', "xml"],
+    ["<!doctypehtml><div/>", "xml"],
+    ["<!doctype\thtml><div/>", "html"],
     ['{"a":1}', "json"], ['  42  ', "json"], ["", "json"], ['\uFEFF{"a":1}', "json"],
   ];
   for (const [text, expected] of detect) {
@@ -464,6 +466,8 @@ await run("STH-ERR-01", "Fail-closed HTML errors with exact position", async () 
     ["<div><?pi?></div>", (t) => t.indexOf("<?")],
     ["<div><![CDATA[x]]></div>", (t) => t.indexOf("<![" )],
     ["<div><script>x</script>", (t) => t.length],
+    ["<div><script>a\u0001b</script></div>", (t) => t.indexOf("\u0001")],
+    ["<div><style>a\u0002b</style></div>", (t) => t.indexOf("\u0002")],
   ];
   for (const [text, offsetOf] of inline) {
     const res = c.parseHtml(text);
@@ -527,6 +531,15 @@ await run("STH-FLAT-01", "Flattened HTML rows: preorder, attributes first, depth
     assert(n, `getNode failed for ${rrow.path}`);
     assert(n.start === rrow.start && n.end === rrow.end && n.line === rrow.line && n.column === rrow.column && n.kind === rrow.type && n.name === rrow.name, `row/node mismatch at ${rrow.path}`);
   }
+  // Whitespace-only text runs inside elements are kept as nodes, as in XML.
+  const spaced = c.parseHtml("<div>\n  <span>x</span>\n</div>");
+  assert(spaced.ok && spaced.nodeCount === 6, `whitespace-only runs node count ${spaced.ok && spaced.nodeCount}`);
+  const spacedDiv = c.getNode(spaced.root, "$/div");
+  assert(eq(spacedDiv.children.map((n) => n.path), ["$/div/text()[1]", "$/div/span", "$/div/text()[2]"]), `whitespace child paths ${JSON.stringify(spacedDiv.children.map((n) => n.path))}`);
+  assert(c.getNode(spaced.root, "$/div/text()[1]").value === "\n  " && c.getNode(spaced.root, "$/div/text()[2]").value === "\n", "whitespace run values");
+  assert(c.getNode(spaced.root, "$/div/text()[1]").raw === "\n  " && c.getNode(spaced.root, "$/div/text()[1]").line === 1 && c.getNode(spaced.root, "$/div/text()[1]").column === 6, "whitespace run span");
+  const pre = c.parseHtml("<pre>  </pre>");
+  assert(pre.ok && pre.nodeCount === 3 && c.getNode(pre.root, "$/pre/text()").value === "  ", "whitespace-only text in pre is kept");
   return { rows: flat.length };
 });
 

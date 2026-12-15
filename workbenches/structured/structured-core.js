@@ -1789,13 +1789,8 @@ export function parseHtml(text) {
       pos++;
     }
     if (pos === start) return { ok: true, node: null };
-    // A run of pure inter-tag whitespace carries no content in this HTML
-    // subset and is dropped, like whitespace outside the root element.
-    let allWhitespace = true;
-    for (let i = start; i < pos; i++) {
-      if (!isHtmlWhitespace(text.charCodeAt(i))) { allWhitespace = false; break; }
-    }
-    if (allWhitespace) return { ok: true, node: null };
+    // Maximal runs between markup are kept even when they are only whitespace,
+    // as in XML: the source model is lossless inside elements.
     const lc = lcAt(start);
     const node = xmlNode("text", start, lc);
     node.name = "#text";
@@ -2078,6 +2073,11 @@ export function parseHtml(text) {
       const raw = findHtmlRawTextEnd(pos, frame.rawName);
       if (raw.ok === false) return raw;
       if (raw.bodyEnd > pos) {
+        for (let i = pos; i < raw.bodyEnd; i++) {
+          if (isForbiddenXmlLiteral(text.charCodeAt(i))) {
+            return fail(i, "Forbidden control character in raw text.");
+          }
+        }
         const lc = lcAt(pos);
         const textNode = xmlNode("text", pos, lc);
         textNode.name = "#text";
@@ -2171,14 +2171,17 @@ export function detectFormat(text) {
   if (text.startsWith("<?", i)) return "xml";
   if (isHtmlDoctypeAt(text, i)) {
     let j = i + 9;
+    const afterKeyword = j;
     while (j < text.length && isXmlWhitespace(text.charCodeAt(j))) j++;
-    const word = "html";
-    let k = 0;
-    while (k < 4 && j + k < text.length && (text.charCodeAt(j + k) | 0x20) === word.charCodeAt(k)) k++;
-    if (k === 4) {
-      const after = j + 4;
-      if (after < text.length && (isXmlWhitespace(text.charCodeAt(after)) || text.charCodeAt(after) === 0x3e)) {
-        return "html";
+    if (j > afterKeyword) {
+      const word = "html";
+      let k = 0;
+      while (k < 4 && j + k < text.length && (text.charCodeAt(j + k) | 0x20) === word.charCodeAt(k)) k++;
+      if (k === 4) {
+        const after = j + 4;
+        if (after < text.length && (isXmlWhitespace(text.charCodeAt(after)) || text.charCodeAt(after) === 0x3e)) {
+          return "html";
+        }
       }
     }
   }
