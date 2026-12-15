@@ -444,7 +444,7 @@ await run("STH-ERR-01", "Fail-closed HTML errors with exact position", async () 
   const inline = [
     ['<div a="1"b="2">x</div>', (t) => t.indexOf('b="2"')],
     ['<div a=b"c>', (t) => t.indexOf('"c')],
-    ["<div a= >x</div>", (t) => t.indexOf("> x")],
+    ["<div a= >x</div>", (t) => t.indexOf(">x")],
     ["<div></ span>", (t) => t.indexOf("</") + 2],
     ["<br></br>", (t) => t.indexOf("</br>")],
     ["<p>&#xD800;</p>", (t) => t.indexOf("&")],
