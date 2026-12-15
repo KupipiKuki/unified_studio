@@ -681,7 +681,7 @@ async function browserEngine(engine, playwright, base) {
     // --- variables filter and type filter ---
     await page.evaluate(() => window.structuredStudio.filterVariables("items", "all"));
     const itemsVisible = await visibleVarPaths();
-    check("variables path filter yields 9 rows", itemsVisible.length === 9 && itemsVisible.includes("$.order.items[1].price") && !itemsVisible.includes("$.tags[0]"), itemsVisible);
+    check("variables filter matches path, type, and displayed value", itemsVisible.length === 10 && itemsVisible.includes("$.order.items[1].price") && itemsVisible.includes("$.tags") && !itemsVisible.includes("$.tags[0]") && !itemsVisible.includes("$.order"), itemsVisible);
     await page.evaluate(() => window.structuredStudio.filterVariables("", "number"));
     const numberVisible = await visibleVarPaths();
     check("variables type filter yields 6 number rows", numberVisible.length === 6 && numberVisible.includes("$.order.total") && !numberVisible.includes("$.order.customer.name"), numberVisible);
