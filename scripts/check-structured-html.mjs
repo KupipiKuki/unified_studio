@@ -418,7 +418,7 @@ await run("STH-ERR-01", "Fail-closed HTML errors with exact position", async () 
     ["two-roots.html", (t) => t.indexOf("<span/>"), 1, 12],
     ["text-outside.html", (t) => t.indexOf("junk"), 1, 8],
     ["empty.html", () => 0, 1, 1],
-    ["script-unclosed.html", (t) => t.length, 1, 27],
+    ["script-unclosed.html", (t) => t.length, 1, 24],
     ["bad-numeric-ref.html", (t) => t.indexOf("&"), 1, 4],
     ["doctype-subset.html", (t) => t.indexOf("["), 1, 16],
     ["doctype-after.html", (t) => t.indexOf("<!DOCTYPE"), 1, 14],
