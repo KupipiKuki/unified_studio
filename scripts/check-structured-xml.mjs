@@ -400,7 +400,7 @@ await run("STX-PATH-01", "XML path grammar, indexing, and getNode round trip", a
   assert(c.getNode(doc, "$/p/x") === null, "bare duplicated element name must not resolve");
   assert(c.getNode(doc, "$/p/text()") === null, "bare text() with three text children must not resolve");
   const x2 = c.getNode(doc, "$/p/x[2]");
-  assert(x2 && x2.start === text.indexOf("<x>two</x>") && x2.end === x2.start + 11, "x[2] span");
+  assert(x2 && x2.start === text.indexOf("<x>two</x>") && x2.end === x2.start + 10, "x[2] span");
   assert(c.getNode(doc, "$/p/x[2]/text()").value === "two", "x[2] text");
   const x3 = c.getNode(doc, "$/p/x[3]");
   assert(x3 && x3.start === text.indexOf("<x/>") && x3.end === x3.start + 4 && x3.childCount === 0 && x3.attributes.length === 0, "x[3] empty");
@@ -436,7 +436,7 @@ await run("STX-CRLF-01", "CRLF line and column accounting and line-end normaliza
   const c = requireCore();
   const text = fixtureText["crlf.xml"];
   const r = parseFixture("crlf.xml");
-  assert(r.nodeCount === 6, `nodeCount ${r.nodeCount}`);
+  assert(r.nodeCount === 5, `nodeCount ${r.nodeCount}`);
   const doc = r.root;
   const decl = c.getNode(doc, "$/declaration()");
   assert(decl.line === 1 && decl.column === 1, "declaration position");
@@ -447,7 +447,7 @@ await run("STX-CRLF-01", "CRLF line and column accounting and line-end normaliza
   const t = c.getNode(doc, "$/r/text()");
   assert(t.value === "\n  hello\n  world\n", `crlf text value ${JSON.stringify(t.value)}`);
   assert(t.raw === "\r\n  hello\r\n  world\r\n", `crlf text raw ${JSON.stringify(t.raw)}`);
-  assert(t.start === text.indexOf(">") + 1 && t.line === 2 && t.column === 10, `text start ${t.line}:${t.column}`);
+  assert(t.start === text.indexOf('<r a="1">') + 9 && t.line === 2 && t.column === 10, `text start ${t.line}:${t.column}`);
   assert(el.end === text.indexOf("</r>") + 4, "closing span");
   const lc = c.lineColumn(text, el.start);
   assert(lc.line === 2 && lc.column === 1, `lineColumn crlf ${JSON.stringify(lc)}`);
@@ -615,7 +615,7 @@ await run("STX-PERF-01", "Measured XML parse, flatten, and find timings", async 
     const r = c.parseXml(text);
     const t1 = performance.now();
     assert(r.ok, `${label} parse failed: ${JSON.stringify(r.error)}`);
-    assert(r.nodeCount === 2 + n * 3, `${label} nodeCount ${r.nodeCount}`);
+    assert(r.nodeCount === 2 + n * 4, `${label} nodeCount ${r.nodeCount}`);
     const flat = c.flattenNodes(r.root);
     const t2 = performance.now();
     assert(flat.length === r.nodeCount, `${label} flatten ${flat.length}`);
@@ -874,7 +874,7 @@ async function browserEngine(engine, playwright, base) {
     check("mixed XML loads", mixedLoad.ok === true && (await state()).format === "xml" && (await state()).nodeCount === 11 && (await state()).selected === null, mixedLoad);
     await selectNode("$/doc/cdata()");
     const cdataMeta = await metaLines();
-    check("cdata inspector", (await text("#st-type")) === "cdata" && (await text("#st-value")) === "<not & markup>" && cdataMeta.includes("characters: 15"), cdataMeta);
+    check("cdata inspector", (await text("#st-type")) === "cdata" && (await text("#st-value")) === "<not & markup>" && cdataMeta.includes("characters: 14"), cdataMeta);
     const cdataHi = await highlight();
     check("cdata highlight includes markers", cdataHi && cdataHi.text === "<![CDATA[<not & markup>]]>", cdataHi);
     await selectNode("$/doc/processing-instruction()");
