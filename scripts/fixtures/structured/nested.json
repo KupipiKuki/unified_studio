@@ -1,0 +1,13 @@
+{
+  "order": {
+    "id": 1042,
+    "customer": { "name": "Ada", "active": true },
+    "items": [
+      { "sku": "A-1", "qty": 2, "price": 9.5 },
+      { "sku": "B-2", "qty": 1, "price": 3.25 }
+    ],
+    "total": 22.25
+  },
+  "tags": ["a", "b"],
+  "note": null
+}
