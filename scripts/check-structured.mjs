@@ -702,6 +702,10 @@ async function browserEngine(engine, playwright, base) {
 
     // --- copy button ---
     await page.locator("#st-copy-path").click();
+    await page.waitForFunction(() => {
+      const s = document.querySelector("#st-status")?.textContent;
+      return s === "Copied path." || s === "Path ready to copy.";
+    }, null, { timeout: 5000 });
     const copyStatus = await text("#st-status");
     check("copy button reports without throwing", copyStatus === "Copied path." || copyStatus === "Path ready to copy.", copyStatus);
     check("copy keeps the path field", (await inputValue("#st-path")) === "$.tags[1]");

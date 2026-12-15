@@ -541,12 +541,11 @@ els.varFilter.addEventListener("input", applyVariableFilters);
 els.varType.addEventListener("change", applyVariableFilters);
 els.copyPath.addEventListener("click", () => {
   const path = els.path.value;
+  els.status.textContent = "Path ready to copy.";
   if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
     navigator.clipboard.writeText(path).then(
       () => { els.status.textContent = "Copied path."; },
-      () => { els.status.textContent = "Path ready to copy."; });
-  } else {
-    els.status.textContent = "Path ready to copy.";
+      () => undefined);
   }
 });
 // Prevent the mousedown from collapsing the source selection before the
