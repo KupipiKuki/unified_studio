@@ -1,5 +1,6 @@
-// structured-core.js — pure inspection core for JSON and XML: strict parse,
-// format detection, paths, flatten, find, numbers, positions, UTF-8 decode.
+// structured-core.js — pure inspection core for JSON, XML and HTML: strict
+// parse, format detection, paths, flatten, find, numbers, positions, UTF-8
+// decode.
 //
 // Contract:
 //   - ES module, zero dependencies, no DOM, no module-level mutable state.
@@ -1559,33 +1560,641 @@ export function parseXml(text) {
   return { ok: true, root: doc, hadBom, nodeCount };
 }
 
+// ----------------------------------------------------------------- HTML -----
+// HTML inspection: strict parsing of a deliberately small, well-formed HTML
+// subset with the same lossless source model as JSON and XML: one optional
+// DOCTYPE, comments, exactly one root element, void elements, explicit
+// self-closing syntax, raw-text script and style bodies, the five predefined
+// character references and numeric references. HTML text is inert data:
+// nothing is ever executed, fetched, loaded, or resolved, and markup is only
+// ever reported, never created. HTML has no prefixes and no namespaces;
+// element and attribute nodes carry null namespace fields so the accepted
+// XML rendering and inspector branches apply unchanged.
+//
+// The parser is a single pass with an explicit element stack, so nesting
+// depth never causes recursion.
+
+const HTML_VOID_ELEMENTS = new Set([
+  "area", "base", "br", "col", "embed", "hr", "img", "input",
+  "link", "meta", "param", "source", "track", "wbr",
+]);
+
+function isHtmlWhitespace(code) {
+  return code === 0x20 || code === 0x09 || code === 0x0a || code === 0x0d;
+}
+
+function isHtmlAsciiLetter(code) {
+  return (code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a);
+}
+
+// Tag-name rule: a leading ASCII letter, then ASCII letters, digits, "-",
+// "_" and ":".
+function isHtmlTagNameCode(code) {
+  return isHtmlAsciiLetter(code) || (code >= 0x30 && code <= 0x39) ||
+    code === 0x2d || code === 0x5f || code === 0x3a;
+}
+
+// Attribute-name rule: the first code unit is an ASCII letter, "_" or ":";
+// the rest are anything but whitespace, "=", "/", ">", "<", "\"" and "'".
+function isHtmlAttributeNameStartCode(code) {
+  return isHtmlAsciiLetter(code) || code === 0x5f || code === 0x3a;
+}
+
+function isHtmlAttributeNameCode(code) {
+  return !isHtmlWhitespace(code) && code !== 0x3d && code !== 0x2f &&
+    code !== 0x3e && code !== 0x3c && code !== 0x22 && code !== 0x27;
+}
+
+// True when the text at `at` begins with a case-insensitive "<!DOCTYPE".
+function isHtmlDoctypeAt(text, at) {
+  const keyword = "doctype";
+  for (let k = 0; k < keyword.length; k++) {
+    const code = text.charCodeAt(at + 2 + k);
+    if ((code | 0x20) !== keyword.charCodeAt(k)) return false;
+  }
+  return true;
+}
+
+// Expand one character reference whose "&" sits at `ampersand`:
+//   - { decoded, end } for a decoded reference,
+//   - { decoded: null } for anything that must stay literal (the caller
+//     keeps the "&" itself and advances one code unit),
+//   - { invalid: true } for a well-formed numeric reference whose value is
+//     not a valid XML Char (the caller reports the failure at the "&").
+function scanHtmlReference(text, ampersand) {
+  const n = text.length;
+  let i = ampersand + 1;
+  if (i >= n) return { decoded: null };
+  if (text.charCodeAt(i) === 0x23) {
+    i++;
+    const isHex = i < n && (text.charCodeAt(i) === 0x78 || text.charCodeAt(i) === 0x58);
+    if (isHex) i++;
+    const base = isHex ? 16 : 10;
+    let cp = 0;
+    let digits = 0;
+    let overflow = false;
+    while (i < n) {
+      const code = text.charCodeAt(i);
+      const digit = isHex ? hexValue(code) : (code >= 0x30 && code <= 0x39 ? code - 0x30 : -1);
+      if (digit < 0) break;
+      if (!overflow) {
+        cp = cp * base + digit;
+        if (cp > 0x10ffff) overflow = true;
+      }
+      digits++;
+      i++;
+    }
+    if (digits === 0 || i >= n || text.charCodeAt(i) !== 0x3b) return { decoded: null };
+    if (overflow || !isValidXmlCodePoint(cp)) return { invalid: true };
+    return { decoded: String.fromCodePoint(cp), end: i + 1 };
+  }
+  const nameStart = i;
+  while (i < n && isXmlNameCode(text.charCodeAt(i))) i++;
+  if (i === nameStart || i >= n || text.charCodeAt(i) !== 0x3b) return { decoded: null };
+  const name = text.slice(nameStart, i);
+  let decoded = null;
+  if (name === "lt") decoded = "<";
+  else if (name === "gt") decoded = ">";
+  else if (name === "amp") decoded = "&";
+  else if (name === "apos") decoded = "'";
+  else if (name === "quot") decoded = "\"";
+  if (decoded === null) return { decoded: null };
+  return { decoded, end: i + 1 };
+}
+
 /**
- * Detect whether `text` looks like XML or JSON: skip a leading U+FEFF and
- * XML whitespace (space, tab, LF, CR), then return "xml" when the next code
- * unit is "<" and "json" otherwise (including empty text and JSON scalar
- * roots).
+ * Parse HTML text (a strict, well-formed subset: one optional DOCTYPE,
+ * comments, exactly one root element, void elements, explicit self-closing
+ * syntax, raw-text script/style bodies, the five predefined character
+ * references and numeric references) with exact source spans, mirroring the
+ * JSON and XML contract: offsets are 0-based UTF-16 code-unit indices into
+ * the exact `text`, a leading U+FEFF is recorded as hadBom and skipped,
+ * `raw` is never normalized while decoded values normalize literal line ends
+ * (CRLF and lone CR become LF), duplicate attribute names are kept out, and
+ * every failure carries the offending code unit's offset (end of input where
+ * applicable) with its line/column. No partial tree is ever returned; the
+ * parser uses an explicit element stack rather than recursion. The result of
+ * this function carries no format field. Tag and attribute names are
+ * ASCII-lowercased for name, key, localName and paths while `raw` keeps the
+ * original spelling; HTML has no prefixes and no namespaces.
  *
  * @param {string} text
- * @returns {"json" | "xml"}
+ * @returns {{ ok: true, root: object, hadBom: boolean, nodeCount: number } |
+ *   { ok: false, error: { message: string, offset: number, line: number, column: number } }}
+ */
+export function parseHtml(text) {
+  if (typeof text !== "string") {
+    return { ok: false, error: { message: "Input must be a string.", offset: 0, line: 1, column: 1 } };
+  }
+  const n = text.length;
+  let pos = 0;
+  let hadBom = false;
+  if (text.charCodeAt(0) === 0xfeff) {
+    hadBom = true;
+    pos = 1;
+  }
+
+  // Incremental line/column tracking over the source; every code unit is
+  // counted exactly once and nodes are created in source order, so this
+  // stays linear and always agrees with lineColumn().
+  let counted = 0;
+  let runLine = 1;
+  let runColumn = 1;
+  function syncTo(target) {
+    while (counted < target) {
+      const code = text.charCodeAt(counted);
+      counted++;
+      if (code === 0x0d) {
+        if (counted < n && text.charCodeAt(counted) === 0x0a) counted++;
+        runLine++;
+        runColumn = 1;
+      } else if (code === 0x0a) {
+        runLine++;
+        runColumn = 1;
+      } else {
+        runColumn++;
+      }
+    }
+  }
+  function lcAt(offset) {
+    syncTo(offset);
+    return { line: runLine, column: runColumn };
+  }
+  function fail(offset, message) {
+    const lc = lineColumn(text, offset);
+    return { ok: false, error: { message, offset, line: lc.line, column: lc.column } };
+  }
+
+  let nodeCount = 0;
+  const doc = xmlNode(XML_DOC_KIND, 0, { line: 1, column: 1 });
+  doc.path = "$";
+  doc.name = XML_DOC_NAME;
+  doc.end = n;
+  doc.raw = text;
+  doc.children = [];
+  nodeCount++;
+  const stack = [];
+  let rootSeen = false;
+  let seenDoctype = false;
+
+  function appendChild(parent, child) {
+    parent.children.push(child);
+    parent.childCount = parent.children.length;
+  }
+
+  function closeOpenElement() {
+    const node = stack.pop().node;
+    node.end = pos;
+    node.raw = text.slice(node.start, pos);
+    node.childCount = node.children.length;
+    appendChild(stack.length === 0 ? doc : stack[stack.length - 1].node, node);
+    if (stack.length === 0) rootSeen = true;
+  }
+
+  // Decode the character reference at `from` and append its value to `out`;
+  // returns the new position, or a failure for an invalid numeric value.
+  function consumeReference(out, from) {
+    const ref = scanHtmlReference(text, from);
+    if (ref.invalid) return fail(from, "Invalid character reference: the value is not a valid XML Char.");
+    if (ref.decoded === null) {
+      out.value += "&";
+      return { ok: true, pos: from + 1 };
+    }
+    out.value += ref.decoded;
+    return { ok: true, pos: ref.end };
+  }
+
+  // One maximal character-data run between markup; ends at "<" or end of
+  // input (the caller decides what end of input means here). Returns a null
+  // node for an empty run.
+  function scanHtmlTextRun() {
+    const start = pos;
+    const out = { value: "" };
+    while (pos < n) {
+      const code = text.charCodeAt(pos);
+      if (code === 0x3c) break;
+      if (code === 0x26) {
+        const ref = consumeReference(out, pos);
+        if (ref.ok === false) return ref;
+        pos = ref.pos;
+        continue;
+      }
+      if (code === 0x0d) {
+        out.value += "\n";
+        pos += pos + 1 < n && text.charCodeAt(pos + 1) === 0x0a ? 2 : 1;
+        continue;
+      }
+      if (isForbiddenXmlLiteral(code)) return fail(pos, "Forbidden control character in character data.");
+      out.value += text[pos];
+      pos++;
+    }
+    if (pos === start) return { ok: true, node: null };
+    // A run of pure inter-tag whitespace carries no content in this HTML
+    // subset and is dropped, like whitespace outside the root element.
+    let allWhitespace = true;
+    for (let i = start; i < pos; i++) {
+      if (!isHtmlWhitespace(text.charCodeAt(i))) { allWhitespace = false; break; }
+    }
+    if (allWhitespace) return { ok: true, node: null };
+    const lc = lcAt(start);
+    const node = xmlNode("text", start, lc);
+    node.name = "#text";
+    node.end = pos;
+    node.raw = text.slice(start, pos);
+    node.value = out.value;
+    nodeCount++;
+    return { ok: true, node };
+  }
+
+  // pos sits on "<!--" of a comment; HTML comments run to the first "-->"
+  // and their body may contain "--".
+  function scanHtmlComment(tagStart) {
+    const bodyStart = tagStart + 4;
+    const end = text.indexOf("-->", bodyStart);
+    if (end === -1) return fail(n, "Unterminated comment.");
+    for (let i = bodyStart; i < end; i++) {
+      if (isForbiddenXmlLiteral(text.charCodeAt(i))) return fail(i, "Forbidden control character in a comment.");
+    }
+    const lc = lcAt(tagStart);
+    const node = xmlNode("comment", tagStart, lc);
+    node.name = "#comment";
+    node.end = end + 3;
+    node.raw = text.slice(tagStart, end + 3);
+    node.value = normalizeXmlLineEnds(text.slice(bodyStart, end));
+    nodeCount++;
+    pos = end + 3;
+    return { ok: true, node };
+  }
+
+  // pos sits on "<!" of a DOCTYPE; the body runs to the first ">", is
+  // trimmed and line-end-normalized, and may not contain "[" or "<".
+  function scanHtmlDoctype(tagStart) {
+    let i = tagStart + 9;
+    let end = -1;
+    while (i < n) {
+      const code = text.charCodeAt(i);
+      if (code === 0x3e) { end = i; break; }
+      if (code === 0x5b) return fail(i, "A DOCTYPE internal subset is not supported.");
+      if (code === 0x3c) return fail(i, "Unexpected \"<\" in the DOCTYPE.");
+      if (isForbiddenXmlLiteral(code)) return fail(i, "Forbidden control character in the DOCTYPE.");
+      i++;
+    }
+    if (end === -1) return fail(n, "Unterminated DOCTYPE declaration.");
+    const lc = lcAt(tagStart);
+    const node = xmlNode("doctype", tagStart, lc);
+    node.name = "#doctype";
+    node.end = end + 1;
+    node.raw = text.slice(tagStart, end + 1);
+    node.value = normalizeXmlLineEnds(text.slice(tagStart + 9, end)).trim();
+    nodeCount++;
+    pos = end + 1;
+    return { ok: true, node };
+  }
+
+  // pos sits on "<" of a start tag whose next code unit is an ASCII letter;
+  // returns the lowercased tag name and its scanned attributes.
+  function scanHtmlStartTag(tagStart) {
+    const lc = lcAt(tagStart);
+    let nameEnd = tagStart + 2;
+    while (nameEnd < n && isHtmlTagNameCode(text.charCodeAt(nameEnd))) nameEnd++;
+    const tagName = text.slice(tagStart + 1, nameEnd).toLowerCase();
+    pos = nameEnd;
+    const attrs = [];
+    const seen = new Set();
+    while (true) {
+      while (pos < n && isHtmlWhitespace(text.charCodeAt(pos))) pos++;
+      if (pos >= n) return fail(n, "Unexpected end of input in a start tag.");
+      const code = text.charCodeAt(pos);
+      if (code === 0x3e) {
+        pos++;
+        return { ok: true, selfClosing: false, name: tagName, nameStart: tagStart + 1, lc, attrs };
+      }
+      if (code === 0x2f) {
+        if (pos + 1 < n && text.charCodeAt(pos + 1) === 0x3e) {
+          pos += 2;
+          return { ok: true, selfClosing: true, name: tagName, nameStart: tagStart + 1, lc, attrs };
+        }
+        return fail(pos, "Expected \">\" directly after \"/\" in a start tag.");
+      }
+      if (!isHtmlAttributeNameStartCode(code)) {
+        return fail(pos, "Unexpected character where an attribute name or \">\" was expected.");
+      }
+      const keyStart = pos;
+      let keyEnd = keyStart + 1;
+      while (keyEnd < n && isHtmlAttributeNameCode(text.charCodeAt(keyEnd))) keyEnd++;
+      pos = keyEnd;
+      let cursor = pos;
+      while (cursor < n && isHtmlWhitespace(text.charCodeAt(cursor))) cursor++;
+      let valueStart = keyEnd;
+      let valueEnd = keyEnd;
+      let value = "";
+      if (cursor < n && text.charCodeAt(cursor) === 0x3d) {
+        pos = cursor + 1;
+        while (pos < n && isHtmlWhitespace(text.charCodeAt(pos))) pos++;
+        if (pos >= n) return fail(n, "Unexpected end of input in an attribute value.");
+        const valueCode = text.charCodeAt(pos);
+        if (valueCode === 0x22 || valueCode === 0x27) {
+          const quote = valueCode;
+          valueStart = pos;
+          pos++;
+          const out = { value: "" };
+          while (true) {
+            if (pos >= n) return fail(n, "Unterminated attribute value.");
+            const c = text.charCodeAt(pos);
+            if (c === quote) { pos++; break; }
+            if (c === 0x26) {
+              const ref = consumeReference(out, pos);
+              if (ref.ok === false) return ref;
+              pos = ref.pos;
+              continue;
+            }
+            if (c === 0x0d) {
+              out.value += "\n";
+              pos += pos + 1 < n && text.charCodeAt(pos + 1) === 0x0a ? 2 : 1;
+              continue;
+            }
+            if (isForbiddenXmlLiteral(c)) return fail(pos, "Forbidden control character in an attribute value.");
+            out.value += text[pos];
+            pos++;
+          }
+          // After a closing quote the next code unit must be whitespace,
+          // ">" or the "/" of "/>"; a missing separator is an error there.
+          if (pos < n) {
+            const sep = text.charCodeAt(pos);
+            if (!isHtmlWhitespace(sep) && sep !== 0x3e && sep !== 0x2f) {
+              return fail(pos, "Expected whitespace between attributes.");
+            }
+          }
+          valueEnd = pos;
+          value = out.value;
+        } else if (valueCode === 0x3e) {
+          return fail(pos, "Expected an attribute value after \"=\".");
+        } else {
+          valueStart = pos;
+          const out = { value: "" };
+          while (pos < n) {
+            const c = text.charCodeAt(pos);
+            if (isHtmlWhitespace(c) || c === 0x3e) break;
+            if (c === 0x22 || c === 0x27 || c === 0x3d || c === 0x3c || c === 0x60) {
+              return fail(pos, "Invalid character in an unquoted attribute value.");
+            }
+            if (c === 0x26) {
+              const ref = consumeReference(out, pos);
+              if (ref.ok === false) return ref;
+              pos = ref.pos;
+              continue;
+            }
+            if (isForbiddenXmlLiteral(c)) return fail(pos, "Forbidden control character in an attribute value.");
+            out.value += text[pos];
+            pos++;
+          }
+          if (pos === valueStart) return fail(pos, "Expected an attribute value after \"=\".");
+          valueEnd = pos;
+          value = out.value;
+        }
+      }
+      const key = text.slice(keyStart, keyEnd).toLowerCase();
+      if (seen.has(key)) return fail(keyStart, "Duplicate attribute \"" + key + "\".");
+      seen.add(key);
+      attrs.push({ keyStart, keyEnd, valueStart, valueEnd, value, name: key });
+    }
+  }
+
+  function buildHtmlElement(tag) {
+    const node = xmlNode("element", tag.nameStart - 1, tag.lc);
+    node.name = tag.name;
+    node.key = tag.name;
+    node.prefix = null;
+    node.localName = tag.name;
+    node.namespaceUri = null;
+    node.attributes = [];
+    node.children = [];
+    nodeCount++;
+    for (const a of tag.attrs) {
+      const lc = lcAt(a.keyStart);
+      const attribute = xmlNode("attribute", a.keyStart, lc);
+      attribute.name = "@" + a.name;
+      attribute.key = a.name;
+      attribute.end = a.valueEnd;
+      attribute.raw = text.slice(a.keyStart, a.valueEnd);
+      attribute.value = a.value;
+      attribute.prefix = null;
+      attribute.localName = a.name;
+      attribute.namespaceUri = null;
+      attribute.isNamespaceDeclaration = false;
+      attribute.keyStart = a.keyStart;
+      attribute.keyEnd = a.keyEnd;
+      attribute.valueStart = a.valueStart;
+      attribute.valueEnd = a.valueEnd;
+      nodeCount++;
+      node.attributes.push(attribute);
+    }
+    return node;
+  }
+
+  // Find the first case-insensitive "</name" followed by optional
+  // whitespace and ">" from `from`; the raw-text body runs to its "<".
+  function findHtmlRawTextEnd(from, name) {
+    let search = from;
+    while (search < n) {
+      const lt = text.indexOf("<", search);
+      if (lt === -1) return fail(n, "Unterminated raw-text element \"" + name + "\".");
+      if (lt + 1 < n && text.charCodeAt(lt + 1) === 0x2f) {
+        let k = 0;
+        while (k < name.length && lt + 2 + k < n &&
+            (text.charCodeAt(lt + 2 + k) | 0x20) === name.charCodeAt(k)) k++;
+        if (k === name.length) {
+          let j = lt + 2 + k;
+          while (j < n && isHtmlWhitespace(text.charCodeAt(j))) j++;
+          if (j < n && text.charCodeAt(j) === 0x3e) {
+            return { ok: true, bodyEnd: lt, after: j + 1 };
+          }
+        }
+      }
+      search = lt + 1;
+    }
+    return fail(n, "Unterminated raw-text element \"" + name + "\".");
+  }
+
+  // Outside the root element: whitespace, at most one DOCTYPE, comments,
+  // exactly one element, trailing comments.
+  while (true) {
+    if (stack.length === 0) {
+      if (pos >= n) {
+        if (!rootSeen) return fail(n, "No root element found.");
+        break;
+      }
+      const code = text.charCodeAt(pos);
+      if (isHtmlWhitespace(code)) { pos++; continue; }
+      if (code === 0x3c) {
+        if (text.startsWith("<!--", pos)) {
+          const r = scanHtmlComment(pos);
+          if (r.ok === false) return r;
+          appendChild(doc, r.node);
+          continue;
+        }
+        if (text.startsWith("</", pos)) {
+          return fail(pos, "Unexpected end tag outside the root element.");
+        }
+        if (text.startsWith("<!", pos)) {
+          if (isHtmlDoctypeAt(text, pos)) {
+            if (rootSeen || seenDoctype) return fail(pos, "Unexpected DOCTYPE declaration.");
+            const r = scanHtmlDoctype(pos);
+            if (r.ok === false) return r;
+            seenDoctype = true;
+            appendChild(doc, r.node);
+            continue;
+          }
+          return fail(pos, "Unsupported markup declaration outside the root element.");
+        }
+        if (text.startsWith("<?", pos)) {
+          return fail(pos, "Processing instructions are not allowed in HTML.");
+        }
+        if (rootSeen) return fail(pos, "Unexpected second root element.");
+        if (pos + 1 >= n || !isHtmlAsciiLetter(text.charCodeAt(pos + 1))) {
+          return fail(pos, "Expected an element name after \"<\".");
+        }
+        const tag = scanHtmlStartTag(pos);
+        if (tag.ok === false) return tag;
+        const node = buildHtmlElement(tag);
+        if (tag.selfClosing || HTML_VOID_ELEMENTS.has(tag.name)) {
+          node.end = pos;
+          node.raw = text.slice(node.start, pos);
+          appendChild(doc, node);
+          rootSeen = true;
+        } else {
+          const rawName = tag.name === "script" || tag.name === "style" ? tag.name : null;
+          stack.push({ node, rawName });
+        }
+        continue;
+      }
+      return fail(pos, "Unexpected character data outside the root element.");
+    }
+    // Inside an element: raw-text bodies, character data, child elements,
+    // comments and end tags in any mixed order.
+    const frame = stack[stack.length - 1];
+    if (pos >= n) return fail(n, "Unclosed element \"" + frame.node.name + "\".");
+    if (frame.rawName !== null) {
+      const raw = findHtmlRawTextEnd(pos, frame.rawName);
+      if (raw.ok === false) return raw;
+      if (raw.bodyEnd > pos) {
+        const lc = lcAt(pos);
+        const textNode = xmlNode("text", pos, lc);
+        textNode.name = "#text";
+        textNode.end = raw.bodyEnd;
+        textNode.raw = text.slice(pos, raw.bodyEnd);
+        textNode.value = normalizeXmlLineEnds(text.slice(pos, raw.bodyEnd));
+        nodeCount++;
+        appendChild(frame.node, textNode);
+      }
+      pos = raw.after;
+      closeOpenElement();
+      continue;
+    }
+    const code = text.charCodeAt(pos);
+    if (code === 0x3c) {
+      if (text.startsWith("<!--", pos)) {
+        const r = scanHtmlComment(pos);
+        if (r.ok === false) return r;
+        appendChild(frame.node, r.node);
+        continue;
+      }
+      if (text.startsWith("</", pos)) {
+        const nameStart = pos + 2;
+        if (nameStart >= n) return fail(n, "Unexpected end of input in an end tag.");
+        if (!isHtmlAsciiLetter(text.charCodeAt(nameStart))) {
+          return fail(nameStart, "Expected an element name after \"</\".");
+        }
+        let nameEnd = nameStart + 1;
+        while (nameEnd < n && isHtmlTagNameCode(text.charCodeAt(nameEnd))) nameEnd++;
+        const closingName = text.slice(nameStart, nameEnd).toLowerCase();
+        if (closingName !== frame.node.name) {
+          return fail(nameStart, "Mismatched end tag: expected \"</" + frame.node.name + ">\", found \"</" + closingName + ">\".");
+        }
+        pos = nameEnd;
+        while (pos < n && isHtmlWhitespace(text.charCodeAt(pos))) pos++;
+        if (pos >= n) return fail(n, "Unexpected end of input in an end tag.");
+        if (text.charCodeAt(pos) !== 0x3e) return fail(pos, "Expected \">\" in the end tag.");
+        pos++;
+        closeOpenElement();
+        continue;
+      }
+      if (text.startsWith("<!", pos)) {
+        return fail(pos, "Unsupported markup declaration inside an element.");
+      }
+      if (text.startsWith("<?", pos)) {
+        return fail(pos, "Processing instructions are not allowed in HTML.");
+      }
+      if (pos + 1 >= n || !isHtmlAsciiLetter(text.charCodeAt(pos + 1))) {
+        return fail(pos, "Unexpected \"<\" in element content.");
+      }
+      const tag = scanHtmlStartTag(pos);
+      if (tag.ok === false) return tag;
+      const node = buildHtmlElement(tag);
+      if (tag.selfClosing || HTML_VOID_ELEMENTS.has(tag.name)) {
+        node.end = pos;
+        node.raw = text.slice(node.start, pos);
+        appendChild(frame.node, node);
+      } else {
+        const rawName = tag.name === "script" || tag.name === "style" ? tag.name : null;
+        stack.push({ node, rawName });
+      }
+      continue;
+    }
+    const textResult = scanHtmlTextRun();
+    if (textResult.ok === false) return textResult;
+    if (textResult.node !== null) appendChild(frame.node, textResult.node);
+  }
+
+  assignXmlPaths(doc);
+  return { ok: true, root: doc, hadBom, nodeCount };
+}
+
+/**
+ * Detect whether `text` looks like JSON, XML or HTML: skip a leading U+FEFF
+ * and XML whitespace (space, tab, LF, CR), then return "json" when the next
+ * code unit is not "<" (including empty text and JSON scalar roots), "xml"
+ * when the text from there begins with "<?", "html" when it begins with a
+ * case-insensitive "<!DOCTYPE", whitespace, a case-insensitive "html" and
+ * then whitespace or ">", and "xml" otherwise. An initial comment before a
+ * doctype is therefore detected as XML.
+ *
+ * @param {string} text
+ * @returns {"json" | "xml" | "html"}
  */
 export function detectFormat(text) {
   if (typeof text !== "string") return "json";
   let i = 0;
   if (text.charCodeAt(0) === 0xfeff) i = 1;
   while (i < text.length && isXmlWhitespace(text.charCodeAt(i))) i++;
-  return text.charCodeAt(i) === 0x3c ? "xml" : "json";
+  if (i >= text.length || text.charCodeAt(i) !== 0x3c) return "json";
+  if (text.startsWith("<?", i)) return "xml";
+  if (isHtmlDoctypeAt(text, i)) {
+    let j = i + 9;
+    while (j < text.length && isXmlWhitespace(text.charCodeAt(j))) j++;
+    const word = "html";
+    let k = 0;
+    while (k < 4 && j + k < text.length && (text.charCodeAt(j + k) | 0x20) === word.charCodeAt(k)) k++;
+    if (k === 4) {
+      const after = j + 4;
+      if (after < text.length && (isXmlWhitespace(text.charCodeAt(after)) || text.charCodeAt(after) === 0x3e)) {
+        return "html";
+      }
+    }
+  }
+  return "xml";
 }
 
 /**
- * Parse `text` as JSON or XML. `format` accepts "auto" (default: detect via
- * detectFormat), "json" (parseJson) or "xml" (parseXml). A successful
- * result adds `format` ("json" or "xml") to the parser's own result; a
- * failed result is `{ ok:false, error, format }` with the attempted format.
- * An unknown format argument fails with an error at offset 0 and carries no
- * format field.
+ * Parse `text` as JSON, XML or HTML. `format` accepts "auto" (default:
+ * detect via detectFormat), "json" (parseJson), "xml" (parseXml) or "html"
+ * (parseHtml). A successful result adds `format` ("json", "xml" or "html")
+ * to the parser's own result; a failed result is `{ ok:false, error, format }`
+ * with the attempted format. An unknown format argument fails with an error
+ * at offset 0 and carries no format field.
  *
  * @param {string} text
- * @param {"auto" | "json" | "xml"} [format]
+ * @param {"auto" | "json" | "xml" | "html"} [format]
  * @returns {{ ok: true, root: object, hadBom: boolean, nodeCount: number, format: string } |
  *   { ok: false, error: { message: string, offset: number, line: number, column: number }, format?: string }}
  */
@@ -1604,7 +2213,13 @@ export function parseDocument(text, format = "auto") {
       ? { ok: true, root: r.root, hadBom: r.hadBom, nodeCount: r.nodeCount, format: "xml" }
       : { ok: false, error: r.error, format: "xml" };
   }
-  return { ok: false, error: { message: "Format must be \"auto\", \"json\", or \"xml\".", offset: 0, line: 1, column: 1 } };
+  if (attempted === "html") {
+    const r = parseHtml(text);
+    return r.ok
+      ? { ok: true, root: r.root, hadBom: r.hadBom, nodeCount: r.nodeCount, format: "html" }
+      : { ok: false, error: r.error, format: "html" };
+  }
+  return { ok: false, error: { message: "Format must be \"auto\", \"json\", \"xml\", or \"html\".", offset: 0, line: 1, column: 1 } };
 }
 
 // Assign XML paths over the finished tree (iterative, preorder; deep trees
