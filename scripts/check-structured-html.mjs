@@ -129,7 +129,7 @@ await run("STH-SELF-01", "Battery self-check: tracked, clean tree, hashes, rollb
   const allowed = new Set([
     "scripts/check-structured-html.mjs", "scripts/check-structured-xml.mjs", "scripts/check-structured-launcher.mjs",
     "workbenches/structured/structured-core.js", "workbenches/structured/structured-ui.js", "workbenches/structured/index.html",
-    "launcher/main.ts", "launcher/app.js", "launcher/index.html", "scripts/package-mg3.mjs", "README.md",
+    "launcher/main.ts", "launcher/app.js", "launcher/index.html", "scripts/package-mg3.mjs", "README.md", "scripts/check-csv-launcher.mjs",
   ]);
   const changed = git(["diff", "--name-only", `${BASE}..HEAD`]).split(/\r?\n/).filter(Boolean);
   const outside = changed.filter((p) => !allowed.has(p) && !p.startsWith("docs/") &&

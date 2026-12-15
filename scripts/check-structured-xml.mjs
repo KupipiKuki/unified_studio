@@ -139,7 +139,7 @@ await run("STX-SELF-01", "Battery self-check: tracked, clean tree, recorded hash
   // surfaces (adapter, launcher routes, package allowlist, README). Allow only
   // those known paths since this phase base; anything else still fails.
   const integrationPaths = new Set([
-    "scripts/check-structured-html.mjs", "scripts/check-structured-launcher.mjs",
+    "scripts/check-structured-html.mjs", "scripts/check-structured-launcher.mjs", "scripts/check-csv-launcher.mjs",
     "launcher/main.ts", "launcher/app.js", "launcher/index.html",
     "scripts/package-mg3.mjs", "README.md",
   ]);

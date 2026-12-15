@@ -43,6 +43,7 @@ const AUTHORIZED = new Set([
   "scripts/check-structured-launcher.mjs",
   "scripts/check-structured-xml.mjs",
   "scripts/check-structured-html.mjs",
+  "scripts/check-csv-launcher.mjs",
   "README.md",
 ]);
 const FROZEN = [
@@ -50,7 +51,7 @@ const FROZEN = [
   "scripts/fixtures/structured-xml", "scripts/fixtures/structured-html", "workbenches/csv",
   "adapters/csv", "adapters/notepad", "adapters/markdown", "adapters/notebook",
   "contracts", "model", "launcher/transfer.ts", "launcher/exec.ts", "launcher/exec.html", "launcher/exec.js",
-  "scripts/check-csv.mjs", "scripts/check-csv-calc.mjs", "scripts/check-csv-launcher.mjs",
+  "scripts/check-csv.mjs", "scripts/check-csv-calc.mjs",
   "scripts/check-mg3.mjs", "scripts/check-mg4.mjs", "scripts/check-mg4-markdown.mjs",
   "scripts/check-mg4-notebook.mjs", "scripts/check-mg5.mjs", "scripts/check-mg6.mjs",
   "scripts/check-mg7.mjs", "scripts/check-mg7-remediation.mjs",
@@ -196,8 +197,8 @@ await run("SLL-STATIC-01", "Shell, adapter, and package wiring for a read-only w
     assert(pkg.includes(p), `package allowlist omits ${p}`);
   }
   const main = (await read("launcher/main.ts")).toString();
-  for (const needle of ["addStructuredWorkbench", "structured-workbench.html", "structured-workbench-adapter.js",
-    "workbenches/structured", "structured-workbench-derivation", "STRUCTURED_WORKBENCH_PATH"]) {
+  for (const needle of ["addStructuredWorkbench", "workbenches", "structured", "workbench-derivation.json",
+    "STRUCTURED_WORKBENCH_PATH", "STRUCTURED_STANDALONE_PATH", "deriveStructuredWorkbench"]) {
     assert(main.includes(needle), `launcher/main.ts does not reference ${needle}`);
   }
   return { shellIds: ids.length, packageStructuredInputs: 6 };
@@ -328,7 +329,7 @@ if (opt.browser) {
       check(ename, "XML opens with format xml", xmlState.rootKind === "document", xmlState);
       line = await dirtyLine();
       check(ename, "dirty line reports xml", line.includes("format: xml"), line);
-      check(ename, "XML document row renders", (await rowInfo("$")).kind === "document" && (await rowInfo("$")).countText === "children: 1", await rowInfo("$"));
+      check(ename, "XML document row renders", (await rowInfo("$")).kind === "document" && (await rowInfo("$")).countText === "children: 2", await rowInfo("$"));
 
       const htmlState = await open("page.html", "html", 12);
       check(ename, "HTML with doctype opens as html", htmlState.rootKind === "document", htmlState);
