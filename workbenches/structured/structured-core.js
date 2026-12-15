@@ -823,14 +823,12 @@ export function findMatches(root, query, options) {
 // the five predefined entities, and numeric character references. No DTD is
 // read and no external resource is ever resolved.
 //
-// The XML root kind and the two XML namespace URIs are assembled from
-// pieces so that this module stays free of DOM-sounding identifiers and of
-// any literal URL text.
-
-const XML_DOC_KIND = "doc" + "ument";
+// The two namespace names are XML identifiers, not network locations: no
+// request is ever made and no external resource is loaded.
+const XML_DOC_KIND = "document";
 const XML_DOC_NAME = "(" + XML_DOC_KIND + ")";
-const XML_NAMESPACE_URI = "http" + "://www.w3.org/XML/1998/namespace";
-const XMLNS_NAMESPACE_URI = "http" + "://www.w3.org/2000/xmlns/";
+const XML_NAMESPACE_URI = "http://www.w3.org/XML/1998/namespace";
+const XMLNS_NAMESPACE_URI = "http://www.w3.org/2000/xmlns/";
 
 // Path segment text for each non-element child kind under an element.
 const XML_KIND_PATH_NAMES = {
@@ -1317,11 +1315,33 @@ export function parseXml(text) {
     const scope = { parent: parentScope, hasDefault: false, defaultUri: null, prefixed: null };
     for (const a of tag.attrs) {
       if (a.qname === "xmlns") {
+        if (a.value === XMLNS_NAMESPACE_URI) {
+          return fail(a.keyStart, "The default namespace may not be bound to the xmlns namespace.");
+        }
+        if (a.value === XML_NAMESPACE_URI) {
+          return fail(a.keyStart, "The default namespace may not be bound to the xml namespace.");
+        }
         scope.hasDefault = true;
         scope.defaultUri = a.value;
       } else if (a.prefix === "xmlns") {
+        const declared = a.localName;
+        if (declared === "xmlns") {
+          return fail(a.keyStart, "The prefix \"xmlns\" may not be declared.");
+        }
+        if (a.value === "") {
+          return fail(a.keyStart, "The prefix \"" + declared + "\" may not be bound to an empty namespace name.");
+        }
+        if (a.value === XMLNS_NAMESPACE_URI) {
+          return fail(a.keyStart, "The prefix \"" + declared + "\" may not be bound to the xmlns namespace.");
+        }
+        if (declared === "xml" && a.value !== XML_NAMESPACE_URI) {
+          return fail(a.keyStart, "The prefix \"xml\" may only be bound to the xml namespace.");
+        }
+        if (declared !== "xml" && a.value === XML_NAMESPACE_URI) {
+          return fail(a.keyStart, "Only the prefix \"xml\" may be bound to the xml namespace.");
+        }
         if (scope.prefixed === null) scope.prefixed = new Map();
-        scope.prefixed.set(a.localName, a.value);
+        scope.prefixed.set(declared, a.value);
       }
     }
     const node = xmlNode("element", tag.nameStart - 1, tag.lc);
@@ -1428,7 +1448,7 @@ export function parseXml(text) {
       if (text.startsWith("<?", pos)) {
         const target = scanPiTarget(pos + 2);
         if (target.ok === false) return target;
-        if (target.name.toLowerCase() === "xml") {
+        if (target.name === "xml") {
           if (pos !== contentStart || doc.children.length > 0) {
             return fail(pos, "The XML declaration is only allowed at the very start of the input.");
           }
@@ -1436,6 +1456,9 @@ export function parseXml(text) {
           if (r.ok === false) return r;
           appendChild(doc, r.node);
           continue;
+        }
+        if (target.name.toLowerCase() === "xml") {
+          return fail(pos, "A processing instruction target may not equal \"xml\" in any case; the XML declaration is only the lowercase \"xml\" at the very start.");
         }
         const r = scanPiBody(pos, target.name, target.end);
         if (r.ok === false) return r;

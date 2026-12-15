@@ -37,6 +37,8 @@ const fixtureNames = [
   "unterminated-pi.xml", "unterminated-attr.xml", "lt-in-attr.xml", "two-roots.xml", "text-outside.xml", "empty.xml",
   "doctype-subset.xml", "decl-not-first.xml", "xml-pi-elsewhere.xml", "cdata-end-in-text.xml", "bad-control.xml",
   "bad-root-name.xml", "unquoted-attr.xml", "unclosed-tag.xml",
+  "ns-empty-prefix.xml", "ns-xml-wrong.xml", "ns-xmlns-prefix.xml", "ns-default-xmlns-uri.xml",
+  "ns-other-xml-uri.xml", "ns-prefix-xmlns-uri.xml",
 ];
 const fixtureBytes = {};
 const fixtureText = {};
@@ -125,7 +127,16 @@ await run("STX-SELF-01", "Battery self-check: tracked, clean tree, recorded hash
     "workbenches/structured/index.html", "scripts/check-structured.mjs", "scripts/check-structured-xml.mjs"]) {
     files[p] = sha(await read(p));
   }
-  return { head: report.candidate.head, tree: report.candidate.tree, clean: true, files, fixtures: report.fixtures };
+  // Rollback rehearsal: since the phase base only authorized paths changed.
+  const BASE = "73ce1af7f018ddafc5d246a80ff08731ee07c947";
+  const allowed = new Set([
+    "docs/handoffs/structured-xml-inspection.md", "scripts/check-structured.mjs", "scripts/check-structured-xml.mjs",
+    "workbenches/structured/structured-core.js", "workbenches/structured/structured-ui.js", "workbenches/structured/index.html",
+  ]);
+  const changed = git(["diff", "--name-only", `${BASE}..HEAD`]).split(/\r?\n/).filter(Boolean);
+  const outside = changed.filter((p) => !allowed.has(p) && !p.startsWith("docs/") && !p.startsWith("scripts/fixtures/structured-xml/"));
+  assert(outside.length === 0, `paths outside the authorized set since ${BASE}: ${JSON.stringify(outside)}`);
+  return { head: report.candidate.head, tree: report.candidate.tree, clean: true, files, fixtures: report.fixtures, changedPaths: changed.length };
 });
 
 // ---------- dispatch ----------
@@ -340,7 +351,18 @@ await run("STX-NS-01", "Namespaces: default, prefix, scope, un-declaration, xml 
   const pc = get("$/root/p:child");
   assert(pc.prefix === "p" && pc.localName === "child" && pc.namespaceUri === "urn:p", "p:child ns");
   for (const node of preorder(doc)) assert(node.raw === text.slice(node.start, node.end), `raw mismatch at ${node.path}`);
-  return { namespaceUri: root.namespaceUri };
+  // Un-declared default namespace applies to unprefixed descendant elements.
+  const undeclared = c.parseXml('<r xmlns="urn:a"><c xmlns=""><d/></c></r>');
+  assert(undeclared.ok, `undeclared-default fixture failed: ${JSON.stringify(undeclared.error)}`);
+  const cEl = c.getNode(undeclared.root, "$/r/c"), dEl = c.getNode(undeclared.root, "$/r/c/d");
+  assert(cEl.namespaceUri === null && dEl.namespaceUri === null, `xmlns="" must clear the default namespace for unprefixed elements: ${JSON.stringify([cEl.namespaceUri, dEl.namespaceUri])}`);
+  assert(c.getNode(undeclared.root, "$/r").namespaceUri === "urn:a", "root default namespace");
+  // A prefix declared on the element applies to that element and its attributes.
+  const selfDecl = c.parseXml('<p:r xmlns:p="urn:x" p:a="1"/>');
+  assert(selfDecl.ok, `self-declaring prefix failed: ${JSON.stringify(selfDecl.error)}`);
+  const selfEl = c.getNode(selfDecl.root, "$/p:r");
+  assert(selfEl.namespaceUri === "urn:x" && selfEl.attributes[1].namespaceUri === "urn:x", "same-element prefix declaration scope");
+  return { namespaceUri: root.namespaceUri, undeclaredDefault: null };
 });
 
 await run("STX-PROLOG-01", "Prolog and epilog: declaration, doctype, PIs, comments, paths", async () => {
@@ -481,6 +503,12 @@ await run("STX-ERR-01", "Fail-closed XML errors with exact position", async () =
     ["bad-root-name.xml", () => 0, 1, 1],
     ["unquoted-attr.xml", (t) => t.indexOf("a=1") + 2, 1, 6],
     ["unclosed-tag.xml", (t) => t.length, 1, 9],
+    ["ns-empty-prefix.xml", (t) => t.indexOf("xmlns:p"), 1, 4],
+    ["ns-xml-wrong.xml", (t) => t.indexOf("xmlns:xml"), 1, 4],
+    ["ns-xmlns-prefix.xml", (t) => t.indexOf("xmlns:xmlns"), 1, 4],
+    ["ns-default-xmlns-uri.xml", (t) => t.indexOf("xmlns="), 1, 4],
+    ["ns-other-xml-uri.xml", (t) => t.indexOf("xmlns:x"), 1, 4],
+    ["ns-prefix-xmlns-uri.xml", (t) => t.indexOf("xmlns:p"), 1, 4],
   ];
   for (const [name, offsetOf, line, column] of cases) {
     const text = fixtureText[name];
@@ -514,6 +542,11 @@ await run("STX-ERR-01", "Fail-closed XML errors with exact position", async () =
     ["<r><!x></r>", (t) => t.indexOf("<!x>")],
     ["<", () => 0],
     ["<r a='1' b=2/>", (t) => t.indexOf("b=2") + 2],
+    ['<?XML version="1.0"?><r/>', () => 0],
+    ["<r/><?XML x?>", (t) => t.indexOf("<?XML")],
+    ["<r/><?Xml x?>", (t) => t.indexOf("<?Xml")],
+    ["<r xmlns:xml=\"urn:wrong\"/>", (t) => t.indexOf("xmlns:xml")],
+    ['<r xmlns:p=""><p:a/></r>', (t) => t.indexOf("xmlns:p")],
   ];
   for (const [text, offsetOf] of inline) {
     const res = c.parseXml(text);
@@ -660,9 +693,12 @@ await run("STX-UI-01", "Static page checks: ids, format select, XML type options
   assert(!/innerHTML|insertAdjacentHTML|document\.write|outerHTML\s*=/.test(combined), "HTML injection API is forbidden");
   assert(!/localStorage|sessionStorage|indexedDB|document\.cookie/.test(combined), "storage is forbidden");
   assert(!/\bfetch\s*\(|XMLHttpRequest|WebSocket|sendBeacon/.test(combined), "network access is forbidden");
-  assert(!/https?:\/\//.test(combined), "remote URL is forbidden");
+  const withoutNamespaces = combined.replace(/["']http:\/\/www\.w3\.org\/[^"']*["']/g, '""');
+  assert(!/https?:\/\//.test(withoutNamespaces), "remote URL is forbidden");
   assert(/window\.structuredStudio\s*=/.test(ui), "automation surface missing");
-  assert(!/\bdocument\b|\bwindow\b/.test(coreSrc), "structured-core.js must not touch the DOM");
+  assert(!/\bdocument\s*[.[]|\bwindow\s*[.[]|\bglobalThis\b/.test(coreSrc), "structured-core.js must not touch the DOM");
+  assert(coreSrc.includes("http://www.w3.org/2000/xmlns/") && coreSrc.includes("http://www.w3.org/XML/1998/namespace"), "namespace names must be plain literals in the core");
+  assert(coreSrc.includes('"document"'), "the document kind must be a plain literal in the core");
   assert(!/\bimport\b|\brequire\s*\(/.test(coreSrc), "structured-core.js must not import anything");
   for (const name of ["parseXml", "detectFormat", "parseDocument"]) {
     assert(new RegExp(`export function ${name}\\s*\\(`).test(coreSrc), `structured-core.js must export ${name}`);

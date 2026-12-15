@@ -468,9 +468,14 @@ await run("ST-UI-01", "Static page checks: ids, pre source view, no injection, s
   assert(!/innerHTML|insertAdjacentHTML|document\.write|outerHTML\s*=/.test(combined), "HTML injection API is forbidden");
   assert(!/localStorage|sessionStorage|indexedDB|document\.cookie/.test(combined), "storage is forbidden");
   assert(!/\bfetch\s*\(|XMLHttpRequest|WebSocket|sendBeacon/.test(combined), "network access is forbidden");
-  assert(!/https?:\/\//.test(combined), "remote URL is forbidden");
+  // Change control (US-007 increment 2): the XML namespace names are literal
+  // identifiers in the pure core, not requests. Strip those two namespace
+  // literals, then forbid any remote URL; request APIs remain forbidden above.
+  const withoutNamespaces = combined.replace(/["']http:\/\/www\.w3\.org\/[^"']*["']/g, '""');
+  assert(!/https?:\/\//.test(withoutNamespaces), "remote URL is forbidden");
   assert(/window\.structuredStudio\s*=/.test(ui), "automation surface missing");
-  assert(!/\bdocument\b|\bwindow\b/.test(coreSrc), "structured-core.js must not touch the DOM");
+  // The core may name the XML node kind "document"; forbid DOM API access.
+  assert(!/\bdocument\s*[.[]|\bwindow\s*[.[]|\bglobalThis\b/.test(coreSrc), "structured-core.js must not touch the DOM");
   assert(!/\bimport\b|\brequire\s*\(/.test(coreSrc), "structured-core.js must not import anything");
   return { ids: ids.length };
 });
