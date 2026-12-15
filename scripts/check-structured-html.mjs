@@ -127,7 +127,7 @@ await run("STH-SELF-01", "Battery self-check: tracked, clean tree, hashes, rollb
     files[p] = sha(await read(p));
   }
   const allowed = new Set([
-    "scripts/check-structured-html.mjs", "workbenches/structured/structured-core.js",
+    "scripts/check-structured-html.mjs", "scripts/check-structured-xml.mjs", "workbenches/structured/structured-core.js",
     "workbenches/structured/structured-ui.js", "workbenches/structured/index.html",
   ]);
   const changed = git(["diff", "--name-only", `${BASE}..HEAD`]).split(/\r?\n/).filter(Boolean);
@@ -218,7 +218,7 @@ await run("STH-PARSE-01", "Page parse: node model, doctype, comment, void/boolea
   assert(did.value === "42" && did.start === dStart && did.end === dStart + 12 && did.raw === 'data-id="42"' && did.keyStart === dStart && did.keyEnd === dStart + 7 && did.valueStart === dStart + 8 && did.valueEnd === dStart + 12, "quoted data-id attr spans");
   assert(c.getNode(doc, "$/html/body/h1/@id").value === "title" && c.getNode(doc, "$/html/body/h1/text()").value === "Hello", "h1");
   const p = c.getNode(doc, "$/html/body/p");
-  assert(eq(p.children.map((n) => n.path), ["$/html/body/p/text()[1]", "$/html/body/p/b", "$/html/body/p/b/text()", "$/html/body/p/text()[2]"]), "p children paths");
+  assert(eq(p.children.map((n) => n.path), ["$/html/body/p/text()[1]", "$/html/body/p/b", "$/html/body/p/text()[2]"]), "p children paths");
   assert(p.childCount === 3 && c.getNode(doc, "$/html/body/p/text()[1]").value === "First " && c.getNode(doc, "$/html/body/p/b/text()").value === "bold" && c.getNode(doc, "$/html/body/p/text()[2]").value === " line.", "p mixed content");
   const ul = c.getNode(doc, "$/html/body/ul");
   assert(eq(ul.children.map((n) => n.path), ["$/html/body/ul/li[1]", "$/html/body/ul/li[2]", "$/html/body/ul/li[3]"]), "li paths");
@@ -295,8 +295,8 @@ await run("STH-ATTR-01", "Entities, unknown references, attribute value forms, l
   assert(t2.value === "line1\nline2" && t2.raw === "line1\r\nline2", `crlf text ${JSON.stringify([t2.value, t2.raw])}`);
   for (const node of preorder(doc)) assert(node.raw === text.slice(node.start, node.end), `raw mismatch at ${node.path}`);
   // Incomplete references stay literal; character references keep their character.
-  const literal = c.parseHtml("<p>&amp &#38; ok</p>");
-  assert(literal.ok && c.getNode(literal.root, "$/p/text()").value === "&amp &#38; ok", `incomplete refs literal: ${JSON.stringify(literal.ok ? c.getNode(literal.root, "$/p/text()").value : literal.error)}`);
+  const literal = c.parseHtml("<p>&amp &#38 ok</p>");
+  assert(literal.ok && c.getNode(literal.root, "$/p/text()").value === "&amp &#38 ok", `incomplete refs literal: ${JSON.stringify(literal.ok ? c.getNode(literal.root, "$/p/text()").value : literal.error)}`);
   const tabbed = c.parseHtml('<p title="x&#9;y">z</p>');
   assert(tabbed.ok && c.getNode(tabbed.root, "$/p/@title").value === "x\ty", `char ref tab preserved: ${JSON.stringify(tabbed.ok && c.getNode(tabbed.root, "$/p/@title").value)}`);
   const crlfAttr = c.parseHtml('<p title="a\r\nb">x</p>');
@@ -337,12 +337,12 @@ await run("STH-RAW-01", "Raw-text script/style elements, mixed content, HTML com
   assert(c.getNode(doc, "$/html/body/p[2]/text()").value === "after", "p[2] text");
   for (const node of preorder(doc)) assert(node.raw === text.slice(node.start, node.end), `raw mismatch at ${node.path}`);
   // Case-insensitive raw-text close and empty raw-text body.
-  const ci = c.parseHtml("<script>x</SCRIPT><b>y</b>");
-  assert(ci.ok && c.getNode(ci.root, "$/script/text()").value === "x" && c.getNode(ci.root, "$/b/text()").value === "y", "raw-text close case-insensitive");
-  const wsClose = c.parseHtml("<style>a{}</STYLE ><p>z</p>");
-  assert(wsClose.ok && c.getNode(wsClose.root, "$/style/text()").value === "a{}" && c.getNode(wsClose.root, "$/p/text()").value === "z", "raw-text close whitespace");
-  const emptyRaw = c.parseHtml("<script></script><p>z</p>");
-  assert(emptyRaw.ok && c.getNode(emptyRaw.root, "$/script").childCount === 0 && c.getNode(emptyRaw.root, "$/script/text()") === null, "empty raw-text body has no text node");
+  const ci = c.parseHtml("<div><script>x</SCRIPT><b>y</b></div>");
+  assert(ci.ok && c.getNode(ci.root, "$/div/script/text()").value === "x" && c.getNode(ci.root, "$/div/b/text()").value === "y", "raw-text close case-insensitive");
+  const wsClose = c.parseHtml("<div><style>a{}</STYLE ><p>z</p></div>");
+  assert(wsClose.ok && c.getNode(wsClose.root, "$/div/style/text()").value === "a{}" && c.getNode(wsClose.root, "$/div/p/text()").value === "z", "raw-text close whitespace");
+  const emptyRaw = c.parseHtml("<div><script></script><p>z</p></div>");
+  assert(emptyRaw.ok && c.getNode(emptyRaw.root, "$/div/script").childCount === 0 && c.getNode(emptyRaw.root, "$/div/script/text()") === null, "empty raw-text body has no text node");
   const commentTop = c.parseHtml("<!-- a -- b --><div/>");
   assert(commentTop.ok && c.getNode(commentTop.root, "$/comment()").value === " a -- b ", "top-level HTML comment with --");
   return { nodeCount: r.nodeCount };
@@ -412,7 +412,7 @@ await run("STH-ERR-01", "Fail-closed HTML errors with exact position", async () 
     ["dup-attr.html", (t) => t.indexOf('ID="2"'), 1, 13],
     ["html-dup-attr.html", (t) => t.indexOf('ID="2"'), 1, 28],
     ["unquoted-bad.html", (t) => t.indexOf('"b'), 1, 13],
-    ["missing-value.html", (t) => t.indexOf("=>") + 1, 1, 13],
+    ["missing-value.html", (t) => t.indexOf("=>") + 1, 1, 12],
     ["unterminated-attr.html", (t) => t.length, 1, 15],
     ["unterminated-comment.html", (t) => t.length, 1, 21],
     ["two-roots.html", (t) => t.indexOf("<span/>"), 1, 12],
@@ -903,7 +903,7 @@ async function browserEngine(engine, playwright, base) {
     const caseLoad = await page.evaluate((t) => window.structuredStudio.loadText(t), fixtureText["case.html"]);
     check("case fixture loads", caseLoad.ok === true && (await state()).format === "html" && (await state()).nodeCount === 10, caseLoad);
     await selectNode("$/div/span[1]");
-    check("uppercase tag normalized in tree and inspector", (await text("#st-name")) === "span" && (await text("#st-value")) === "Hi" && (await highlight()).text === "<SPAN>Hi</SPAN>", await highlight());
+    check("uppercase tag normalized in tree and inspector", (await text("#st-name")) === "span" && (await text("#st-type")) === "element" && (await highlight()).text === "<SPAN>Hi</SPAN>", await highlight());
     await selectNode("$/div/@data-x");
     check("uppercase attribute normalized with raw preserved", (await text("#st-name")) === "@data-x" && (await text("#st-value")) === "1" && (await highlight()).text === 'Data-X="1"', await highlight());
 

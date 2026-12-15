@@ -134,7 +134,12 @@ await run("STX-SELF-01", "Battery self-check: tracked, clean tree, recorded hash
     "workbenches/structured/structured-core.js", "workbenches/structured/structured-ui.js", "workbenches/structured/index.html",
   ]);
   const changed = git(["diff", "--name-only", `${BASE}..HEAD`]).split(/\r?\n/).filter(Boolean);
-  const outside = changed.filter((p) => !allowed.has(p) && !p.startsWith("docs/") && !p.startsWith("scripts/fixtures/structured-xml/"));
+  // Change control (US-007 increment 3): later structured-studio increments
+  // legitimately add the HTML battery, HTML fixtures, and their own battery
+  // files; allow only the structured-studio path family since this phase base.
+  const outside = changed.filter((p) => !allowed.has(p) && !p.startsWith("docs/") &&
+    !p.startsWith("scripts/fixtures/structured-xml/") && !p.startsWith("scripts/fixtures/structured-html/") &&
+    p !== "scripts/check-structured-html.mjs");
   assert(outside.length === 0, `paths outside the authorized set since ${BASE}: ${JSON.stringify(outside)}`);
   return { head: report.candidate.head, tree: report.candidate.tree, clean: true, files, fixtures: report.fixtures, changedPaths: changed.length };
 });

@@ -64,6 +64,10 @@ export function parseHtml(text)
 - **QA/QC** (`opencode/gpt-6-luna`): independent battery run and hands-on HTML/XML/JSON checks in both engines on the frozen candidate.
 - **Auditor** (Vibe bridge `mistral-large-4-0` through `scripts/mistral-audit.ps1`): scope, contract conformance, and evidence review.
 
+## Change-control record
+
+The accepted XML battery `scripts/check-structured-xml.mjs` ran a rollback scope assertion in `STX-SELF-01` that rejected any path outside the XML phase's authorized set since `73ce1af`. The HTML increment legitimately adds `scripts/check-structured-html.mjs` and `scripts/fixtures/structured-html/`, so `STX-SELF-01` now also allows those two entries (plus `docs/` and the XML paths it already allowed) while still rejecting every path outside the structured-studio workstream. No XML behavioral criterion changes and every other XML row runs unchanged; the HTML battery's `STH-SELF-01` likewise allows the amended XML battery file in its diff check.
+
 ## Acceptance evidence
 
 | ID | Check | Expected evidence |
