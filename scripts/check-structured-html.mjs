@@ -590,12 +590,15 @@ await run("STH-CRLF-01", "CRLF line and column accounting and normalization for 
   const c = requireCore();
   const text = fixtureText["crlf.html"];
   const r = parseFixture("crlf.html");
-  assert(r.nodeCount === 6, `nodeCount ${r.nodeCount}`);
+  assert(r.nodeCount === 8, `nodeCount ${r.nodeCount}`);
   const doc = r.root;
   const dt = c.getNode(doc, "$/doctype()");
   assert(dt.line === 1 && dt.column === 1 && dt.value === "html", "doctype position");
   const html = c.getNode(doc, "$/html");
   assert(html.start === text.indexOf("<html>") && html.line === 2 && html.column === 1, `html position ${html.line}:${html.column}`);
+  assert(html.childCount === 3 && eq(html.children.map((n) => n.kind), ["text", "element", "text"]), `inter-tag whitespace text nodes ${JSON.stringify(html.children.map((n) => n.kind))}`);
+  assert(c.getNode(doc, "$/html/text()[1]").value === "\n" && c.getNode(doc, "$/html/text()[2]").value === "\n", "inter-tag whitespace values");
+  assert(c.getNode(doc, "$/html/text()[1]").raw === "\r\n", "inter-tag whitespace raw keeps CRLF");
   const body = c.getNode(doc, "$/html/body");
   assert(body.start === text.indexOf("<body") && body.line === 3 && body.column === 1, `body position ${body.line}:${body.column}`);
   const title = c.getNode(doc, "$/html/body/@title");
