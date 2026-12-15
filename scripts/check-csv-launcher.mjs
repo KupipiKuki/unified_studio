@@ -30,6 +30,7 @@ if (positionals.length !== 1 || !path.isAbsolute(positionals[0] || "") || !out |
   process.exit(2);
 }
 const peerRoot = path.resolve(opt["peer-root"]);
+await mkdir(out, { recursive: true });
 const BASE = "b837889ca1ec17be27e87d0a3709768e648eb339";
 const AUTHORIZED = new Set([
   "adapters/csv/csv-workbench-adapter.js",
@@ -304,8 +305,12 @@ if (opt.browser) {
         return page.locator("#csv-status").textContent();
       };
       const editCell = async (r, c, value) => {
-        await frame().locator(`[data-row-index="${r}"][data-column-index="${c}"]`).fill(value);
-        await frame().locator(`[data-row-index="${r}"][data-column-index="${c}"]`).press("Tab");
+        const cell = frame().locator(`[data-row-index="${r}"][data-column-index="${c}"]`);
+        await cell.fill(value);
+        // The workbench commits a cell on Enter (Change also commits on blur);
+        // Tab on the last column is a no-op move, so Enter is the reliable
+        // commit for any column position.
+        await cell.press("Enter");
       };
 
       // --- served bytes and CSP ---
