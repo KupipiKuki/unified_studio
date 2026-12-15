@@ -135,7 +135,13 @@ function buildRow(node) {
     row.appendChild(dup);
   }
 
-  row.addEventListener("click", () => { selectNode(node.path); });
+  row.addEventListener("click", (event) => {
+    // Child rows live inside the expanded group inside the parent row, so a
+    // descendant click would otherwise bubble to every ancestor row handler and
+    // select the last ancestor. Stop here so the clicked row is the selection.
+    event.stopPropagation();
+    selectNode(node.path);
+  });
 
   if (isContainer(node) && state.expanded.has(node.path)) {
     const group = document.createElement("div");
