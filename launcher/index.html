@@ -32,6 +32,14 @@
 <p id="csv-status" role="status">Workbench not attached; the standalone CSV page remains the rollback.</p>
 <p id="csv-dirty" aria-live="polite">App dirty state: -</p>
 <div id="csv-frame-host"></div></section>
+<section><h2>Structured workbench (read-only)</h2>
+<label>Workbench path (workspace-relative) <input id="sst-path" placeholder="data/sample.json" size="48"></label>
+<button id="sst-load">Attach workbench</button><button id="sst-open" disabled>Open</button>
+<a id="sst-standalone" rel="noopener">Open standalone (rollback)</a>
+<p id="sst-status" role="status">Workbench not attached; the standalone Structured page (JSON, XML, inert HTML) remains the rollback.</p>
+<p id="sst-dirty" aria-live="polite">App dirty state: -</p>
+<div id="sst-frame-host"></div>
+<p>This pane is read-only inspection for JSON, XML, and inert HTML: opening a document never writes the workspace, and there is no Save, New, or Save As control; the workbench's own format selector (auto by default) decides how the bytes are parsed.</p></section>
 <section><h2>Transfer documents (MG5)</h2>
 <label>From workbench <select id="tr-source"><option value="notepad">Notepad</option><option value="markdown">Markdown</option><option value="notebook">Notebook</option></select></label>
 <label>Source path (workspace-relative) <input id="tr-src-path" placeholder="notes/seed.md" size="48"></label>

@@ -259,6 +259,19 @@ const WORKBENCHES = [
     stateLabel: (value) => "save status: " + (value || "?"),
     denialTail: "The CSV workbench keeps the document dirty and wrote nothing; the refused export bytes never left the peer origin.",
   },
+  {
+    app: "structured",
+    label: "Structured",
+    prefix: "sst",
+    channel: "unified-studio-structured-workbench-v1",
+    workbenchPath: "/structured-workbench.html",
+    standalonePage: "structured.html",
+    frameTitle: "Structured workbench (peer origin)",
+    stateKey: "format",
+    stateLabel: (value) => "format: " + (value || "?"),
+    readOnly: true,
+    denialTail: "The read-only inspector keeps the loaded document and never writes the workspace; open the file again after an external change, or use the standalone page.",
+  },
 ];
 
 function wbBase64(bytes) {
@@ -464,7 +477,12 @@ function createWorkbenchBridge(cfg) {
       ready = true;
       clearTimeout(helloTimer);
       post({ type: "studio:welcome", protocol: 1, workspaceApproved: session.workspace.status === "approved" });
-      for (const suffix of ["open", "new", "save", "save-as"]) id(suffix).disabled = false;
+      // Enable only the controls the section actually has; a read-only bridge
+      // (the Structured inspector) gains Open only, never New/Save/Save As.
+      for (const suffix of cfg.readOnly ? ["open"] : ["open", "new", "save", "save-as"]) {
+        const el = id(suffix);
+        if (el) el.disabled = false;
+      }
       status("Workbench connected (peer origin holds no session token and no file authority).");
       return;
     }
@@ -528,9 +546,12 @@ function createWorkbenchBridge(cfg) {
       }, 12000);
     });
     id("open").addEventListener("click", () => command("open"));
-    id("new").addEventListener("click", () => command("new"));
-    id("save").addEventListener("click", () => command("save"));
-    id("save-as").addEventListener("click", () => command("save-as"));
+    // A read-only section (Structured) has no New/Save/Save As elements; guard
+    // every lookup so a section without a control never throws.
+    for (const suffix of ["new", "save", "save-as"]) {
+      const el = id(suffix);
+      if (el) el.addEventListener("click", () => command(suffix));
+    }
     window.addEventListener("message", (event) => { void message(event).catch(() => undefined); });
   }
 

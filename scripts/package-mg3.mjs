@@ -39,6 +39,12 @@ try {
     ["workbenches/csv/csv-ui.js","workbenches/csv/csv-ui.js"],
     ["workbenches/csv/csv-core.js","workbenches/csv/csv-core.js"],
     ["workbenches/csv/csv-calc.js","workbenches/csv/csv-calc.js"],
+    ["adapters/structured/structured-workbench-adapter.js","adapters/structured/structured-workbench-adapter.js"],
+    ["adapters/structured/derive.mjs","adapters/structured/derive.mjs"],
+    ["adapters/structured/workbench-derivation.json","adapters/structured/workbench-derivation.json"],
+    ["workbenches/structured/index.html","workbenches/structured/index.html"],
+    ["workbenches/structured/structured-ui.js","workbenches/structured/structured-ui.js"],
+    ["workbenches/structured/structured-core.js","workbenches/structured/structured-core.js"],
   ];
   for (const [source] of files) {
     const full=path.join(root,source);
@@ -83,6 +89,7 @@ try {
     "MG5 assets: launcher/transfer.ts adds the durable transfer journal (.studio-state/transfers/ inside the approved workspace), the POST transfer route on the suite origin, startup recovery, and the reserved-prefix denial; the Transfer UI drives the frozen MG4 adapters' existing open flow. Peers and CDN assets are not distributed.",
     "MG6 assets: launcher/exec.ts, launcher/exec.html, and launcher/exec.js add the isolated execution-host listener (a third loopback origin serving only /exec.html and /exec.js, no API/session/workspace/journal routes, no cookies) for explicit Run of a saved notebook inside a same-origin Pyodide Web Worker (the worker script is /exec.js itself, selected by scope at load). Protocol: studio:exec-run/output/done/cancel with a single-use 60 s capability delivered via the iframe URL fragment only. Limits: 30 s wall clock, 1 MiB output, 256 KiB source, one concurrent run; results are display-only data and are never written to the workspace. The host CSP is pinned verbatim by execHostCsp in launcher/exec.ts: default-src 'none'; script-src 'self' plus the pinned Pyodide CDN origin plus 'wasm-unsafe-eval'; connect-src the CDN origin only; style-src 'self' 'unsafe-inline'; frame-ancestors the suite origin only. ('wasm-unsafe-eval' is an Architect amendment at MG6 implementation review: it is required for Pyodide WebAssembly compilation; without it the runtime fails to initialize; it grants WASM compile/instantiate only.) The Pyodide runtime stays a CDN dependency and is not distributed.",
     "CSV assets: adapters/csv and workbenches/csv are suite-owned (no peer pin) — the launcher derives GET /csv-workbench.html from workbenches/csv/index.html at start and serves the standalone page and the csv-ui/csv-core/csv-calc scripts byte-exact from workbenches/csv.",
+    "Structured assets: adapters/structured and workbenches/structured are suite-owned (no peer pin) and read-only — the launcher derives GET /structured-workbench.html from workbenches/structured/index.html at start, serves the standalone page and the structured-ui/structured-core scripts byte-exact, and the workbench opens documents (JSON, XML, inert HTML) for inspection only; it never writes the workspace.",
     "",
   ].join("\n"),{flag:"wx"});
   const fileHashes={};
