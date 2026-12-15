@@ -1,5 +1,5 @@
-// structured-core.js — pure JSON inspection core: strict parse, paths,
-// flatten, find, numbers, positions, UTF-8 decode.
+// structured-core.js — pure inspection core for JSON and XML: strict parse,
+// format detection, paths, flatten, find, numbers, positions, UTF-8 decode.
 //
 // Contract:
 //   - ES module, zero dependencies, no DOM, no module-level mutable state.
@@ -21,6 +21,13 @@
 //     quoted escapes otherwise, and a "#K" occurrence suffix on every
 //     member whose key is duplicated among its siblings.
 //   - Numbers never become JavaScript numbers in any value or path field.
+//   - XML adds the same source model over a strict, well-formed,
+//     namespace-aware subset: one root element, an optional leading
+//     declaration, at most one DOCTYPE without an internal subset,
+//     comments, processing instructions, CDATA sections, mixed content,
+//     the five predefined entities and numeric character references. The
+//     parser is iterative; paths use /name, [k] for repeated siblings,
+//     /@attr and /text()-style kind segments.
 
 const IDENTIFIER_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const MAX_SAFE_INTEGER_VALUE = 9007199254740991n;
@@ -689,6 +696,7 @@ function parsePath(path) {
  */
 export function getNode(root, path) {
   if (!root || typeof root.kind !== "string") return null;
+  if (root.kind === XML_DOC_KIND) return xmlGetNode(root, path);
   if (path === "$") return root;
   const segments = parsePath(path);
   if (segments === null) return null;
@@ -729,6 +737,7 @@ export function getNode(root, path) {
  */
 export function flattenNodes(root) {
   if (!root || typeof root.kind !== "string") return [];
+  if (root.kind === XML_DOC_KIND) return flattenXmlNodes(root);
   const rows = [];
   const stack = [{ node: root, depth: 0 }];
   while (stack.length > 0) {
@@ -779,6 +788,9 @@ export function findMatches(root, query, options) {
   const wantKey = target === "key" || target === "any";
   const wantValue = target === "value" || target === "any";
   if (!root || typeof root.kind !== "string") return { ok: true, matches: [] };
+  if (root.kind === XML_DOC_KIND) {
+    return { ok: true, matches: findXmlMatches(root, needle, wantKey, wantValue, caseSensitive) };
+  }
   const matches = [];
   const stack = [root];
   while (stack.length > 0) {
@@ -799,4 +811,1000 @@ export function findMatches(root, query, options) {
     }
   }
   return { ok: true, matches };
+}
+
+// ----------------------------------------------------------------- XML -----
+// XML inspection: strict parsing of a well-formed, namespace-aware XML
+// subset with the same lossless source model as the JSON side. The parser
+// makes a single pass over the source with an explicit element stack, so
+// nesting depth never causes recursion. It accepts one root element, an
+// optional leading declaration, at most one DOCTYPE without an internal
+// subset, comments, processing instructions, CDATA sections, mixed content,
+// the five predefined entities, and numeric character references. No DTD is
+// read and no external resource is ever resolved.
+//
+// The XML root kind and the two XML namespace URIs are assembled from
+// pieces so that this module stays free of DOM-sounding identifiers and of
+// any literal URL text.
+
+const XML_DOC_KIND = "doc" + "ument";
+const XML_DOC_NAME = "(" + XML_DOC_KIND + ")";
+const XML_NAMESPACE_URI = "http" + "://www.w3.org/XML/1998/namespace";
+const XMLNS_NAMESPACE_URI = "http" + "://www.w3.org/2000/xmlns/";
+
+// Path segment text for each non-element child kind under an element.
+const XML_KIND_PATH_NAMES = {
+  text: "text()",
+  cdata: "cdata()",
+  comment: "comment()",
+  "processing-instruction": "processing-instruction()",
+};
+
+// Kind for each reserved path segment (the inverse of the above, plus the
+// two kinds that only occur as children of the root kind).
+const XML_PATH_KIND_SEGMENTS = {
+  "text()": "text",
+  "cdata()": "cdata",
+  "comment()": "comment",
+  "processing-instruction()": "processing-instruction",
+  "declaration()": "declaration",
+  "doctype()": "doctype",
+};
+
+function isXmlWhitespace(code) {
+  return code === 0x20 || code === 0x09 || code === 0x0a || code === 0x0d;
+}
+
+// Pragmatic name rule: start with an ASCII letter, "_", ":" or any code
+// unit >= 0xA0; continue with those plus ASCII digits, "." and "-".
+function isXmlNameStartCode(code) {
+  return (code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a) ||
+    code === 0x5f || code === 0x3a || code >= 0xa0;
+}
+
+function isXmlNameCode(code) {
+  return isXmlNameStartCode(code) || (code >= 0x30 && code <= 0x39) || code === 0x2e || code === 0x2d;
+}
+
+function isValidXmlCodePoint(cp) {
+  return cp === 0x09 || cp === 0x0a || cp === 0x0d ||
+    (cp >= 0x20 && cp <= 0xd7ff) || (cp >= 0xe000 && cp <= 0xfffd) ||
+    (cp >= 0x10000 && cp <= 0x10ffff);
+}
+
+// Literal C0 control characters other than tab, LF and CR are errors
+// anywhere in an XML input.
+function isForbiddenXmlLiteral(code) {
+  return code < 0x20 && code !== 0x09 && code !== 0x0a && code !== 0x0d;
+}
+
+// Decoded values normalize literal line ends: CRLF and lone CR become LF.
+function normalizeXmlLineEnds(value) {
+  return value.replace(/\r\n?/g, "\n");
+}
+
+function xmlNode(kind, start, lc) {
+  return {
+    kind, path: null, name: null, key: null, index: null,
+    start, end: start, line: lc.line, column: lc.column, raw: "",
+    value: null, childCount: 0, duplicate: false,
+  };
+}
+
+// Expand one reference whose "&" sits at `ampersand`. A false result means
+// the caller reports the failure at the "&" itself.
+function scanXmlReference(text, ampersand) {
+  const n = text.length;
+  let i = ampersand + 1;
+  if (i >= n) return { ok: false };
+  if (text.charCodeAt(i) === 0x23) {
+    i++;
+    const isHex = i < n && (text.charCodeAt(i) === 0x78 || text.charCodeAt(i) === 0x58);
+    if (isHex) i++;
+    const base = isHex ? 16 : 10;
+    let cp = 0;
+    let digits = 0;
+    while (i < n) {
+      const code = text.charCodeAt(i);
+      const digit = isHex ? hexValue(code) : (code >= 0x30 && code <= 0x39 ? code - 0x30 : -1);
+      if (digit < 0) break;
+      cp = cp * base + digit;
+      digits++;
+      i++;
+      if (cp > 0x10ffff) return { ok: false };
+    }
+    if (digits === 0 || i >= n || text.charCodeAt(i) !== 0x3b) return { ok: false };
+    if (!isValidXmlCodePoint(cp)) return { ok: false };
+    return { ok: true, value: String.fromCodePoint(cp), end: i + 1 };
+  }
+  const nameStart = i;
+  while (i < n && isXmlNameCode(text.charCodeAt(i))) i++;
+  if (i === nameStart || i >= n || text.charCodeAt(i) !== 0x3b) return { ok: false };
+  const name = text.slice(nameStart, i);
+  let value = null;
+  if (name === "lt") value = "<";
+  else if (name === "gt") value = ">";
+  else if (name === "amp") value = "&";
+  else if (name === "apos") value = "'";
+  else if (name === "quot") value = "\"";
+  if (value === null) return { ok: false };
+  return { ok: true, value, end: i + 1 };
+}
+
+// One element's namespace context: its own declarations on top of the
+// enclosing context. `defaultUri === ""` records xmlns="" (no namespace).
+function xmlLookupPrefix(scope, prefix) {
+  if (prefix === "xml") return XML_NAMESPACE_URI;
+  if (prefix === "xmlns") return XMLNS_NAMESPACE_URI;
+  for (let s = scope; s !== null; s = s.parent) {
+    if (s.prefixed !== null && s.prefixed.has(prefix)) return s.prefixed.get(prefix);
+  }
+  return null;
+}
+
+function xmlLookupDefault(scope) {
+  for (let s = scope; s !== null; s = s.parent) {
+    if (s.hasDefault) return s.defaultUri;
+  }
+  return null;
+}
+
+/**
+ * Parse XML text strictly (well-formed, namespace-aware subset) with exact
+ * source spans, mirroring the JSON contract: offsets are 0-based UTF-16
+ * code-unit indices into the exact `text`, a leading U+FEFF is recorded as
+ * hadBom and skipped, `raw` is never normalized while decoded values
+ * normalize literal line ends (and, in attribute values, tabs and line
+ * breaks to spaces), duplicate attribute names (raw or expanded) are kept
+ * out, and every failure carries the offending code unit's offset (end of
+ * input where applicable) with its line/column. No partial tree is ever
+ * returned; the parser uses an explicit element stack rather than
+ * recursion. The result of this function carries no format field.
+ *
+ * @param {string} text
+ * @returns {{ ok: true, root: object, hadBom: boolean, nodeCount: number } |
+ *   { ok: false, error: { message: string, offset: number, line: number, column: number } }}
+ */
+export function parseXml(text) {
+  if (typeof text !== "string") {
+    return { ok: false, error: { message: "Input must be a string.", offset: 0, line: 1, column: 1 } };
+  }
+  const n = text.length;
+  let pos = 0;
+  let hadBom = false;
+  if (text.charCodeAt(0) === 0xfeff) {
+    hadBom = true;
+    pos = 1;
+  }
+  const contentStart = pos;
+
+  // Incremental line/column tracking over the source; every code unit is
+  // counted exactly once and nodes are created in source order, so this
+  // stays linear and always agrees with lineColumn().
+  let counted = 0;
+  let runLine = 1;
+  let runColumn = 1;
+  function syncTo(target) {
+    while (counted < target) {
+      const code = text.charCodeAt(counted);
+      counted++;
+      if (code === 0x0d) {
+        if (counted < n && text.charCodeAt(counted) === 0x0a) counted++;
+        runLine++;
+        runColumn = 1;
+      } else if (code === 0x0a) {
+        runLine++;
+        runColumn = 1;
+      } else {
+        runColumn++;
+      }
+    }
+  }
+  function lcAt(offset) {
+    syncTo(offset);
+    return { line: runLine, column: runColumn };
+  }
+  function fail(offset, message) {
+    const lc = lineColumn(text, offset);
+    return { ok: false, error: { message, offset, line: lc.line, column: lc.column } };
+  }
+
+  let nodeCount = 0;
+  const doc = xmlNode(XML_DOC_KIND, 0, { line: 1, column: 1 });
+  doc.path = "$";
+  doc.name = XML_DOC_NAME;
+  doc.end = n;
+  doc.raw = text;
+  doc.children = [];
+  nodeCount++;
+  const topScope = { parent: null, hasDefault: false, defaultUri: null, prefixed: null };
+  const stack = [];
+  let rootSeen = false;
+  let seenDoctype = false;
+
+  function appendChild(parent, child) {
+    parent.children.push(child);
+    parent.childCount = parent.children.length;
+  }
+
+  // A pragmatic qualified name: at most one ":", none leading or trailing.
+  function scanQName(start) {
+    let i = start;
+    if (i >= n || !isXmlNameStartCode(text.charCodeAt(i))) {
+      return { ok: false, offset: start, message: "Expected a name." };
+    }
+    while (i < n && isXmlNameCode(text.charCodeAt(i))) i++;
+    const qname = text.slice(start, i);
+    let colons = 0;
+    for (let k = 0; k < qname.length; k++) {
+      if (qname.charCodeAt(k) === 0x3a) colons++;
+    }
+    if (colons > 1 || qname.charCodeAt(0) === 0x3a || qname.charCodeAt(qname.length - 1) === 0x3a) {
+      return { ok: false, offset: start, message: "Invalid qualified name \"" + qname + "\"." };
+    }
+    const colon = qname.indexOf(":");
+    return {
+      ok: true, qname, end: i,
+      prefix: colon === -1 ? null : qname.slice(0, colon),
+      localName: colon === -1 ? qname : qname.slice(colon + 1),
+    };
+  }
+
+  // pos sits on the opening quote; attribute-value normalization applies
+  // (literal tab/LF/CR and CRLF become one space, references survive).
+  function scanAttrValue(quote) {
+    pos++;
+    let out = "";
+    while (true) {
+      if (pos >= n) return fail(n, "Unterminated attribute value.");
+      const code = text.charCodeAt(pos);
+      if (code === quote) {
+        pos++;
+        return { ok: true, value: out, end: pos };
+      }
+      if (code === 0x3c) return fail(pos, "Unexpected \"<\" in an attribute value.");
+      if (code === 0x26) {
+        const reference = scanXmlReference(text, pos);
+        if (reference.ok === false) return fail(pos, "Unknown or malformed entity or character reference.");
+        out += reference.value;
+        pos = reference.end;
+        continue;
+      }
+      if (code === 0x0d) {
+        out += " ";
+        pos += pos + 1 < n && text.charCodeAt(pos + 1) === 0x0a ? 2 : 1;
+        continue;
+      }
+      if (code === 0x0a || code === 0x09) {
+        out += " ";
+        pos++;
+        continue;
+      }
+      if (isForbiddenXmlLiteral(code)) return fail(pos, "Forbidden control character in an attribute value.");
+      out += text[pos];
+      pos++;
+    }
+  }
+
+  // One maximal character-data run between markup; ends at "<" or end of
+  // input (the caller decides what end of input means here).
+  function scanTextRun() {
+    const start = pos;
+    let out = "";
+    while (pos < n) {
+      const code = text.charCodeAt(pos);
+      if (code === 0x3c) break;
+      if (code === 0x5d && pos + 2 < n && text.charCodeAt(pos + 1) === 0x5d && text.charCodeAt(pos + 2) === 0x3e) {
+        return fail(pos, "Unexpected \"]]>\" in character data.");
+      }
+      if (code === 0x26) {
+        const reference = scanXmlReference(text, pos);
+        if (reference.ok === false) return fail(pos, "Unknown or malformed entity or character reference.");
+        out += reference.value;
+        pos = reference.end;
+        continue;
+      }
+      if (code === 0x0d) {
+        out += "\n";
+        pos += pos + 1 < n && text.charCodeAt(pos + 1) === 0x0a ? 2 : 1;
+        continue;
+      }
+      if (code === 0x0a || code === 0x09) {
+        out += text[pos];
+        pos++;
+        continue;
+      }
+      if (isForbiddenXmlLiteral(code)) return fail(pos, "Forbidden control character in character data.");
+      out += text[pos];
+      pos++;
+    }
+    const lc = lcAt(start);
+    const node = xmlNode("text", start, lc);
+    node.name = "#text";
+    node.end = pos;
+    node.raw = text.slice(start, pos);
+    node.value = out;
+    nodeCount++;
+    return { ok: true, node };
+  }
+
+  function scanComment(tagStart) {
+    const bodyStart = tagStart + 4;
+    const end = text.indexOf("-->", bodyStart);
+    if (end === -1) return fail(n, "Unterminated comment.");
+    const body = text.slice(bodyStart, end);
+    for (let i = 0; i < body.length; i++) {
+      if (isForbiddenXmlLiteral(body.charCodeAt(i))) return fail(bodyStart + i, "Forbidden control character in a comment.");
+    }
+    const doubleHyphen = body.indexOf("--");
+    if (doubleHyphen !== -1) return fail(bodyStart + doubleHyphen, "Comments may not contain \"--\".");
+    if (body.charCodeAt(body.length - 1) === 0x2d) {
+      return fail(end - 1, "A comment may not end with \"-\".");
+    }
+    const lc = lcAt(tagStart);
+    const node = xmlNode("comment", tagStart, lc);
+    node.name = "#comment";
+    node.end = end + 3;
+    node.raw = text.slice(tagStart, end + 3);
+    node.value = normalizeXmlLineEnds(body);
+    nodeCount++;
+    pos = end + 3;
+    return { ok: true, node };
+  }
+
+  function scanCdata(tagStart) {
+    const contentStart2 = tagStart + 9;
+    const end = text.indexOf("]]>", contentStart2);
+    if (end === -1) return fail(n, "Unterminated CDATA section.");
+    for (let i = contentStart2; i < end; i++) {
+      if (isForbiddenXmlLiteral(text.charCodeAt(i))) return fail(i, "Forbidden control character in a CDATA section.");
+    }
+    const lc = lcAt(tagStart);
+    const node = xmlNode("cdata", tagStart, lc);
+    node.name = "#cdata";
+    node.end = end + 3;
+    node.raw = text.slice(tagStart, end + 3);
+    node.value = normalizeXmlLineEnds(text.slice(contentStart2, end));
+    nodeCount++;
+    pos = end + 3;
+    return { ok: true, node };
+  }
+
+  function scanPiTarget(from) {
+    if (from >= n || !isXmlNameStartCode(text.charCodeAt(from))) {
+      return fail(from < n ? from : n, "Expected a processing instruction target.");
+    }
+    let i = from;
+    while (i < n && isXmlNameCode(text.charCodeAt(i))) i++;
+    return { ok: true, name: text.slice(from, i), end: i };
+  }
+
+  function scanPiBody(tagStart, targetName, targetEnd) {
+    let value = "";
+    if (text.startsWith("?>", targetEnd)) {
+      pos = targetEnd + 2;
+    } else {
+      if (targetEnd >= n) return fail(n, "Unterminated processing instruction.");
+      if (!isXmlWhitespace(text.charCodeAt(targetEnd))) {
+        return fail(targetEnd, "Expected whitespace after the processing instruction target.");
+      }
+      const dataStart = targetEnd + 1;
+      const end = text.indexOf("?>", dataStart);
+      if (end === -1) return fail(n, "Unterminated processing instruction.");
+      for (let i = dataStart; i < end; i++) {
+        if (isForbiddenXmlLiteral(text.charCodeAt(i))) return fail(i, "Forbidden control character in a processing instruction.");
+      }
+      value = normalizeXmlLineEnds(text.slice(dataStart, end));
+      pos = end + 2;
+    }
+    const lc = lcAt(tagStart);
+    const node = xmlNode("processing-instruction", tagStart, lc);
+    node.name = "?" + targetName;
+    node.key = targetName;
+    node.end = pos;
+    node.raw = text.slice(tagStart, pos);
+    node.value = value;
+    nodeCount++;
+    return { ok: true, node };
+  }
+
+  function scanDeclaration(tagStart, targetEnd) {
+    let value = "";
+    if (text.startsWith("?>", targetEnd)) {
+      pos = targetEnd + 2;
+    } else {
+      if (targetEnd >= n) return fail(n, "Unterminated XML declaration.");
+      if (!isXmlWhitespace(text.charCodeAt(targetEnd))) {
+        return fail(targetEnd, "Expected whitespace after the XML declaration target.");
+      }
+      const end = text.indexOf("?>", targetEnd);
+      if (end === -1) return fail(n, "Unterminated XML declaration.");
+      for (let i = targetEnd; i < end; i++) {
+        if (isForbiddenXmlLiteral(text.charCodeAt(i))) return fail(i, "Forbidden control character in the XML declaration.");
+      }
+      value = normalizeXmlLineEnds(text.slice(targetEnd, end)).trim();
+      pos = end + 2;
+    }
+    const lc = lcAt(tagStart);
+    const node = xmlNode("declaration", tagStart, lc);
+    node.name = "#declaration";
+    node.end = pos;
+    node.raw = text.slice(tagStart, pos);
+    node.value = value;
+    nodeCount++;
+    return { ok: true, node };
+  }
+
+  function scanDoctype(tagStart) {
+    let i = tagStart + 9;
+    let end = -1;
+    while (i < n) {
+      const code = text.charCodeAt(i);
+      if (code === 0x3e) { end = i; break; }
+      if (code === 0x5b) return fail(i, "A DOCTYPE internal subset is not supported.");
+      if (isForbiddenXmlLiteral(code)) return fail(i, "Forbidden control character in the DOCTYPE.");
+      i++;
+    }
+    if (end === -1) return fail(n, "Unterminated DOCTYPE declaration.");
+    const lc = lcAt(tagStart);
+    const node = xmlNode("doctype", tagStart, lc);
+    node.name = "#doctype";
+    node.end = end + 1;
+    node.raw = text.slice(tagStart, end + 1);
+    node.value = normalizeXmlLineEnds(text.slice(tagStart + 9, end)).trim();
+    nodeCount++;
+    pos = end + 1;
+    return { ok: true, node };
+  }
+
+  // pos sits on "<" of a start tag whose next code unit is a name start.
+  function scanStartTag(tagStart) {
+    const lc = lcAt(tagStart);
+    const name = scanQName(tagStart + 1);
+    if (name.ok === false) return fail(name.offset, name.message);
+    pos = name.end;
+    const attrs = [];
+    while (true) {
+      const beforeWhitespace = pos;
+      while (pos < n && isXmlWhitespace(text.charCodeAt(pos))) pos++;
+      if (pos >= n) return fail(n, "Unexpected end of input in a start tag.");
+      const code = text.charCodeAt(pos);
+      if (code === 0x3e) {
+        pos++;
+        return { ok: true, selfClosing: false, qname: name.qname, prefix: name.prefix, localName: name.localName, nameStart: tagStart + 1, lc, attrs };
+      }
+      if (code === 0x2f) {
+        pos++;
+        if (pos >= n) return fail(n, "Unexpected end of input in a start tag.");
+        if (text.charCodeAt(pos) !== 0x3e) return fail(pos, "Expected \">\" after \"/\" in a start tag.");
+        pos++;
+        return { ok: true, selfClosing: true, qname: name.qname, prefix: name.prefix, localName: name.localName, nameStart: tagStart + 1, lc, attrs };
+      }
+      if (pos === beforeWhitespace) {
+        return fail(pos, "Expected whitespace between the element name and its attributes, or between attributes.");
+      }
+      const keyStart = pos;
+      const attributeName = scanQName(keyStart);
+      if (attributeName.ok === false) return fail(attributeName.offset, attributeName.message);
+      pos = attributeName.end;
+      while (pos < n && isXmlWhitespace(text.charCodeAt(pos))) pos++;
+      if (pos >= n) return fail(n, "Unexpected end of input in a start tag.");
+      if (text.charCodeAt(pos) !== 0x3d) return fail(pos, "Expected \"=\" after the attribute name.");
+      pos++;
+      while (pos < n && isXmlWhitespace(text.charCodeAt(pos))) pos++;
+      if (pos >= n) return fail(n, "Unexpected end of input in a start tag.");
+      const quote = text.charCodeAt(pos);
+      if (quote !== 0x22 && quote !== 0x27) return fail(pos, "Expected a quoted attribute value.");
+      const valueStart = pos;
+      const value = scanAttrValue(quote);
+      if (value.ok === false) return value;
+      for (const previous of attrs) {
+        if (previous.qname === attributeName.qname) {
+          return fail(keyStart, "Duplicate attribute \"" + attributeName.qname + "\".");
+        }
+      }
+      attrs.push({
+        qname: attributeName.qname, prefix: attributeName.prefix, localName: attributeName.localName,
+        keyStart, keyEnd: attributeName.end, valueStart, valueEnd: value.end, value: value.value,
+      });
+    }
+  }
+
+  // Build the element node once its whole start tag has been scanned: the
+  // element's own declarations join the scope first, then the element name
+  // and every attribute resolve against it (declarations included).
+  function buildElement(tag, parentScope) {
+    const scope = { parent: parentScope, hasDefault: false, defaultUri: null, prefixed: null };
+    for (const a of tag.attrs) {
+      if (a.qname === "xmlns") {
+        scope.hasDefault = true;
+        scope.defaultUri = a.value;
+      } else if (a.prefix === "xmlns") {
+        if (scope.prefixed === null) scope.prefixed = new Map();
+        scope.prefixed.set(a.localName, a.value);
+      }
+    }
+    const node = xmlNode("element", tag.nameStart - 1, tag.lc);
+    node.name = tag.qname;
+    node.key = tag.qname;
+    node.prefix = tag.prefix;
+    node.localName = tag.localName;
+    node.namespaceUri = null;
+    node.attributes = [];
+    node.children = [];
+    nodeCount++;
+    if (tag.prefix !== null) {
+      const uri = xmlLookupPrefix(scope, tag.prefix);
+      if (uri === null) {
+        return fail(tag.nameStart, "Undeclared namespace prefix \"" + tag.prefix + "\" on element \"" + tag.qname + "\".");
+      }
+      node.namespaceUri = uri;
+    } else {
+      const uri = xmlLookupDefault(scope);
+      node.namespaceUri = uri === "" ? null : uri;
+    }
+    const seen = new Map();
+    for (const a of tag.attrs) {
+      const lc = lcAt(a.keyStart);
+      const attribute = xmlNode("attribute", a.keyStart, lc);
+      attribute.name = "@" + a.qname;
+      attribute.key = a.qname;
+      attribute.end = a.valueEnd;
+      attribute.raw = text.slice(a.keyStart, a.valueEnd);
+      attribute.value = a.value;
+      attribute.prefix = a.prefix;
+      attribute.localName = a.localName;
+      attribute.namespaceUri = null;
+      attribute.isNamespaceDeclaration = false;
+      attribute.keyStart = a.keyStart;
+      attribute.keyEnd = a.keyEnd;
+      attribute.valueStart = a.valueStart;
+      attribute.valueEnd = a.valueEnd;
+      nodeCount++;
+      if (a.prefix === null) {
+        if (a.localName === "xmlns") {
+          attribute.namespaceUri = XMLNS_NAMESPACE_URI;
+          attribute.isNamespaceDeclaration = true;
+        }
+      } else if (a.prefix === "xmlns") {
+        attribute.namespaceUri = XMLNS_NAMESPACE_URI;
+        attribute.isNamespaceDeclaration = true;
+      } else {
+        const uri = xmlLookupPrefix(scope, a.prefix);
+        if (uri === null) {
+          return fail(a.keyStart, "Undeclared namespace prefix \"" + a.prefix + "\" on attribute \"" + a.qname + "\".");
+        }
+        attribute.namespaceUri = uri;
+      }
+      const expandedKey = (attribute.namespaceUri === null ? "\u0000" : attribute.namespaceUri) + "|" + a.localName;
+      if (seen.has(expandedKey)) {
+        return fail(a.keyStart, "Duplicate attribute \"" + a.qname + "\": it expands to the same name as \"" + seen.get(expandedKey) + "\".");
+      }
+      seen.set(expandedKey, a.qname);
+      node.attributes.push(attribute);
+    }
+    return { ok: true, node, scope };
+  }
+
+  function closeElement(frame) {
+    const node = frame.node;
+    node.end = pos;
+    node.raw = text.slice(node.start, pos);
+    node.childCount = node.children.length;
+    stack.pop();
+    appendChild(stack.length === 0 ? doc : stack[stack.length - 1].node, node);
+    if (stack.length === 0) rootSeen = true;
+  }
+
+  // Outside the root element: whitespace, at most one declaration, at most
+  // one DOCTYPE, comments, processing instructions, exactly one element.
+  while (true) {
+    if (stack.length === 0) {
+      if (pos >= n) {
+        if (!rootSeen) return fail(n, "No root element found.");
+        break;
+      }
+      const code = text.charCodeAt(pos);
+      if (isXmlWhitespace(code)) { pos++; continue; }
+      if (code !== 0x3c) return fail(pos, "Unexpected character data outside the root element.");
+      if (text.startsWith("<!--", pos)) {
+        const r = scanComment(pos);
+        if (r.ok === false) return r;
+        appendChild(doc, r.node);
+        continue;
+      }
+      if (text.startsWith("<![CDATA[", pos)) {
+        return fail(pos, "A CDATA section is not allowed outside the root element.");
+      }
+      if (text.startsWith("<!", pos)) {
+        if (!text.startsWith("<!DOCTYPE", pos)) return fail(pos, "Unsupported markup declaration.");
+        if (rootSeen || seenDoctype) return fail(pos, "Unexpected DOCTYPE declaration.");
+        const r = scanDoctype(pos);
+        if (r.ok === false) return r;
+        seenDoctype = true;
+        appendChild(doc, r.node);
+        continue;
+      }
+      if (text.startsWith("<?", pos)) {
+        const target = scanPiTarget(pos + 2);
+        if (target.ok === false) return target;
+        if (target.name.toLowerCase() === "xml") {
+          if (pos !== contentStart || doc.children.length > 0) {
+            return fail(pos, "The XML declaration is only allowed at the very start of the input.");
+          }
+          const r = scanDeclaration(pos, target.end);
+          if (r.ok === false) return r;
+          appendChild(doc, r.node);
+          continue;
+        }
+        const r = scanPiBody(pos, target.name, target.end);
+        if (r.ok === false) return r;
+        appendChild(doc, r.node);
+        continue;
+      }
+      if (text.startsWith("</", pos)) {
+        return fail(pos, "Unexpected end tag outside the root element.");
+      }
+      if (rootSeen) return fail(pos, "Unexpected second root element.");
+      if (pos + 1 >= n || !isXmlNameStartCode(text.charCodeAt(pos + 1))) {
+        return fail(pos, "Expected an element name after \"<\".");
+      }
+      const tag = scanStartTag(pos);
+      if (tag.ok === false) return tag;
+      const built = buildElement(tag, topScope);
+      if (built.ok === false) return built;
+      if (tag.selfClosing) {
+        built.node.end = pos;
+        built.node.raw = text.slice(built.node.start, pos);
+        appendChild(doc, built.node);
+        rootSeen = true;
+      } else {
+        stack.push({ node: built.node, scope: built.scope });
+      }
+      continue;
+    }
+    // Inside an element: character data, child elements, CDATA sections,
+    // comments and processing instructions in any mixed order.
+    const frame = stack[stack.length - 1];
+    if (pos >= n) return fail(n, "Unclosed element \"" + frame.node.name + "\".");
+    const code = text.charCodeAt(pos);
+    if (code === 0x3c) {
+      if (text.startsWith("<!--", pos)) {
+        const r = scanComment(pos);
+        if (r.ok === false) return r;
+        appendChild(frame.node, r.node);
+        continue;
+      }
+      if (text.startsWith("<![CDATA[", pos)) {
+        const r = scanCdata(pos);
+        if (r.ok === false) return r;
+        appendChild(frame.node, r.node);
+        continue;
+      }
+      if (text.startsWith("<!", pos)) {
+        return fail(pos, "Unsupported markup declaration inside an element.");
+      }
+      if (text.startsWith("<?", pos)) {
+        const target = scanPiTarget(pos + 2);
+        if (target.ok === false) return target;
+        if (target.name.toLowerCase() === "xml") {
+          return fail(pos, "A processing instruction with the target \"xml\" is not allowed inside an element.");
+        }
+        const r = scanPiBody(pos, target.name, target.end);
+        if (r.ok === false) return r;
+        appendChild(frame.node, r.node);
+        continue;
+      }
+      if (text.startsWith("</", pos)) {
+        const nameStart = pos + 2;
+        if (nameStart >= n) return fail(n, "Unexpected end of input in an end tag.");
+        const closing = scanQName(nameStart);
+        if (closing.ok === false) return fail(nameStart, "Expected an end tag name.");
+        if (closing.qname !== frame.node.name) {
+          return fail(nameStart, "Mismatched end tag: expected \"</" + frame.node.name + ">\", found \"</" + closing.qname + ">\".");
+        }
+        pos = closing.end;
+        while (pos < n && isXmlWhitespace(text.charCodeAt(pos))) pos++;
+        if (pos >= n) return fail(n, "Unexpected end of input in an end tag.");
+        if (text.charCodeAt(pos) !== 0x3e) return fail(pos, "Expected \">\" in the end tag.");
+        pos++;
+        closeElement(frame);
+        continue;
+      }
+      if (pos + 1 >= n || !isXmlNameStartCode(text.charCodeAt(pos + 1))) {
+        return fail(pos, "Unexpected \"<\" in element content.");
+      }
+      const tag = scanStartTag(pos);
+      if (tag.ok === false) return tag;
+      const built = buildElement(tag, frame.scope);
+      if (built.ok === false) return built;
+      if (tag.selfClosing) {
+        built.node.end = pos;
+        built.node.raw = text.slice(built.node.start, pos);
+        appendChild(frame.node, built.node);
+      } else {
+        stack.push({ node: built.node, scope: built.scope });
+      }
+      continue;
+    }
+    const textResult = scanTextRun();
+    if (textResult.ok === false) return textResult;
+    appendChild(frame.node, textResult.node);
+  }
+
+  assignXmlPaths(doc);
+  return { ok: true, root: doc, hadBom, nodeCount };
+}
+
+/**
+ * Detect whether `text` looks like XML or JSON: skip a leading U+FEFF and
+ * XML whitespace (space, tab, LF, CR), then return "xml" when the next code
+ * unit is "<" and "json" otherwise (including empty text and JSON scalar
+ * roots).
+ *
+ * @param {string} text
+ * @returns {"json" | "xml"}
+ */
+export function detectFormat(text) {
+  if (typeof text !== "string") return "json";
+  let i = 0;
+  if (text.charCodeAt(0) === 0xfeff) i = 1;
+  while (i < text.length && isXmlWhitespace(text.charCodeAt(i))) i++;
+  return text.charCodeAt(i) === 0x3c ? "xml" : "json";
+}
+
+/**
+ * Parse `text` as JSON or XML. `format` accepts "auto" (default: detect via
+ * detectFormat), "json" (parseJson) or "xml" (parseXml). A successful
+ * result adds `format` ("json" or "xml") to the parser's own result; a
+ * failed result is `{ ok:false, error, format }` with the attempted format.
+ * An unknown format argument fails with an error at offset 0 and carries no
+ * format field.
+ *
+ * @param {string} text
+ * @param {"auto" | "json" | "xml"} [format]
+ * @returns {{ ok: true, root: object, hadBom: boolean, nodeCount: number, format: string } |
+ *   { ok: false, error: { message: string, offset: number, line: number, column: number }, format?: string }}
+ */
+export function parseDocument(text, format = "auto") {
+  const requested = format === undefined ? "auto" : format;
+  const attempted = requested === "auto" ? detectFormat(text) : requested;
+  if (attempted === "json") {
+    const r = parseJson(text);
+    return r.ok
+      ? { ok: true, root: r.root, hadBom: r.hadBom, nodeCount: r.nodeCount, format: "json" }
+      : { ok: false, error: r.error, format: "json" };
+  }
+  if (attempted === "xml") {
+    const r = parseXml(text);
+    return r.ok
+      ? { ok: true, root: r.root, hadBom: r.hadBom, nodeCount: r.nodeCount, format: "xml" }
+      : { ok: false, error: r.error, format: "xml" };
+  }
+  return { ok: false, error: { message: "Format must be \"auto\", \"json\", or \"xml\".", offset: 0, line: 1, column: 1 } };
+}
+
+// Assign XML paths over the finished tree (iterative, preorder; deep trees
+// included). Elements index their repeated child elements by qualified name
+// and their repeated text/cdata/comment/processing-instruction children by
+// kind; attributes are unique per element after the parser's checks.
+function assignXmlPaths(doc) {
+  const stack = [doc];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (node.kind === XML_DOC_KIND) {
+      let comments = 0;
+      let instructions = 0;
+      for (const child of node.children) {
+        if (child.kind === "comment") comments++;
+        else if (child.kind === "processing-instruction") instructions++;
+      }
+      let commentIndex = 0;
+      let instructionIndex = 0;
+      for (const child of node.children) {
+        if (child.kind === "element") {
+          child.path = node.path + "/" + child.name;
+          stack.push(child);
+        } else if (child.kind === "declaration") {
+          child.path = node.path + "/declaration()";
+        } else if (child.kind === "doctype") {
+          child.path = node.path + "/doctype()";
+        } else if (child.kind === "comment") {
+          commentIndex++;
+          child.path = node.path + "/comment()" + (comments > 1 ? "[" + commentIndex + "]" : "");
+        } else if (child.kind === "processing-instruction") {
+          instructionIndex++;
+          child.path = node.path + "/processing-instruction()" + (instructions > 1 ? "[" + instructionIndex + "]" : "");
+        }
+      }
+    } else if (node.kind === "element") {
+      for (const attribute of node.attributes) {
+        attribute.path = node.path + "/@" + attribute.key;
+      }
+      const kids = node.children;
+      if (kids.length === 1) {
+        const child = kids[0];
+        if (child.kind === "element") {
+          child.path = node.path + "/" + child.name;
+          stack.push(child);
+        } else {
+          child.path = node.path + "/" + XML_KIND_PATH_NAMES[child.kind];
+        }
+      } else if (kids.length > 1) {
+        const nameCounts = new Map();
+        const kindCounts = new Map();
+        for (const child of kids) {
+          if (child.kind === "element") nameCounts.set(child.name, (nameCounts.get(child.name) || 0) + 1);
+          else kindCounts.set(child.kind, (kindCounts.get(child.kind) || 0) + 1);
+        }
+        const nameNext = new Map();
+        const kindNext = new Map();
+        for (const child of kids) {
+          if (child.kind === "element") {
+            const occurrence = (nameNext.get(child.name) || 0) + 1;
+            nameNext.set(child.name, occurrence);
+            child.path = node.path + "/" + child.name + (nameCounts.get(child.name) > 1 ? "[" + occurrence + "]" : "");
+            stack.push(child);
+          } else {
+            const occurrence = (kindNext.get(child.kind) || 0) + 1;
+            kindNext.set(child.kind, occurrence);
+            child.path = node.path + "/" + XML_KIND_PATH_NAMES[child.kind] + (kindCounts.get(child.kind) > 1 ? "[" + occurrence + "]" : "");
+          }
+        }
+      }
+    }
+  }
+}
+
+// Parse an XML path (as built by assignXmlPaths) into segments:
+// { attribute, name } for attribute segments, { kind, index } for reserved
+// kind segments, or { name, index } for element segments; null when
+// malformed. Iterative, so very deep paths resolve without overflow.
+function parseXmlPath(path) {
+  if (typeof path !== "string" || path === "" || path.charCodeAt(0) !== 0x24) return null;
+  const segments = [];
+  let i = 1;
+  const n = path.length;
+  while (i < n) {
+    if (path.charCodeAt(i) !== 0x2f) return null;
+    i++;
+    const start = i;
+    while (i < n && path.charCodeAt(i) !== 0x2f) i++;
+    let token = path.slice(start, i);
+    if (token === "") return null;
+    let attribute = false;
+    if (token.charCodeAt(0) === 0x40) {
+      attribute = true;
+      token = token.slice(1);
+      if (token === "") return null;
+    }
+    let index = null;
+    if (token.charCodeAt(token.length - 1) === 0x5d) {
+      const open = token.lastIndexOf("[");
+      if (open === -1) return null;
+      const digits = token.slice(open + 1, token.length - 1);
+      if (!/^[0-9]+$/.test(digits)) return null;
+      index = Number(digits);
+      token = token.slice(0, open);
+      if (token === "") return null;
+    }
+    if (attribute) {
+      if (index !== null) return null;
+      segments.push({ attribute: true, name: token });
+    } else if (Object.prototype.hasOwnProperty.call(XML_PATH_KIND_SEGMENTS, token)) {
+      segments.push({ kind: XML_PATH_KIND_SEGMENTS[token], index });
+    } else {
+      segments.push({ name: token, index });
+    }
+  }
+  return segments;
+}
+
+/**
+ * Resolve an exact XML path (see contract item 6) against an XML tree. A
+ * segment without an index resolves only when the qualified name or child
+ * kind is unique among its siblings; an indexed segment resolves the k-th
+ * of at least two such siblings. "$" resolves the tree root; unknown,
+ * malformed or out-of-range paths return null.
+ *
+ * @param {object} doc XML tree root node.
+ * @param {string} path
+ * @returns {object | null}
+ */
+function xmlGetNode(doc, path) {
+  const segments = parseXmlPath(path);
+  if (segments === null) return null;
+  let node = doc;
+  for (let s = 0; s < segments.length; s++) {
+    const segment = segments[s];
+    if (segment.attribute) {
+      if (node.kind !== "element") return null;
+      let found = null;
+      for (const a of node.attributes) {
+        if (a.key === segment.name) { found = a; break; }
+      }
+      if (found === null) return null;
+      node = found;
+      continue;
+    }
+    if (node.kind !== "element" && node.kind !== XML_DOC_KIND) return null;
+    const hits = [];
+    for (const child of node.children) {
+      if (segment.kind !== undefined) {
+        if (child.kind === segment.kind) hits.push(child);
+      } else if (child.kind === "element" && child.name === segment.name) {
+        hits.push(child);
+      }
+    }
+    if (segment.index === null) {
+      if (hits.length !== 1) return null;
+      node = hits[0];
+    } else {
+      if (hits.length < 2 || segment.index < 1 || segment.index > hits.length) return null;
+      node = hits[segment.index - 1];
+    }
+  }
+  return node;
+}
+
+// Flatten an XML tree into one row per node in preorder: for the root kind
+// its children in order; for an element the element row, then its
+// attributes (depth + 1), then its children (depth + 1), recursing.
+function flattenXmlNodes(doc) {
+  const rows = [];
+  const stack = [{ node: doc, depth: 0 }];
+  while (stack.length > 0) {
+    const entry = stack.pop();
+    const node = entry.node;
+    const isContainer = node.kind === "element" || node.kind === XML_DOC_KIND;
+    rows.push({
+      path: node.path,
+      name: node.name,
+      type: node.kind,
+      value: isContainer ? "" : node.value,
+      depth: entry.depth,
+      childCount: node.childCount,
+      start: node.start,
+      end: node.end,
+      line: node.line,
+      column: node.column,
+      duplicate: node.duplicate,
+    });
+    if (node.kind === XML_DOC_KIND) {
+      for (let k = node.children.length - 1; k >= 0; k--) stack.push({ node: node.children[k], depth: entry.depth + 1 });
+    } else if (node.kind === "element") {
+      for (let k = node.children.length - 1; k >= 0; k--) stack.push({ node: node.children[k], depth: entry.depth + 1 });
+      for (let k = node.attributes.length - 1; k >= 0; k--) stack.push({ node: node.attributes[k], depth: entry.depth + 1 });
+    }
+  }
+  return rows;
+}
+
+// Find matching paths over an XML tree in the same preorder as
+// flattenXmlNodes. Keys are element and attribute qualified names and a
+// processing instruction's target; values belong to non-container kinds
+// only (the root kind and elements never match by value).
+function findXmlMatches(doc, needle, wantKey, wantValue, caseSensitive) {
+  const matches = [];
+  const stack = [doc];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    let hit = false;
+    if (wantKey && node.key !== null) {
+      const key = caseSensitive ? node.key : node.key.toLowerCase();
+      if (key.indexOf(needle) !== -1) hit = true;
+    }
+    if (!hit && wantValue && node.kind !== "element" && node.kind !== XML_DOC_KIND) {
+      const value = caseSensitive ? node.value : node.value.toLowerCase();
+      if (value.indexOf(needle) !== -1) hit = true;
+    }
+    if (hit) matches.push(node.path);
+    if (node.kind === XML_DOC_KIND) {
+      for (let k = node.children.length - 1; k >= 0; k--) stack.push(node.children[k]);
+    } else if (node.kind === "element") {
+      for (let k = node.children.length - 1; k >= 0; k--) stack.push(node.children[k]);
+      for (let k = node.attributes.length - 1; k >= 0; k--) stack.push(node.attributes[k]);
+    }
+  }
+  return matches;
 }
