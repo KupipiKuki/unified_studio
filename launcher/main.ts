@@ -8,7 +8,7 @@ import { parseContract, ContractValidationError } from "../contracts/v1/index.ts
 import { deriveNotepadWorkbench, WORKBENCH_PATH, WORKBENCH_ADAPTER_PATH } from "../adapters/notepad/derive.mjs";
 import { deriveMarkdownWorkbench, MD_WORKBENCH_PATH, MD_WORKBENCH_ADAPTER_PATH } from "../adapters/markdown/derive.mjs";
 import { deriveNotebookWorkbench, NB_WORKBENCH_PATH, NB_WORKBENCH_ADAPTER_PATH } from "../adapters/notebook/derive.mjs";
-import { deriveCsvWorkbench, CSV_WORKBENCH_PATH, CSV_WORKBENCH_ADAPTER_PATH, CSV_STANDALONE_PATH } from "../adapters/csv/derive.mjs";
+import { deriveCsvWorkbench, CSV_WORKBENCH_PATH, CSV_WORKBENCH_ADAPTER_PATH, CSV_STANDALONE_PATH, CSV_DERIVATION_INSERTED_LINE } from "../adapters/csv/derive.mjs";
 import { createTransferService, isReservedRequestBody } from "./transfer.ts";
 import { createExecHost } from "./exec.ts";
 
@@ -226,6 +226,9 @@ async function addCsvWorkbench(pages: Map<string, PeerAsset>): Promise<void> {
   }
   if (manifest.sourceSha256 !== sourceSha256 || manifest.sourceBytes !== sourceBody.length) {
     throw new Error(`CSV derivation failed: sourceSha256 mismatch (got ${sourceSha256} / ${sourceBody.length} bytes).`);
+  }
+  if (manifest.insertedLine !== CSV_DERIVATION_INSERTED_LINE) {
+    throw new Error(`CSV derivation failed: insertedLine mismatch (got ${JSON.stringify(manifest.insertedLine)}).`);
   }
   const adapterSha256 = createHash("sha256").update(adapterBody).digest("hex");
   if (adapterSha256 !== manifest.adapterSha256) throw new Error(`CSV derivation failed: adapterSha256 mismatch (got ${adapterSha256}).`);

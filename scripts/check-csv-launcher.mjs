@@ -375,12 +375,16 @@ if (opt.browser) {
       // --- save fidelity for CRLF, BOM, Windows-1252 ---
       activeStage = "fidelity";
       await open("crlf.csv", [["alpha", "1"], ["beta", "2"]]);
+      const crlfClean = await dirtyLine();
+      assert(crlfClean.includes("clean") && !crlfClean.includes("DIRTY"), `${ename}: untouched open is not clean: ${JSON.stringify(crlfClean)}`);
       const crlfEol = await frame().locator("#csv-eol").inputValue();
       assert(crlfEol === "\r\n", `${ename}: CRLF open did not sync the EOL control: ${JSON.stringify(crlfEol)}`);
       await save();
       assert((await readFile(path.join(ws, "crlf.csv"))).equals(fixtures["crlf.csv"]), `${ename}: crlf.csv bytes changed on untouched save`);
 
       await open("bom.csv", [["alpha", "1"]]);
+      const bomClean = await dirtyLine();
+      assert(bomClean.includes("clean") && !bomClean.includes("DIRTY"), `${ename}: untouched BOM open is not clean: ${JSON.stringify(bomClean)}`);
       const bomHeader = await frame().locator("#csv-table thead tr:first-child th .sort-control > span:first-child").evaluateAll((els) => els.map((e) => e.textContent));
       assert(eq(bomHeader, ["name", "value"]), `${ename}: BOM leaked into the header ${JSON.stringify(bomHeader)}`);
       const bomChecked = await frame().locator("#csv-export-bom").isChecked();
@@ -389,11 +393,13 @@ if (opt.browser) {
       assert((await readFile(path.join(ws, "bom.csv"))).equals(fixtures["bom.csv"]), `${ename}: bom.csv bytes changed on untouched save`);
 
       await open("latin.csv", [["café", "1"]]);
+      const latinClean = await dirtyLine();
+      assert(latinClean.includes("clean") && !latinClean.includes("DIRTY"), `${ename}: untouched windows-1252 open is not clean: ${JSON.stringify(latinClean)}`);
       const latinEncoding = await frame().locator("#csv-export-encoding").inputValue();
       assert(latinEncoding === "windows-1252", `${ename}: windows-1252 open did not sync export encoding: ${JSON.stringify(latinEncoding)}`);
       await save();
       assert((await readFile(path.join(ws, "latin.csv"))).equals(fixtures["latin.csv"]), `${ename}: latin.csv bytes changed on untouched save`);
-      outcomes.fidelity = { crlf: sha(fixtures["crlf.csv"]), bom: sha(fixtures["bom.csv"]), windows1252: sha(fixtures["latin.csv"]) };
+      outcomes.fidelity = { crlf: sha(fixtures["crlf.csv"]), bom: sha(fixtures["bom.csv"]), windows1252: sha(fixtures["latin.csv"]), untouchedOpenClean: true };
 
       // --- Save As and create-only New ---
       activeStage = "saveas";
@@ -702,7 +708,20 @@ await run("CSV-LAUNCH-14", "Package build, contents, startup, and tampered-manif
   const combined = `${refused.stderr}`;
   assert(refused.code !== 0 && refused.code !== "timeout", `tampered manifest launcher did not abort: exit ${refused.code} ${combined.slice(-300)}`);
   assert(/csv/i.test(combined) && /derivedSha256|mismatch/i.test(combined), `tampered manifest error does not name the field: ${JSON.stringify(combined.slice(-400))}`);
-  return { files: entries.length, csvAssets: 7, packagedServed: started.served, tamperedExit: refused.code, tamperedMessage: combined.trim().split(/\r?\n/).slice(-1)[0].slice(0, 300) };
+
+  // A tampered insertedLine is rejected as a broken manifest binding as well.
+  const tamperedLine = path.join(out, "package-tampered-line");
+  await rm(tamperedLine, { recursive: true, force: true });
+  await cp(pkg, tamperedLine, { recursive: true });
+  const manifestLinePath = path.join(tamperedLine, "adapters", "csv", "workbench-derivation.json");
+  const manifestLineCopy = JSON.parse(await readFile(manifestLinePath, "utf8"));
+  manifestLineCopy.insertedLine = '<script src="/other.js"></script>';
+  await writeFile(manifestLinePath, JSON.stringify(manifestLineCopy, null, 2) + "\n");
+  const refusedLine = await launch(tamperedLine, false);
+  const combinedLine = `${refusedLine.stderr}`;
+  assert(refusedLine.code !== 0 && refusedLine.code !== "timeout", `tampered insertedLine launcher did not abort: exit ${refusedLine.code} ${combinedLine.slice(-300)}`);
+  assert(/insertedLine/i.test(combinedLine), `tampered insertedLine error does not name the field: ${JSON.stringify(combinedLine.slice(-400))}`);
+  return { files: entries.length, csvAssets: 7, packagedServed: started.served, tamperedExit: refused.code, tamperedMessage: combined.trim().split(/\r?\n/).slice(-1)[0].slice(0, 300), tamperedLineExit: refusedLine.code };
 });
 
 // ---------- regressions ----------

@@ -85,7 +85,9 @@
       var id = nextId++;
       var timer = setTimeout(function () {
         pending.delete(id);
-        reject(new Error('No response from the Unified Studio shell within the time limit; nothing was claimed saved.'));
+        var timeoutError = new Error('No response from the Unified Studio shell within the time limit; nothing was claimed saved.');
+        timeoutError.timeout = true;
+        reject(timeoutError);
       }, timeoutMs || 20000);
       pending.set(id, { resolve: resolve, reject: reject, timer: timer });
       postToShell(Object.assign({ type: type, id: id }, payload || {}));
@@ -179,9 +181,8 @@
         lastError = 'Open failed: ' + ((result && result.error && result.error.message) || 'parse failed');
         report(true);
       }
-    }).catch(function () {
-      // The shell already displayed the refusal in its own chrome.
-      lastError = null;
+    }).catch(function (error) {
+      lastError = error && error.timeout ? error.message : null;
       report(true);
     });
   }
@@ -213,9 +214,8 @@
       tabName = reply.name || basename(reply.relativePath);
       createOnly = false;
       runSave();
-    }).catch(function () {
-      // The shell already displayed the refusal in its own chrome.
-      lastError = null;
+    }).catch(function (error) {
+      lastError = error && error.timeout ? error.message : null;
       report(true);
     });
   }
@@ -243,9 +243,8 @@
       saveStatus = 'saved';
       lastError = null;
       report(true);
-    }).catch(function () {
-      // The shell already displayed the refusal in its own chrome.
-      lastError = null;
+    }).catch(function (error) {
+      lastError = error && error.timeout ? error.message : null;
       if (window.csvStudio.getState().dirty) saveStatus = 'dirty';
       report(true);
     });
