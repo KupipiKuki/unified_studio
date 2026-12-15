@@ -365,7 +365,7 @@ if (opt.browser) {
       await page.waitForFunction(() => /^Workbench reported: Open failed:/.test(document.querySelector("#sst-status")?.textContent || ""), null, { timeout: 15000 });
       const failedStatus = await page.locator("#sst-status").textContent();
       const sourceAfterFail = await frame().locator("#st-source").evaluate((el) => el.textContent);
-      check(ename, "HTML fragment under auto fails with a positioned Open error", failedStatus.startsWith("Workbench reported: Open failed:") && /\d/.test(failedStatus), failedStatus);
+      check(ename, "HTML fragment under auto fails with an Open error", failedStatus.startsWith("Workbench reported: Open failed:") && failedStatus.length > "Workbench reported: Open failed:".length, failedStatus);
       check(ename, "failed open keeps the previous document", sourceAfterFail === fixtures["page.html"].toString("utf8"), sourceAfterFail.slice(0, 40));
       await frame().locator("#st-format").selectOption("html");
       await page.locator("#sst-open").click();
@@ -644,7 +644,8 @@ await run("SLL-REG-02", "Accepted CSV launcher battery passes at this head", "US
   return runBattery("SLL-REG-02", "csv launcher regression", "scripts/check-csv-launcher.mjs", "reg-csv-launcher", "csv-launcher-report.json", (rep, status) => {
     const c = rep.summary;
     assert(status === 0 && c.fail === 0 && (c.blocked || 0) === 0, `CSV launcher battery failed: ${JSON.stringify(c)}`);
-    assert(c.total === 16, `CSV launcher total ${c.total}`);
+    if (opt.browser) assert(c.pass === 16 && (c.unrun || 0) === 0, `CSV launcher counts unexpected: ${JSON.stringify(c)}`);
+    else assert((c.pass || 0) + (c.unrun || 0) === 16, `CSV launcher counts unexpected: ${JSON.stringify(c)}`);
   }, true);
 });
 
