@@ -1,0 +1,3 @@
+<ent one="x &lt; y" two='single "quoted"' three="a	b
+c &#10;d"><t>a&amp;b&#33;c &#x1F600; &apos;&quot;&lt;&gt;</t><w>line1
+line2line3</w></ent>

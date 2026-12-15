@@ -1,0 +1,1 @@
+<doc>Hello <b>bold</b> and <![CDATA[<not & markup>]]><!-- note -->world<?pi data?>!</doc>

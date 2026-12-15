@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- catalog -->
+<catalog xmlns="urn:example:catalog" xmlns:x="urn:example:ext" version="2"><x:item id="A-1" x:rank="1"><name>Widget &amp; Co</name><price currency="USD">9.50</price><tags><tag>alpha</tag><tag>beta</tag></tags></x:item><x:item id="B-2" x:rank="2"><name>Gadget</name><price currency="EUR">12</price><empty/></x:item></catalog>

@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<!DOCTYPE note SYSTEM "note.dtd">
+<?xml-stylesheet href="a.xsl"?>
+<!-- before -->
+<note><!-- inside -->text<?target data?></note>
+<!-- after -->
+<?tail?>
