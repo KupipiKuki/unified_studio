@@ -8,6 +8,7 @@ import { parseContract, ContractValidationError } from "../contracts/v1/index.ts
 import { deriveNotepadWorkbench, WORKBENCH_PATH, WORKBENCH_ADAPTER_PATH } from "../adapters/notepad/derive.mjs";
 import { deriveMarkdownWorkbench, MD_WORKBENCH_PATH, MD_WORKBENCH_ADAPTER_PATH } from "../adapters/markdown/derive.mjs";
 import { deriveNotebookWorkbench, NB_WORKBENCH_PATH, NB_WORKBENCH_ADAPTER_PATH } from "../adapters/notebook/derive.mjs";
+import { deriveCsvWorkbench, CSV_WORKBENCH_PATH, CSV_WORKBENCH_ADAPTER_PATH, CSV_STANDALONE_PATH } from "../adapters/csv/derive.mjs";
 import { createTransferService, isReservedRequestBody } from "./transfer.ts";
 import { createExecHost } from "./exec.ts";
 
@@ -208,6 +209,39 @@ async function addNotebookWorkbench(pages: Map<string, PeerAsset>): Promise<void
   pages.set(NB_WORKBENCH_ADAPTER_PATH, { body: adapterBody, contentType: "text/javascript; charset=utf-8" });
 }
 
+// US-006 CSV increment: CSV Studio is suite-owned — there is no pinned peer
+// blob. The standalone page is served byte-exact at GET /csv.html as the
+// rollback, and the derived workbench document (one inserted same-origin
+// adapter reference before the csv-ui.js module script, nothing else) is
+// re-verified against adapters/csv/workbench-derivation.json on every start;
+// any mismatch aborts startup. The workbench scripts are served byte-exact.
+async function addCsvWorkbench(pages: Map<string, PeerAsset>): Promise<void> {
+  const sourceBody = await fs.readFile(path.join(ROOT, "workbenches", "csv", "index.html"));
+  const adapterBody = await fs.readFile(path.join(ROOT, "adapters", "csv", "csv-workbench-adapter.js"));
+  const manifest = JSON.parse(await fs.readFile(path.join(ROOT, "adapters", "csv", "workbench-derivation.json"), "utf8")) as
+    { sourceFile: string; insertedLine: string; insertIndex: number; sourceBytes: number; sourceSha256: string; adapterSha256: string; derivedBytes: number; derivedSha256: string };
+  const sourceSha256 = createHash("sha256").update(sourceBody).digest("hex");
+  if (manifest.sourceFile !== "workbenches/csv/index.html") {
+    throw new Error(`CSV derivation failed: sourceFile mismatch (got ${manifest.sourceFile}).`);
+  }
+  if (manifest.sourceSha256 !== sourceSha256 || manifest.sourceBytes !== sourceBody.length) {
+    throw new Error(`CSV derivation failed: sourceSha256 mismatch (got ${sourceSha256} / ${sourceBody.length} bytes).`);
+  }
+  const adapterSha256 = createHash("sha256").update(adapterBody).digest("hex");
+  if (adapterSha256 !== manifest.adapterSha256) throw new Error(`CSV derivation failed: adapterSha256 mismatch (got ${adapterSha256}).`);
+  const { bytes, insertIndex } = deriveCsvWorkbench(sourceBody, manifest.insertedLine);
+  if (insertIndex !== manifest.insertIndex) throw new Error(`CSV derivation failed: insertIndex mismatch (got ${insertIndex}).`);
+  const derivedSha256 = createHash("sha256").update(bytes).digest("hex");
+  if (derivedSha256 !== manifest.derivedSha256) throw new Error(`CSV derivation failed: derivedSha256 mismatch (got ${derivedSha256}).`);
+  if (bytes.length !== manifest.derivedBytes) throw new Error(`CSV derivation failed: derivedBytes mismatch (got ${bytes.length}).`);
+  pages.set(CSV_STANDALONE_PATH, { body: sourceBody, contentType: "text/html; charset=utf-8" });
+  pages.set(CSV_WORKBENCH_PATH, { body: bytes, contentType: "text/html; charset=utf-8" });
+  pages.set(CSV_WORKBENCH_ADAPTER_PATH, { body: adapterBody, contentType: "text/javascript; charset=utf-8" });
+  for (const name of ["csv-ui.js", "csv-core.js", "csv-calc.js"]) {
+    pages.set(`/${name}`, { body: await fs.readFile(path.join(ROOT, "workbenches", "csv", name)), contentType: "text/javascript; charset=utf-8" });
+  }
+}
+
 function sameIdentity(a: { dev: bigint; ino: bigint }, b: { dev: bigint; ino: bigint }): boolean {
   return a.dev === b.dev && a.ino === b.ino;
 }
@@ -367,6 +401,7 @@ async function main(): Promise<void> {
   await addNotepadWorkbench(peers);
   await addMarkdownWorkbench(peers);
   await addNotebookWorkbench(peers);
+  await addCsvWorkbench(peers);
   let workspaceRoot: string | undefined;
   let workspaceIdentity: WorkspaceIdentity | undefined;
   if (options.workspace) {
@@ -560,8 +595,9 @@ async function main(): Promise<void> {
         const extraHeaders: Record<string, string> = {};
         // The derived workbench documents may only be framed by the suite shell;
         // the pinned /notepad.html, /markdown.html, and /notebook.html responses
-        // keep their original (absent) CSP.
-        if (url.pathname === WORKBENCH_PATH || url.pathname === MD_WORKBENCH_PATH || url.pathname === NB_WORKBENCH_PATH) extraHeaders["Content-Security-Policy"] = `frame-ancestors ${suiteOrigin()}`;
+        // keep their original (absent) CSP, as do the standalone /csv.html page
+        // and every script asset.
+        if (url.pathname === WORKBENCH_PATH || url.pathname === MD_WORKBENCH_PATH || url.pathname === NB_WORKBENCH_PATH || url.pathname === CSV_WORKBENCH_PATH) extraHeaders["Content-Security-Policy"] = `frame-ancestors ${suiteOrigin()}`;
         send(res, 200, asset.body, asset.contentType, false, extraHeaders);
         return;
       }

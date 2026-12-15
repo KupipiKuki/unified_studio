@@ -409,10 +409,11 @@ if (opt.browser) {
       await frame().locator("#csv-source").fill("a,b\n1,2\n");
       await frame().locator("#csv-apply-source").click();
       await waitTable([["1", "2"]], "new file source apply");
+      await frame().locator("#csv-eol").selectOption("\n");
       const freshStatus = await save();
       assert(/^Saved fresh\.csv: service confirmed \d+ bytes on disk \(create-only, If-None-Match: \*\)/.test(freshStatus), `${ename}: fresh save status ${JSON.stringify(freshStatus)}`);
       const freshBytes = await readFile(path.join(ws, "fresh.csv"));
-      assert(freshBytes.equals(Buffer.from("a,b\r\n1,2\r\n")), `${ename}: fresh.csv bytes ${JSON.stringify(freshBytes.toString("utf8"))}`);
+      assert(freshBytes.equals(Buffer.from("a,b\n1,2\n")), `${ename}: fresh.csv bytes ${JSON.stringify(freshBytes.toString("utf8"))}`);
 
       // create-only conflict on an existing path
       const downloadsBeforeConflict = downloads.length;

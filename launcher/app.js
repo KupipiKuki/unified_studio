@@ -247,6 +247,18 @@ const WORKBENCHES = [
     stateLabel: (value) => `app save status: ${value || "?"}`,
     denialTail: "The denial reaches the pinned app as a cancel before its snapshot download, so the notebook keeps its unsaved-to-file flag (closing the tab still prompts) and nothing was claimed saved.",
   },
+  {
+    app: "csv",
+    label: "CSV",
+    prefix: "csv",
+    channel: "unified-studio-csv-workbench-v1",
+    workbenchPath: "/csv-workbench.html",
+    standalonePage: "csv.html",
+    frameTitle: "CSV workbench (peer origin)",
+    stateKey: "saveStatus",
+    stateLabel: (value) => "save status: " + (value || "?"),
+    denialTail: "The CSV workbench keeps the document dirty and wrote nothing; the refused export bytes never left the peer origin.",
+  },
 ];
 
 function wbBase64(bytes) {

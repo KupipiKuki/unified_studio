@@ -965,9 +965,29 @@ function adoptTable(table, options) {
     state.columnFilters = {};
     // A fresh table invalidates every calculated definition.
     state.calculatedColumns = [];
+    syncSaveControlsFromLoad(options.saveFormat, table);
   }
   refreshAfterTableChange();
   renderError();
+}
+
+// Load-time save-format sync: opening a document aligns the export controls
+// with the loaded file so an untouched save reproduces the input bytes. The
+// encoding and BOM come from the decoded bytes when the load carried them;
+// the EOL control follows the parsed table only when that EOL is exactly
+// CRLF, LF, or CR, and the delimiter/header controls keep their existing
+// syncControlsFromOptions behavior. Changing these controls never sets dirty.
+function syncSaveControlsFromLoad(decoded, table) {
+  if (decoded) {
+    if (decoded.encoding !== undefined) {
+      const match = Array.prototype.find.call(els.exportEncoding.options, (o) => o.value === decoded.encoding);
+      if (match) els.exportEncoding.value = decoded.encoding;
+    }
+    if (decoded.bom !== undefined) els.exportBom.checked = Boolean(decoded.bom);
+  }
+  if (table && (table.eol === "\r\n" || table.eol === "\n" || table.eol === "\r")) {
+    els.eol.value = table.eol;
+  }
 }
 
 function syncControlsFromOptions(options) {
@@ -1020,7 +1040,7 @@ function loadBytes(bytes, options = {}) {
     statusNotApplied("load", parse.error);
     return { ok: false, error: parse.error };
   }
-  adoptTable(parse.table, { reset: true });
+  adoptTable(parse.table, { reset: true, saveFormat: { encoding: decoded.encoding, bom: decoded.bom } });
   return { ok: true };
 }
 
@@ -1152,6 +1172,55 @@ function doExport() {
   els.status.textContent = "Exported " + result.rows + " rows (scope: " + scopeValue + ") as " + filename;
 }
 
+// ---------- save to workspace (launcher bridge) ----------
+
+// US-006 save path: serialize the raw table only — never the calculated
+// columns, always every row in storage order — with the current delimiter,
+// header, EOL, export encoding, and BOM controls, through the existing
+// core.buildExport path. On an unmappable export encoding this returns the
+// same message doExport shows, naming the row, column, and character.
+function saveBytes() {
+  if (!state.table) {
+    return { ok: false, error: { message: "No data loaded." } };
+  }
+  const c = currentControls();
+  const result = core.buildExport(state.table, {
+    scope: "all",
+    delimiter: c.delimiter,
+    header: c.header,
+    eol: c.eol,
+    encoding: c.exportEncoding,
+    bom: c.exportBom,
+  });
+  if (!result.ok) {
+    const error = result.error;
+    if (error && error.code === "unmappable") {
+      const location = locateUnmappable("all", error.offset);
+      const at = location
+        ? (location.isHeader
+          ? " in the header row, column " + (location.column + 1)
+          : " in row " + (location.row + 1) + ", column " + (location.column + 1))
+        : "";
+      const message = "Export failed: unmappable character " +
+        JSON.stringify(error.char) + " for encoding " + c.exportEncoding + at + ".";
+      return { ok: false, error: Object.assign({}, error, { message }) };
+    }
+    return { ok: false, error };
+  }
+  return {
+    ok: true,
+    bytes: result.bytes,
+    byteLength: result.bytes.length,
+    encoding: result.encoding,
+    bom: result.bom,
+  };
+}
+
+function markSaved() {
+  state.dirty = false;
+  renderStatus();
+}
+
 // ---------- automation surface ----------
 
 function getState() {
@@ -1190,6 +1259,8 @@ function serializeSource() {
 const csvStudio = {
   loadText,
   loadBytes,
+  saveBytes,
+  markSaved,
   getState,
   buildExport,
   selectCell,

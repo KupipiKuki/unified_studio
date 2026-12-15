@@ -25,6 +25,13 @@
 <p id="nb-status" role="status">Workbench not attached; the pinned standalone page remains the rollback.</p>
 <p id="nb-dirty" aria-live="polite">App dirty state: -</p>
 <div id="nb-frame-host"></div></section>
+<section><h2>CSV workbench</h2>
+<label>Workbench path (workspace-relative) <input id="csv-path" placeholder="data/table.csv" size="48"></label>
+<button id="csv-load">Attach workbench</button><button id="csv-open" disabled>Open</button><button id="csv-new" disabled>New file (create-only)</button><button id="csv-save" disabled>Save</button><button id="csv-save-as" disabled>Save As</button>
+<a id="csv-standalone" rel="noopener">Open standalone (rollback)</a>
+<p id="csv-status" role="status">Workbench not attached; the standalone CSV page remains the rollback.</p>
+<p id="csv-dirty" aria-live="polite">App dirty state: -</p>
+<div id="csv-frame-host"></div></section>
 <section><h2>Transfer documents (MG5)</h2>
 <label>From workbench <select id="tr-source"><option value="notepad">Notepad</option><option value="markdown">Markdown</option><option value="notebook">Notebook</option></select></label>
 <label>Source path (workspace-relative) <input id="tr-src-path" placeholder="notes/seed.md" size="48"></label>
