@@ -424,7 +424,7 @@ await run("STH-ERR-01", "Fail-closed HTML errors with exact position", async () 
     ["doctype-after.html", (t) => t.indexOf("<!DOCTYPE"), 1, 14],
     ["pi.html", () => 0, 1, 1],
     ["bad-control.html", (t) => t.indexOf("\u0001"), 1, 5],
-    ["lt-in-content.html", (t) => t.indexOf("< b"), 1, 5],
+    ["lt-in-content.html", (t) => t.indexOf("< b"), 1, 6],
     ["unexpected-bang.html", (t) => t.indexOf("<!foo>"), 1, 6],
     ["stray-end.html", (t) => t.lastIndexOf("</div>"), 1, 12],
   ];
