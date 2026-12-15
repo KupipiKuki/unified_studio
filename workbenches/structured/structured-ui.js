@@ -1,0 +1,552 @@
+// structured-ui.js — Structured Studio read-only JSON inspection page logic.
+//
+// Contract:
+//   - Loads JSON through core.parseJson / core.decodeUtf8 only; the source
+//     view always shows the exact loaded text (textContent, never normalized),
+//     so CRLF and lone CR survive byte-for-byte.
+//   - Three linked views (tree, source, inspector/variables) synchronize on
+//     selection; a failed load never replaces a good document.
+//   - Every value, key, path and message enters the DOM through textContent
+//     or .value — never HTML.
+//   - `window.structuredStudio` is the automation surface.
+
+import * as core from "./structured-core.js";
+
+const els = {
+  file: document.getElementById("st-file"),
+  input: document.getElementById("st-input"),
+  loadText: document.getElementById("st-load-text"),
+  source: document.getElementById("st-source"),
+  locate: document.getElementById("st-locate-source"),
+  error: document.getElementById("st-error"),
+  status: document.getElementById("st-status"),
+  summary: document.getElementById("st-summary"),
+  tree: document.getElementById("st-tree"),
+  treeFind: document.getElementById("st-tree-find"),
+  treeFindStatus: document.getElementById("st-tree-find-status"),
+  inspector: document.getElementById("st-inspector"),
+  path: document.getElementById("st-path"),
+  copyPath: document.getElementById("st-copy-path"),
+  name: document.getElementById("st-name"),
+  type: document.getElementById("st-type"),
+  value: document.getElementById("st-value"),
+  meta: document.getElementById("st-meta"),
+  variables: document.getElementById("st-variables"),
+  varFilter: document.getElementById("st-var-filter"),
+  varType: document.getElementById("st-var-type"),
+};
+
+const state = {
+  loaded: false,
+  source: "",
+  root: null,
+  selected: null,       // selected path or null
+  error: null,          // last load error or null
+  hadBom: false,
+  nodeCount: 0,
+  expanded: new Set(),  // paths of expanded containers
+  treeMatches: [],      // current tree-find match paths
+  treeMatchSet: new Set(),
+  parentMap: new Map(), // child path -> parent container path (root -> null)
+  dupInfo: new Map(),   // duplicate member path -> { occurrence, total }
+};
+
+function isContainer(node) {
+  return node.kind === "object" || node.kind === "array";
+}
+
+function containerKids(node) {
+  return node.kind === "object" ? node.members : node.items;
+}
+
+// Occurrence number of a duplicate member, from the trailing "#K" of its
+// path (a dot-form occurrence suffix; quoted keys never end a path with #K).
+function pathOccurrence(path) {
+  const m = /#([0-9]+)$/.exec(path);
+  return m ? Number(m[1]) : 0;
+}
+
+function copyStateError() {
+  return state.error ? Object.assign({}, state.error) : null;
+}
+
+// ---------- rendering ----------
+
+function previewValue(node) {
+  if (node.kind === "string") return JSON.stringify(node.value);
+  if (node.kind === "number" || node.kind === "boolean" || node.kind === "null") return node.value;
+  return "";
+}
+
+function buildRow(node) {
+  const row = document.createElement("div");
+  row.setAttribute("role", "treeitem");
+  row.dataset.path = node.path;
+  row.dataset.kind = node.kind;
+  if (node.duplicate) row.dataset.duplicate = "true";
+  if (state.treeMatchSet.has(node.path)) row.dataset.match = "true";
+  if (state.selected === node.path) row.setAttribute("aria-selected", "true");
+
+  if (isContainer(node)) {
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "st-toggle";
+    toggle.dataset.toggle = node.path;
+    const expanded = state.expanded.has(node.path);
+    toggle.setAttribute("aria-expanded", expanded ? "true" : "false");
+    toggle.textContent = expanded ? "\u25be" : "\u25b8";
+    toggle.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (state.expanded.has(node.path)) state.expanded.delete(node.path);
+      else state.expanded.add(node.path);
+      renderTree();
+    });
+    row.appendChild(toggle);
+  } else {
+    const spacer = document.createElement("span");
+    spacer.className = "tree-spacer";
+    row.appendChild(spacer);
+  }
+
+  const name = document.createElement("span");
+  name.className = "node-name";
+  name.textContent = node.name;
+  row.appendChild(name);
+
+  if (isContainer(node)) {
+    const count = document.createElement("span");
+    count.className = "node-count";
+    count.textContent = node.kind === "object"
+      ? node.childCount + " keys"
+      : node.childCount + " items";
+    row.appendChild(count);
+  } else {
+    const value = document.createElement("span");
+    value.className = "node-value";
+    value.textContent = previewValue(node);
+    row.appendChild(value);
+  }
+
+  if (node.duplicate) {
+    const dup = document.createElement("span");
+    dup.className = "node-dup";
+    const occurrence = pathOccurrence(node.path);
+    dup.textContent = "duplicate #" + occurrence;
+    row.appendChild(dup);
+  }
+
+  row.addEventListener("click", () => { selectNode(node.path); });
+
+  if (isContainer(node) && state.expanded.has(node.path)) {
+    const group = document.createElement("div");
+    group.className = "tree-group";
+    group.setAttribute("role", "group");
+    for (const child of containerKids(node)) group.appendChild(buildRow(child));
+    row.appendChild(group);
+  }
+  return row;
+}
+
+function renderTree() {
+  els.tree.textContent = "";
+  if (!state.loaded) return;
+  els.tree.appendChild(buildRow(state.root));
+}
+
+function renderSource() {
+  els.source.textContent = "";
+  const fragment = document.createDocumentFragment();
+  const node = state.loaded && state.selected ? core.getNode(state.root, state.selected) : null;
+  let mark = null;
+  if (node) {
+    if (node.start > 0) {
+      fragment.appendChild(document.createTextNode(state.source.slice(0, node.start)));
+    }
+    mark = document.createElement("mark");
+    mark.id = "st-source-highlight";
+    mark.textContent = state.source.slice(node.start, node.end);
+    fragment.appendChild(mark);
+    if (node.end < state.source.length) {
+      fragment.appendChild(document.createTextNode(state.source.slice(node.end)));
+    }
+  } else {
+    fragment.appendChild(document.createTextNode(state.source));
+  }
+  els.source.appendChild(fragment);
+  if (mark) mark.scrollIntoView({ block: "nearest" });
+}
+
+function renderInspector() {
+  const node = state.loaded && state.selected ? core.getNode(state.root, state.selected) : null;
+  if (!node) {
+    els.path.value = "";
+    els.name.textContent = "";
+    els.type.textContent = "";
+    els.value.textContent = "";
+    els.meta.textContent = "";
+    return;
+  }
+  els.path.value = node.path;
+  els.name.textContent = node.name;
+  els.type.textContent = node.kind;
+  els.value.textContent = isContainer(node) ? "" : node.value;
+  els.meta.textContent = "";
+  const addLine = (text) => {
+    const div = document.createElement("div");
+    div.textContent = text;
+    els.meta.appendChild(div);
+  };
+  addLine("line " + node.line + ", column " + node.column);
+  addLine("offsets " + node.start + ".." + node.end);
+  addLine("raw: " + node.raw);
+  if (node.kind === "object") {
+    addLine("children: " + node.childCount);
+    addLine("duplicate keys: " +
+      (node.duplicateKeys.length > 0 ? node.duplicateKeys.join(", ") : "none"));
+  } else if (node.kind === "array") {
+    addLine("items: " + node.childCount);
+  } else if (node.kind === "string") {
+    addLine("characters: " + Array.from(node.value).length);
+  } else if (node.kind === "number") {
+    const info = core.numberInfo(node.value);
+    addLine("lexeme: " + node.raw);
+    addLine("integer: " + (info.integer ? "yes" : "no"));
+    addLine("safe integer: " + (info.safeInteger ? "yes" : "no"));
+  }
+  if (node.duplicate) {
+    const info = state.dupInfo.get(node.path);
+    if (info) addLine("duplicate: occurrence " + info.occurrence + " of " + info.total);
+  }
+}
+
+function variableDisplayValue(row) {
+  if (row.type === "object") return "{" + row.childCount + " keys}";
+  if (row.type === "array") return "[" + row.childCount + " items]";
+  return row.value;
+}
+
+function renderVariables() {
+  const tbody = els.variables.tBodies[0];
+  tbody.textContent = "";
+  if (!state.loaded) return;
+  const rows = core.flattenNodes(state.root);
+  const fragment = document.createDocumentFragment();
+  for (const row of rows) {
+    const tr = document.createElement("tr");
+    tr.dataset.path = row.path;
+    const cells = [row.path, row.type, variableDisplayValue(row)];
+    for (const cell of cells) {
+      const td = document.createElement("td");
+      td.textContent = cell;
+      tr.appendChild(td);
+    }
+    tr.addEventListener("click", () => { selectNode(row.path); });
+    fragment.appendChild(tr);
+  }
+  tbody.appendChild(fragment);
+  applyVariableFilters();
+  markVariableSelection();
+}
+
+function markVariableSelection() {
+  for (const tr of els.variables.tBodies[0].rows) {
+    if (tr.dataset.path === state.selected) tr.setAttribute("aria-selected", "true");
+    else tr.removeAttribute("aria-selected");
+  }
+}
+
+function applyVariableFilters() {
+  if (!state.loaded) return;
+  const query = els.varFilter.value.toLowerCase();
+  const type = els.varType.value;
+  for (const tr of els.variables.tBodies[0].rows) {
+    const cells = tr.children;
+    const hay = (cells[0].textContent + "\n" + cells[1].textContent + "\n" +
+      cells[2].textContent).toLowerCase();
+    const queryOk = query === "" || hay.indexOf(query) !== -1;
+    const typeOk = type === "all" || cells[1].textContent === type;
+    tr.hidden = !(queryOk && typeOk);
+  }
+}
+
+function renderSummary() {
+  els.summary.textContent = state.loaded
+    ? "Nodes: " + state.nodeCount + " | Root: " + state.root.kind +
+      " | Source: " + state.source.length + " chars"
+    : "";
+}
+
+// ---------- tree find ----------
+
+function expandAncestors(path) {
+  let parent = state.parentMap.get(path);
+  while (parent !== null && parent !== undefined) {
+    state.expanded.add(parent);
+    parent = state.parentMap.get(parent);
+  }
+}
+
+function treeFind(query) {
+  els.treeFind.value = query;
+  state.treeMatches = state.loaded && query !== ""
+    ? core.findMatches(state.root, query, { target: "any" }).matches
+    : [];
+  state.treeMatchSet = new Set(state.treeMatches);
+  if (state.loaded) {
+    state.expanded.add("$");
+    for (const match of state.treeMatches) expandAncestors(match);
+  }
+  renderTree();
+  els.treeFindStatus.textContent = query === ""
+    ? "No filter"
+    : (state.treeMatches.length === 0 ? "No matches" : state.treeMatches.length + " matches");
+  return state.treeMatches.slice();
+}
+
+// ---------- selection ----------
+
+function selectNode(path) {
+  if (!state.loaded) {
+    return { ok: false, error: { code: "not-found", message: "No document loaded." } };
+  }
+  const node = core.getNode(state.root, path);
+  if (!node) {
+    return { ok: false, error: { code: "not-found", message: "No node at path " + path + "." } };
+  }
+  expandAncestors(path);
+  state.selected = path;
+  renderTree();
+  renderSource();
+  renderInspector();
+  markVariableSelection();
+  els.status.textContent = "Selected " + path + ".";
+  return { ok: true };
+}
+
+// Deepest node whose span (start inclusive, end exclusive) contains the
+// offset, preferring greater depth; null when the offset is outside the root.
+function deepestNodeAt(offset) {
+  let node = state.root;
+  if (offset < node.start || offset >= node.end) return null;
+  while (isContainer(node)) {
+    let next = null;
+    for (const kid of containerKids(node)) {
+      if (offset >= kid.start && offset < kid.end) {
+        next = kid;
+        break;
+      }
+    }
+    if (!next) return node;
+    node = next;
+  }
+  return node;
+}
+
+function selectAtOffset(offset) {
+  if (!state.loaded) {
+    return { ok: false, error: { code: "#VALUE!", message: "No document loaded." } };
+  }
+  const node = deepestNodeAt(offset);
+  if (!node) {
+    return { ok: false, error: { code: "#VALUE!", message: "No node at offset " + offset + "." } };
+  }
+  const result = selectNode(node.path);
+  if (!result.ok) return result;
+  return { ok: true, path: node.path };
+}
+
+function locateFromSource() {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0 ||
+      !els.source.contains(selection.getRangeAt(0).startContainer)) {
+    els.status.textContent = "Select text in the source first.";
+    return;
+  }
+  const range = selection.getRangeAt(0);
+  const measure = document.createRange();
+  measure.setStart(els.source, 0);
+  measure.setEnd(range.startContainer, range.startOffset);
+  const offset = measure.toString().length;
+  if (!state.loaded || !deepestNodeAt(offset)) {
+    els.status.textContent = "No node at that offset.";
+    return;
+  }
+  selectAtOffset(offset);
+}
+
+// ---------- loading ----------
+
+function buildAuxState() {
+  state.parentMap = new Map([["$", null]]);
+  state.dupInfo = new Map();
+  const stack = [state.root];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (!isContainer(node)) continue;
+    if (node.kind === "object") {
+      const counts = new Map();
+      for (const m of node.members) counts.set(m.key, (counts.get(m.key) || 0) + 1);
+      const seen = new Map();
+      for (const m of node.members) {
+        state.parentMap.set(m.path, node.path);
+        const total = counts.get(m.key);
+        if (total > 1) {
+          const occurrence = (seen.get(m.key) || 0) + 1;
+          seen.set(m.key, occurrence);
+          state.dupInfo.set(m.path, { occurrence, total });
+        }
+      }
+      for (const m of node.members) stack.push(m);
+    } else {
+      for (const m of node.items) {
+        state.parentMap.set(m.path, node.path);
+        stack.push(m);
+      }
+    }
+  }
+}
+
+function renderAll() {
+  renderTree();
+  renderSource();
+  renderInspector();
+  renderVariables();
+  renderSummary();
+}
+
+function loadText(text) {
+  const result = core.parseJson(text);
+  if (!result.ok) {
+    const error = {
+      message: result.error.message,
+      offset: result.error.offset,
+      line: result.error.line,
+      column: result.error.column,
+    };
+    state.error = error;
+    els.error.textContent = "line " + error.line + ", column " + error.column + ": " + error.message;
+    els.status.textContent = state.loaded
+      ? "Load failed; the previous document is unchanged."
+      : "No document loaded.";
+    return { ok: false, error: Object.assign({}, error) };
+  }
+  state.loaded = true;
+  state.source = text;
+  state.root = result.root;
+  state.hadBom = result.hadBom;
+  state.nodeCount = result.nodeCount;
+  state.selected = null;
+  state.treeMatches = [];
+  state.treeMatchSet = new Set();
+  state.expanded = new Set(["$"]);
+  state.error = null;
+  els.error.textContent = "";
+  els.treeFind.value = "";
+  els.treeFindStatus.textContent = "No filter";
+  els.varFilter.value = "";
+  els.varType.value = "all";
+  buildAuxState();
+  renderAll();
+  els.status.textContent = "Loaded " + result.nodeCount + " nodes (root " + state.root.kind + ").";
+  return { ok: true };
+}
+
+function loadBytes(bytes) {
+  const decoded = core.decodeUtf8(bytes);
+  if (!decoded.ok) {
+    state.error = { message: decoded.error.message, offset: decoded.error.offset };
+    els.error.textContent = "Decode failed: " + decoded.error.message;
+    els.status.textContent = state.loaded
+      ? "Load failed; the previous document is unchanged."
+      : "No document loaded.";
+    return { ok: false, error: Object.assign({}, decoded.error) };
+  }
+  const result = loadText(decoded.text);
+  if (result.ok) {
+    state.hadBom = decoded.hadBom;
+    return { ok: true, hadBom: decoded.hadBom };
+  }
+  return result;
+}
+
+// ---------- automation surface ----------
+
+function getState() {
+  return {
+    loaded: state.loaded,
+    source: state.source,
+    selected: state.selected,
+    error: copyStateError(),
+    hadBom: state.hadBom,
+    nodeCount: state.nodeCount,
+    rootKind: state.loaded && state.root ? state.root.kind : null,
+    treeMatches: state.treeMatches.slice(),
+  };
+}
+
+function flatten() {
+  return state.loaded ? core.flattenNodes(state.root) : [];
+}
+
+function getNode(path) {
+  if (!state.loaded) return null;
+  const node = core.getNode(state.root, path);
+  return node ? structuredClone(node) : null;
+}
+
+function matches(query, options) {
+  if (!state.loaded) return { ok: true, matches: [] };
+  return core.findMatches(state.root, query, options);
+}
+
+function filterVariables(query, type) {
+  els.varFilter.value = query;
+  if (Array.prototype.some.call(els.varType.options, (o) => o.value === type)) {
+    els.varType.value = type;
+  }
+  applyVariableFilters();
+}
+
+const structuredStudio = {
+  loadText,
+  loadBytes,
+  getState,
+  selectNode,
+  selectAtOffset,
+  flatten,
+  getNode,
+  matches,
+  treeFind,
+  filterVariables,
+};
+window.structuredStudio = structuredStudio;
+
+// ---------- wiring ----------
+
+els.file.addEventListener("change", async () => {
+  const file = els.file.files && els.file.files[0];
+  if (!file) return;
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  loadBytes(bytes);
+});
+els.loadText.addEventListener("click", () => { loadText(els.input.value); });
+els.treeFind.addEventListener("input", () => { treeFind(els.treeFind.value); });
+els.varFilter.addEventListener("input", applyVariableFilters);
+els.varType.addEventListener("change", applyVariableFilters);
+els.copyPath.addEventListener("click", () => {
+  const path = els.path.value;
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    navigator.clipboard.writeText(path).then(
+      () => { els.status.textContent = "Copied path."; },
+      () => { els.status.textContent = "Path ready to copy."; });
+  } else {
+    els.status.textContent = "Path ready to copy.";
+  }
+});
+// Prevent the mousedown from collapsing the source selection before the
+// click handler reads it.
+els.locate.addEventListener("mousedown", (event) => { event.preventDefault(); });
+els.locate.addEventListener("click", locateFromSource);
+
+renderAll();
+els.status.textContent = "No document loaded.";

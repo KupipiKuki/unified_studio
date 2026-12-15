@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Structured Studio</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 8px; color: #111; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 8px; border: 1px solid #bbb; border-radius: 4px; }
+  .toolbar label { display: inline-flex; gap: 4px; align-items: center; font-size: 13px; }
+  #st-status, #st-error { margin: 6px 0 0; font-size: 13px; min-height: 1.2em; }
+  #st-error { color: #b00020; }
+  #st-summary { margin-top: 4px; font-size: 13px; }
+  .columns { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; align-items: flex-start; }
+  .column { flex: 1 1 320px; min-width: 280px; }
+  .panel { border: 1px solid #bbb; border-radius: 4px; padding: 8px; margin-top: 8px; }
+  .panel h2 { font-size: 14px; margin: 0 0 6px; }
+  .panel label { display: inline-flex; gap: 4px; align-items: center; font-size: 13px; margin-right: 12px; }
+  .panel button, .panel input, .panel select { font-size: 13px; }
+  #st-tree { font-family: ui-monospace, Consolas, monospace; font-size: 13px; max-height: 420px; overflow: auto; }
+  #st-tree [role="treeitem"] { padding: 1px 4px; cursor: default; border-radius: 3px; }
+  #st-tree [role="treeitem"][aria-selected="true"] { background: #d7e3fa; outline: 1px solid #0b57d0; }
+  #st-tree [role="treeitem"][data-match="true"] { background: #fdf3d0; }
+  #st-tree [role="treeitem"][aria-selected="true"][data-match="true"] { background: #d7e3fa; }
+  .st-toggle { font: inherit; border: none; background: transparent; cursor: pointer; padding: 0 6px; width: 1.6em; }
+  .tree-spacer { display: inline-block; width: 1.6em; }
+  .tree-group { padding-left: 18px; }
+  .node-count { color: #555; margin-left: 8px; }
+  .node-value { color: #0b57d0; margin-left: 8px; }
+  .node-dup { color: #b00020; margin-left: 8px; font-size: 12px; }
+  #st-path { width: 100%; box-sizing: border-box; }
+  #st-value { font-family: ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-all; }
+  #st-meta { margin-top: 6px; font-size: 13px; }
+  #st-meta div { margin: 1px 0; }
+  #st-source { display: block; width: 100%; min-height: 200px; max-height: 420px; overflow: auto; box-sizing: border-box; margin: 0; font-family: ui-monospace, Consolas, monospace; font-size: 13px; white-space: pre; tab-size: 2; }
+  #st-source-highlight { background: #ffe08a; }
+  #st-variables { border-collapse: collapse; margin-top: 6px; font-size: 13px; max-width: 100%; display: block; overflow: auto; max-height: 420px; }
+  #st-variables th, #st-variables td { border: 1px solid #aaa; padding: 2px 6px; text-align: left; vertical-align: top; }
+  #st-variables thead th { background: #f0f0f0; }
+  #st-variables tbody tr { cursor: default; }
+  #st-variables tbody tr[aria-selected="true"] { background: #d7e3fa; }
+</style>
+</head>
+<body>
+  <div class="toolbar">
+    <label>File <input type="file" id="st-file" accept=".json,application/json,text/json,text/plain"></label>
+    <label>Text <textarea id="st-input" rows="1" spellcheck="false" aria-label="JSON text to load"></textarea></label>
+    <button id="st-load-text" type="button">Load text</button>
+  </div>
+  <div id="st-status" aria-live="polite">No document loaded.</div>
+  <div id="st-error" aria-live="polite"></div>
+  <div id="st-summary"></div>
+
+  <div class="columns">
+    <section class="column">
+      <div class="panel">
+        <h2>Tree</h2>
+        <label>Find <input type="search" id="st-tree-find" placeholder="Find keys or values"></label>
+        <span id="st-tree-find-status">No filter</span>
+        <div id="st-tree" role="tree" aria-label="JSON tree"></div>
+      </div>
+    </section>
+    <section class="column">
+      <div class="panel" id="st-inspector">
+        <h2>Inspector</h2>
+        <label>Path <input type="text" id="st-path" readonly></label>
+        <button id="st-copy-path" type="button">Copy path</button>
+        <div>Name: <span id="st-name"></span></div>
+        <div>Type: <span id="st-type"></span></div>
+        <div>Value: <span id="st-value"></span></div>
+        <div id="st-meta"></div>
+      </div>
+      <div class="panel">
+        <h2>Variables</h2>
+        <label>Filter <input type="search" id="st-var-filter" placeholder="Filter path, type or value"></label>
+        <label>Type
+          <select id="st-var-type">
+            <option value="all" selected>All</option>
+            <option value="object">Object</option>
+            <option value="array">Array</option>
+            <option value="string">String</option>
+            <option value="number">Number</option>
+            <option value="boolean">Boolean</option>
+            <option value="null">Null</option>
+          </select>
+        </label>
+        <table id="st-variables">
+          <thead>
+            <tr><th>Path</th><th>Type</th><th>Value</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <div class="panel">
+    <h2>Source</h2>
+    <pre id="st-source" spellcheck="false" aria-label="Original JSON text"></pre>
+    <button id="st-locate-source" type="button">Select node at source selection</button>
+  </div>
+
+  <script type="module" src="./structured-ui.js"></script>
+</body>
+</html>
