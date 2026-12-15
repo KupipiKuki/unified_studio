@@ -179,8 +179,9 @@
         lastError = 'Open failed: ' + ((result && result.error && result.error.message) || 'parse failed');
         report(true);
       }
-    }).catch(function (error) {
-      lastError = error && error.message ? error.message : 'Open failed.';
+    }).catch(function () {
+      // The shell already displayed the refusal in its own chrome.
+      lastError = null;
       report(true);
     });
   }
@@ -212,8 +213,9 @@
       tabName = reply.name || basename(reply.relativePath);
       createOnly = false;
       runSave();
-    }).catch(function (error) {
-      lastError = error && error.message ? error.message : 'Save As failed.';
+    }).catch(function () {
+      // The shell already displayed the refusal in its own chrome.
+      lastError = null;
       report(true);
     });
   }
@@ -241,8 +243,9 @@
       saveStatus = 'saved';
       lastError = null;
       report(true);
-    }).catch(function (error) {
-      lastError = (error && error.message) || 'Save rejected';
+    }).catch(function () {
+      // The shell already displayed the refusal in its own chrome.
+      lastError = null;
       if (window.csvStudio.getState().dirty) saveStatus = 'dirty';
       report(true);
     });

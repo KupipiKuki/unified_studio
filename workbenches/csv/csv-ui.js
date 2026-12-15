@@ -1097,8 +1097,8 @@ function exportLayout(scopeValue) {
   };
 }
 
-function locateUnmappable(scopeValue, offset) {
-  const selection = exportLayout(scopeValue);
+function locateUnmappable(scopeValue, offset, layout) {
+  const selection = layout || exportLayout(scopeValue);
   const serialized = core.serializeDelimited(
     { header: selection.headerRow, rows: selection.rows, delimiter: selection.delimiter, eol: selection.eol },
     { delimiter: selection.delimiter, eol: selection.eol, header: selection.headerRow !== null },
@@ -1195,7 +1195,15 @@ function saveBytes() {
   if (!result.ok) {
     const error = result.error;
     if (error && error.code === "unmappable") {
-      const location = locateUnmappable("all", error.offset);
+      // The offsets belong to the raw serialization saveBytes just built, not
+      // to the calculated-columns layout exportLayout would produce.
+      const layout = {
+        headerRow: c.header && state.table.header != null ? state.table.header : null,
+        rows: state.table.rows,
+        delimiter: c.delimiter,
+        eol: c.eol,
+      };
+      const location = locateUnmappable("all", error.offset, layout);
       const at = location
         ? (location.isHeader
           ? " in the header row, column " + (location.column + 1)
