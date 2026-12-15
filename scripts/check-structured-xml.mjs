@@ -547,6 +547,7 @@ await run("STX-ERR-01", "Fail-closed XML errors with exact position", async () =
     ["<r/><?Xml x?>", (t) => t.indexOf("<?Xml")],
     ["<r xmlns:xml=\"urn:wrong\"/>", (t) => t.indexOf("xmlns:xml")],
     ['<r xmlns:p=""><p:a/></r>', (t) => t.indexOf("xmlns:p")],
+    ['<r xmlns="http://www.w3.org/XML/1998/namespace"/>', (t) => t.indexOf("xmlns=")],
   ];
   for (const [text, offsetOf] of inline) {
     const res = c.parseXml(text);
