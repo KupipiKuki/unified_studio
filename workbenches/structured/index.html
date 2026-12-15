@@ -43,8 +43,15 @@
 </head>
 <body>
   <div class="toolbar">
-    <label>File <input type="file" id="st-file" accept=".json,application/json,text/json,text/plain"></label>
-    <label>Text <textarea id="st-input" rows="1" spellcheck="false" aria-label="JSON text to load"></textarea></label>
+    <label>File <input type="file" id="st-file" accept=".json,.xml,application/json,application/xml,text/xml,text/plain"></label>
+    <label>Format
+      <select id="st-format">
+        <option value="auto" selected>Auto</option>
+        <option value="json">JSON</option>
+        <option value="xml">XML</option>
+      </select>
+    </label>
+    <label>Text <textarea id="st-input" rows="1" spellcheck="false" aria-label="JSON or XML text to load"></textarea></label>
     <button id="st-load-text" type="button">Load text</button>
   </div>
   <div id="st-status" aria-live="polite">No document loaded.</div>
@@ -57,7 +64,7 @@
         <h2>Tree</h2>
         <label>Find <input type="search" id="st-tree-find" placeholder="Find keys or values"></label>
         <span id="st-tree-find-status">No filter</span>
-        <div id="st-tree" role="tree" aria-label="JSON tree"></div>
+        <div id="st-tree" role="tree" aria-label="Document tree"></div>
       </div>
     </section>
     <section class="column">
@@ -82,6 +89,15 @@
             <option value="number">Number</option>
             <option value="boolean">Boolean</option>
             <option value="null">Null</option>
+            <option value="document">Document</option>
+            <option value="element">Element</option>
+            <option value="attribute">Attribute</option>
+            <option value="text">Text</option>
+            <option value="cdata">CDATA</option>
+            <option value="comment">Comment</option>
+            <option value="processing-instruction">Processing instruction</option>
+            <option value="declaration">Declaration</option>
+            <option value="doctype">DOCTYPE</option>
           </select>
         </label>
         <table id="st-variables">
@@ -96,7 +112,7 @@
 
   <div class="panel">
     <h2>Source</h2>
-    <pre id="st-source" spellcheck="false" aria-label="Original JSON text"></pre>
+    <pre id="st-source" spellcheck="false" aria-label="Original document text"></pre>
     <button id="st-locate-source" type="button">Select node at source selection</button>
   </div>
 

@@ -1,9 +1,10 @@
-// structured-ui.js — Structured Studio read-only JSON inspection page logic.
+// structured-ui.js — Structured Studio read-only JSON and XML inspection page
+// logic.
 //
 // Contract:
-//   - Loads JSON through core.parseJson / core.decodeUtf8 only; the source
-//     view always shows the exact loaded text (textContent, never normalized),
-//     so CRLF and lone CR survive byte-for-byte.
+//   - Loads JSON or XML through core.parseDocument / core.decodeUtf8 only; the
+//     source view always shows the exact loaded text (textContent, never
+//     normalized), so CRLF and lone CR survive byte-for-byte.
 //   - Three linked views (tree, source, inspector/variables) synchronize on
 //     selection; a failed load never replaces a good document.
 //   - Every value, key, path and message enters the DOM through textContent
@@ -34,12 +35,14 @@ const els = {
   variables: document.getElementById("st-variables"),
   varFilter: document.getElementById("st-var-filter"),
   varType: document.getElementById("st-var-type"),
+  format: document.getElementById("st-format"),
 };
 
 const state = {
   loaded: false,
   source: "",
   root: null,
+  format: null,         // "json" or "xml" once loaded
   selected: null,       // selected path or null
   error: null,          // last load error or null
   hadBom: false,
@@ -49,14 +52,33 @@ const state = {
   treeMatchSet: new Set(),
   parentMap: new Map(), // child path -> parent container path (root -> null)
   dupInfo: new Map(),   // duplicate member path -> { occurrence, total }
+  attrCount: new Map(), // XML element path -> attribute count
 };
 
+const XML_LEAF_KINDS = new Set([
+  "attribute", "text", "cdata", "comment", "processing-instruction", "declaration", "doctype",
+]);
+
 function isContainer(node) {
-  return node.kind === "object" || node.kind === "array";
+  return node.kind === "object" || node.kind === "array" ||
+    node.kind === "document" || node.kind === "element";
 }
 
 function containerKids(node) {
-  return node.kind === "object" ? node.members : node.items;
+  if (node.kind === "object") return node.members;
+  if (node.kind === "array") return node.items;
+  if (node.kind === "document") return node.children;
+  // XML element: attributes render (and flatten) before children.
+  return node.attributes.concat(node.children);
+}
+
+// JSON containers always show a toggle (an empty object/array keeps its
+// accepted toggle); an XML container only when it has something to show.
+function isExpandable(node) {
+  if (node.kind === "object" || node.kind === "array") return true;
+  if (node.kind === "document") return node.children.length > 0;
+  if (node.kind === "element") return node.attributes.length + node.children.length > 0;
+  return false;
 }
 
 // Occurrence number of a duplicate member, from the trailing "#K" of its
@@ -75,6 +97,7 @@ function copyStateError() {
 function previewValue(node) {
   if (node.kind === "string") return JSON.stringify(node.value);
   if (node.kind === "number" || node.kind === "boolean" || node.kind === "null") return node.value;
+  if (XML_LEAF_KINDS.has(node.kind)) return JSON.stringify(node.value);
   return "";
 }
 
@@ -87,7 +110,7 @@ function buildRow(node) {
   if (state.treeMatchSet.has(node.path)) row.dataset.match = "true";
   if (state.selected === node.path) row.setAttribute("aria-selected", "true");
 
-  if (isContainer(node)) {
+  if (isContainer(node) && isExpandable(node)) {
     const toggle = document.createElement("button");
     toggle.type = "button";
     toggle.className = "st-toggle";
@@ -116,9 +139,10 @@ function buildRow(node) {
   if (isContainer(node)) {
     const count = document.createElement("span");
     count.className = "node-count";
-    count.textContent = node.kind === "object"
-      ? node.childCount + " keys"
-      : node.childCount + " items";
+    if (node.kind === "object") count.textContent = node.childCount + " keys";
+    else if (node.kind === "array") count.textContent = node.childCount + " items";
+    else if (node.kind === "document") count.textContent = "children: " + node.childCount;
+    else count.textContent = "children: " + node.childCount + ", attributes: " + node.attributes.length;
     row.appendChild(count);
   } else {
     const value = document.createElement("span");
@@ -218,6 +242,27 @@ function renderInspector() {
     addLine("lexeme: " + node.raw);
     addLine("integer: " + (info.integer ? "yes" : "no"));
     addLine("safe integer: " + (info.safeInteger ? "yes" : "no"));
+  } else if (node.kind === "document") {
+    addLine("children: " + node.childCount);
+  } else if (node.kind === "element") {
+    addLine("children: " + node.childCount);
+    addLine("attributes: " + node.attributes.length);
+    addLine("name: " + node.name);
+    addLine("local name: " + node.localName);
+    addLine("prefix: " + (node.prefix || "(none)"));
+    addLine("namespace: " + (node.namespaceUri || "(none)"));
+  } else if (node.kind === "attribute") {
+    addLine("name: " + node.key);
+    addLine("local name: " + node.localName);
+    addLine("prefix: " + (node.prefix || "(none)"));
+    addLine("namespace: " + (node.namespaceUri || "(none)"));
+    addLine("namespace declaration: " + (node.isNamespaceDeclaration ? "yes" : "no"));
+    addLine("characters: " + Array.from(node.value).length);
+  } else if (node.kind === "processing-instruction") {
+    addLine("target: " + node.key);
+    addLine("characters: " + Array.from(node.value).length);
+  } else if (XML_LEAF_KINDS.has(node.kind)) {
+    addLine("characters: " + Array.from(node.value).length);
   }
   if (node.duplicate) {
     const info = state.dupInfo.get(node.path);
@@ -228,6 +273,10 @@ function renderInspector() {
 function variableDisplayValue(row) {
   if (row.type === "object") return "{" + row.childCount + " keys}";
   if (row.type === "array") return "[" + row.childCount + " items]";
+  if (row.type === "document") return "[" + row.childCount + " children]";
+  if (row.type === "element") {
+    return "{" + row.childCount + " children, " + (state.attrCount.get(row.path) || 0) + " attributes}";
+  }
   return row.value;
 }
 
@@ -385,6 +434,7 @@ function locateFromSource() {
 function buildAuxState() {
   state.parentMap = new Map([["$", null]]);
   state.dupInfo = new Map();
+  state.attrCount = new Map();
   const stack = [state.root];
   while (stack.length > 0) {
     const node = stack.pop();
@@ -403,10 +453,22 @@ function buildAuxState() {
         }
       }
       for (const m of node.members) stack.push(m);
-    } else {
+    } else if (node.kind === "array") {
       for (const m of node.items) {
         state.parentMap.set(m.path, node.path);
         stack.push(m);
+      }
+    } else if (node.kind === "document") {
+      for (const m of node.children) {
+        state.parentMap.set(m.path, node.path);
+        stack.push(m);
+      }
+    } else if (node.kind === "element") {
+      state.attrCount.set(node.path, node.attributes.length);
+      for (const a of node.attributes) state.parentMap.set(a.path, node.path);
+      for (const c of node.children) {
+        state.parentMap.set(c.path, node.path);
+        stack.push(c);
       }
     }
   }
@@ -420,8 +482,9 @@ function renderAll() {
   renderSummary();
 }
 
-function loadText(text) {
-  const result = core.parseJson(text);
+function loadText(text, options = {}) {
+  const format = (options && options.format) || (els.format && els.format.value) || "auto";
+  const result = core.parseDocument(text, format);
   if (!result.ok) {
     const error = {
       message: result.error.message,
@@ -439,6 +502,7 @@ function loadText(text) {
   state.loaded = true;
   state.source = text;
   state.root = result.root;
+  state.format = result.format;
   state.hadBom = result.hadBom;
   state.nodeCount = result.nodeCount;
   state.selected = null;
@@ -457,7 +521,7 @@ function loadText(text) {
   return { ok: true };
 }
 
-function loadBytes(bytes) {
+function loadBytes(bytes, options = {}) {
   const decoded = core.decodeUtf8(bytes);
   if (!decoded.ok) {
     state.error = { message: decoded.error.message, offset: decoded.error.offset };
@@ -467,7 +531,7 @@ function loadBytes(bytes) {
       : "No document loaded.";
     return { ok: false, error: Object.assign({}, decoded.error) };
   }
-  const result = loadText(decoded.text);
+  const result = loadText(decoded.text, options);
   if (result.ok) {
     state.hadBom = decoded.hadBom;
     return { ok: true, hadBom: decoded.hadBom };
@@ -481,6 +545,7 @@ function getState() {
   return {
     loaded: state.loaded,
     source: state.source,
+    format: state.format,
     selected: state.selected,
     error: copyStateError(),
     hadBom: state.hadBom,
