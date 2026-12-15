@@ -436,7 +436,7 @@ await run("ST-PERF-01", "Measured parse, flatten, and find timings on small and 
     const t2 = performance.now();
     const found = c.findMatches(r.root, String(n - 1), { target: "value" });
     const t3 = performance.now();
-    assert(flat.length === r.nodeCount && r.nodeCount === 1 + n * 7, `${label} nodeCount ${r.nodeCount}`);
+    assert(flat.length === r.nodeCount && r.nodeCount === 1 + n * 8, `${label} nodeCount ${r.nodeCount}`);
     assert(found.ok && found.matches.length >= 1, `${label} find`);
     return { records: n, bytes: text.length, nodes: r.nodeCount, parse_ms: +(t1 - t0).toFixed(1), flatten_ms: +(t2 - t1).toFixed(1), find_ms: +(t3 - t2).toFixed(1) };
   };
