@@ -42,6 +42,7 @@ const AUTHORIZED = new Set([
   "launcher/index.html",
   "scripts/package-mg3.mjs",
   "scripts/check-csv-launcher.mjs",
+  ".gitattributes",
   "README.md",
 ]);
 const FROZEN_PATHS = [

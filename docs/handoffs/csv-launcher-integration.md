@@ -18,6 +18,7 @@ Authorized paths:
 - `launcher/app.js`, `launcher/index.html` - CSV shell section and `WORKBENCHES` entry.
 - `scripts/package-mg3.mjs` - allowlist the CSV adapter, derived assets, and workbench files.
 - `scripts/check-csv-launcher.mjs` - new independent battery, authored by the Architect.
+- `.gitattributes` - pin `workbenches/**` and `scripts/fixtures/**` as `-text` so their bytes are never line-ending converted.
 - `README.md` - short CSV usage, fallback, and rollback paragraph (additive).
 - Documentation updates at the gate: this handoff's gate record and the roadmap row.
 
@@ -99,6 +100,12 @@ Message direction summary (identical to the three peer workbenches except the ad
 | `CSV-LAUNCH-16` | Self-check | Battery tracked, clean tree at start, HEAD and tree and file SHA-256 recorded; browser rows `unrun` with a reason when no browser was requested; zero-engine control classified `unrun` |
 
 Rows that cannot run on a host are recorded `unrun` or `blocked` with the reason and are never upgraded later.
+
+## Change-control record
+
+Running the accepted historical chain against this phase exposed a pre-existing repository-hygiene defect introduced with the increment-1 and increment-2 CSV files, independent of this phase's code: the coder-written `workbenches/csv/*` files and `scripts/fixtures/csv/crlf.csv` were committed with CRLF bytes, while `.gitattributes` protected only `adapters/**` as `-text`. In the main checkout the local `core.autocrlf=false` kept working bytes equal to the stored blobs, so the package and derivation checks passed. The accepted batteries create temporary snapshot repositories with `git init` and `git add -A`, where the system `core.autocrlf=true` normalizes those blobs to LF, so `git show HEAD:<path>` no longer equals the working file and `MG3-PKG-01` fails inside `check-mg7-remediation`. The failure therefore exists at the accepted base as well as here.
+
+Decision: add `.gitattributes` lines pinning `workbenches/**` and `scripts/fixtures/**` to `-text`. This changes no product byte and no accepted manifest hash; the CSV sources and synthetic fixtures (including the CRLF and Windows-1252 cases) remain byte-exact in every checkout and in snapshot repositories. The alternative of rewriting the accepted CSV files to LF would alter bytes accepted in increments 1 and 2 and their recorded SHA-256 values, so it is rejected.
 
 ## Roles
 

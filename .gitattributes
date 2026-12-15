@@ -2,3 +2,10 @@
 # checkout. The launcher verifies the exact adapter and derived-document
 # hashes at startup, so Git must not rewrite adapter line endings on checkout.
 adapters/** -text
+
+# The CSV workbench sources and the synthetic fixtures are served and hashed
+# byte-for-byte (derivation manifest, package input verification, fixture
+# CRLF/Windows-1252 cases). Git must store them verbatim in every checkout and
+# in temporary snapshot repositories whose local core.autocrlf is not false.
+workbenches/** -text
+scripts/fixtures/** -text
