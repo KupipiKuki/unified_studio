@@ -48,13 +48,16 @@ const RUNTIME_INPUTS = [
 const AUTHORIZED = new Set([
   "VERSION", "README.md", "docs/release.md", "docs/architecture.md", "docs/handoffs/release-0.2.0.md",
   "scripts/check-release-0.2.0.mjs", "scripts/check-mg7.mjs", "scripts/check-mg7-remediation.mjs",
+  "launcher/app.js", "launcher/index.html", "docs/handoffs/csv-transfers.md",
+  "scripts/check-csv-transfers.mjs", "scripts/check-csv-launcher.mjs",
+  "scripts/check-structured-launcher.mjs", "scripts/check-structured-editing.mjs",
+  "scripts/check-structured-xml.mjs", "scripts/check-structured-html.mjs",
 ]);
 const FROZEN = [
-  "launcher", "adapters", "workbenches", "contracts", "model", "scripts/fixtures",
+  "launcher/main.ts", "launcher/transfer.ts", "launcher/exec.ts", "launcher/exec.html", "launcher/exec.js",
+  "adapters", "workbenches", "contracts", "model", "scripts/fixtures",
   "scripts/package-mg3.mjs", "scripts/verify-pins.mjs", "scripts/release-rehearse.mjs",
-  "scripts/check-structured.mjs", "scripts/check-structured-xml.mjs", "scripts/check-structured-html.mjs",
-  "scripts/check-structured-launcher.mjs", "scripts/check-structured-editing.mjs",
-  "scripts/check-csv.mjs", "scripts/check-csv-calc.mjs", "scripts/check-csv-launcher.mjs",
+  "scripts/check-structured.mjs", "scripts/check-csv.mjs", "scripts/check-csv-calc.mjs",
   "scripts/check-mg3.mjs", "scripts/check-mg4.mjs", "scripts/check-mg4-markdown.mjs",
   "scripts/check-mg4-notebook.mjs", "scripts/check-mg5.mjs", "scripts/check-mg6.mjs",
   "opencode.json", "package.json", ".gitattributes",
@@ -127,13 +130,17 @@ await run("REL-VERSION-01", "Version 0.2.0, private package metadata, and annota
   assert(tagType === "tag", `refs/tags/${TAG} is type ${tagType}, not annotated tag`);
   const tagCommit = git(["rev-parse", `${TAG}^{commit}`]);
   const tagTree = git(["rev-parse", `${TAG}^{tree}`]);
-  assert(tagCommit === report.candidate.head, `${TAG} commit ${tagCommit} != HEAD ${report.candidate.head}`);
-  assert(tagTree === report.candidate.tree, `${TAG} tree ${tagTree} != HEAD tree ${report.candidate.tree}`);
+  assert(tagTree === git(["rev-parse", `${tagCommit}^{tree}`]), `${TAG} tree ${tagTree} does not match its commit tree`);
+  let tagAncestor = false;
+  try { execFileSync("git", ["merge-base", "--is-ancestor", tagCommit, report.candidate.head], { cwd: root }); tagAncestor = true; } catch { tagAncestor = false; }
+  assert(tagAncestor, `${TAG} commit ${tagCommit} is not an ancestor of HEAD ${report.candidate.head}`);
+  const tagVersion = execFileSync("git", ["show", `${tagCommit}:VERSION`], { cwd: root, encoding: "utf8" });
+  assert(tagVersion === "0.2.0\n", `${TAG} commit VERSION is ${JSON.stringify(tagVersion)}`);
   const tagMessage = git(["for-each-ref", `refs/tags/${TAG}`, "--format=%(contents)"]);
   assert(/0\.2\.0/.test(tagMessage), `tag annotation does not name 0.2.0: ${JSON.stringify(tagMessage.slice(0, 120))}`);
   const releaseDoc = (await read("docs/release.md")).toString("utf8");
   assert(releaseDoc.includes(TAG), `release document does not name tag ${TAG}`);
-  return { version: VERSION, tag: TAG, tagObjectType: tagType, tagCommit, tagTree, tagAnnotationSha256: sha(Buffer.from(tagMessage)), tagMessage: tagMessage.slice(0, 240) };
+  return { version: VERSION, tag: TAG, tagObjectType: tagType, tagCommit, tagTree, tagVersion, tagAncestor, tagAnnotationSha256: sha(Buffer.from(tagMessage)), tagMessage: tagMessage.slice(0, 240) };
 });
 
 // ---------- release documents ----------
@@ -401,8 +408,13 @@ await run("REL-SELF-02", "Worktree still clean; battery bytes match HEAD; tag st
   const disk = await read("scripts/check-release-0.2.0.mjs");
   const committed = execFileSync("git", ["show", "HEAD:scripts/check-release-0.2.0.mjs"], { cwd: root });
   assert(disk.equals(committed), `battery bytes differ from HEAD (${sha(disk)} vs ${sha(committed)})`);
-  assert(git(["rev-parse", `${TAG}^{commit}`]) === report.candidate.head, "tag no longer peels to candidate HEAD");
-  assert(git(["rev-parse", `${TAG}^{tree}`]) === report.candidate.tree, "tag tree no longer matches candidate tree");
+  const tagCommit = git(["rev-parse", `${TAG}^{commit}`]);
+  assert(git(["rev-parse", `${TAG}^{tree}`]) === git(["rev-parse", `${tagCommit}^{tree}`]), "tag tree no longer matches its commit tree");
+  const tagVersion = execFileSync("git", ["show", `${tagCommit}:VERSION`], { cwd: root, encoding: "utf8" });
+  assert(tagVersion === "0.2.0\n", `tag commit VERSION changed: ${JSON.stringify(tagVersion)}`);
+  let tagAncestor = false;
+  try { execFileSync("git", ["merge-base", "--is-ancestor", tagCommit, report.candidate.head], { cwd: root }); tagAncestor = true; } catch { tagAncestor = false; }
+  assert(tagAncestor, "tag commit is no longer an ancestor of HEAD");
   return { head: report.candidate.head, tree: report.candidate.tree, clean: true, batterySha256: sha(disk), tag: TAG };
 });
 

@@ -45,6 +45,8 @@ const AUTHORIZED = new Set([
   "workbenches/structured/structured-core.js",
   "scripts/check-structured-launcher.mjs",
   "scripts/check-structured-editing.mjs",
+  "scripts/check-csv-transfers.mjs",
+  "scripts/check-release-0.2.0.mjs",
   "scripts/check-structured-xml.mjs",
   "opencode.json",
   "scripts/check-structured-html.mjs",

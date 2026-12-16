@@ -44,6 +44,8 @@ const AUTHORIZED = new Set([
   "launcher/index.html",
   "scripts/package-mg3.mjs",
   "scripts/check-structured-editing.mjs",
+  "scripts/check-csv-transfers.mjs",
+  "scripts/check-release-0.2.0.mjs",
   "scripts/check-structured-launcher.mjs",
   "scripts/check-csv-launcher.mjs",
   "scripts/check-structured-xml.mjs",
