@@ -33,6 +33,7 @@
   #st-meta { margin-top: 6px; font-size: 13px; }
   #st-meta div { margin: 1px 0; }
   #st-source { display: block; width: 100%; min-height: 200px; max-height: 420px; overflow: auto; box-sizing: border-box; margin: 0; font-family: ui-monospace, Consolas, monospace; font-size: 13px; white-space: pre; tab-size: 2; }
+  #st-edit { display: block; width: 100%; min-height: 120px; max-height: 420px; overflow: auto; box-sizing: border-box; margin-top: 8px; font-family: ui-monospace, Consolas, monospace; font-size: 13px; white-space: pre; tab-size: 2; }
   #st-source-highlight { background: #ffe08a; }
   #st-variables { border-collapse: collapse; margin-top: 6px; font-size: 13px; max-width: 100%; display: block; overflow: auto; max-height: 420px; }
   #st-variables th, #st-variables td { border: 1px solid #aaa; padding: 2px 6px; text-align: left; vertical-align: top; }
@@ -114,6 +115,9 @@
   <div class="panel">
     <h2>Source</h2>
     <pre id="st-source" spellcheck="false" aria-label="Original document text"></pre>
+    <label for="st-edit">Edit source</label>
+    <textarea id="st-edit" spellcheck="false" aria-label="Editable source text"></textarea>
+    <button id="st-apply-edit" type="button">Apply edit</button>
     <button id="st-locate-source" type="button">Select node at source selection</button>
   </div>
 

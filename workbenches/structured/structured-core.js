@@ -1,6 +1,6 @@
 // structured-core.js — pure inspection core for JSON, XML and HTML: strict
 // parse, format detection, paths, flatten, find, numbers, positions, UTF-8
-// decode.
+// decode and encode.
 //
 // Contract:
 //   - ES module, zero dependencies, no DOM, no module-level mutable state.
@@ -169,6 +169,67 @@ export function decodeUtf8(bytes) {
   }
   chunks.push(chunk);
   return { ok: true, text: chunks.join(""), hadBom };
+}
+
+/**
+ * Encode a string as strict UTF-8, the exact inverse of decodeUtf8 for any
+ * text that decoder produced. Every code point is encoded in 1-4 bytes; a
+ * leading EF BB BF is prepended when hadBom is true; CR, LF and CRLF pass
+ * through byte-for-byte with no normalization. An unpaired surrogate fails
+ * closed with the offending UTF-16 code-unit offset instead of being
+ * silently replaced.
+ *
+ * @param {string} text
+ * @param {boolean} [hadBom] Prepend the UTF-8 BOM bytes when truthy.
+ * @returns {{ ok: true, bytes: Uint8Array, byteLength: number } |
+ *   { ok: false, error: { message: string, offset: number } }}
+ */
+export function encodeUtf8(text, hadBom = false) {
+  if (typeof text !== "string") {
+    return { ok: false, error: { message: "Input must be a string.", offset: 0 } };
+  }
+  const n = text.length;
+  // Worst case: three bytes per UTF-16 code unit (BMP non-ASCII), plus the
+  // three BOM bytes; surrogate pairs use two units for four bytes.
+  const buffer = new Uint8Array(n * 3 + (hadBom ? 3 : 0));
+  let out = 0;
+  if (hadBom) {
+    buffer[out++] = 0xef;
+    buffer[out++] = 0xbb;
+    buffer[out++] = 0xbf;
+  }
+  let i = 0;
+  while (i < n) {
+    const code = text.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = i + 1 < n ? text.charCodeAt(i + 1) : 0;
+      if (next < 0xdc00 || next > 0xdfff) {
+        return { ok: false, error: { message: "Text contains an unpaired surrogate.", offset: i } };
+      }
+      const value = 0x10000 + ((code - 0xd800) << 10) + (next - 0xdc00);
+      buffer[out++] = 0xf0 | (value >> 18);
+      buffer[out++] = 0x80 | ((value >> 12) & 0x3f);
+      buffer[out++] = 0x80 | ((value >> 6) & 0x3f);
+      buffer[out++] = 0x80 | (value & 0x3f);
+      i += 2;
+      continue;
+    }
+    if (code >= 0xdc00 && code <= 0xdfff) {
+      return { ok: false, error: { message: "Text contains an unpaired surrogate.", offset: i } };
+    }
+    if (code < 0x80) {
+      buffer[out++] = code;
+    } else if (code < 0x800) {
+      buffer[out++] = 0xc0 | (code >> 6);
+      buffer[out++] = 0x80 | (code & 0x3f);
+    } else {
+      buffer[out++] = 0xe0 | (code >> 12);
+      buffer[out++] = 0x80 | ((code >> 6) & 0x3f);
+      buffer[out++] = 0x80 | (code & 0x3f);
+    }
+    i++;
+  }
+  return { ok: true, bytes: buffer.subarray(0, out), byteLength: out };
 }
 
 // Escape one decoded key for the quoted path form: quote and backslash get

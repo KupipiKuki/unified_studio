@@ -269,8 +269,7 @@ const WORKBENCHES = [
     frameTitle: "Structured workbench (peer origin)",
     stateKey: "format",
     stateLabel: (value) => "format: " + (value || "?"),
-    readOnly: true,
-    denialTail: "The read-only inspector keeps the loaded document and never writes the workspace; open the file again after an external change, or use the standalone page.",
+    denialTail: "The Structured workbench keeps the edited document dirty and wrote nothing; nothing was claimed saved.",
   },
 ];
 

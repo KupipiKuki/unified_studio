@@ -1,20 +1,28 @@
-// Unified Studio US-007 Structured workbench adapter (suite-owned, read-only,
-// served by the launcher from the peer origin at /structured-workbench-adapter.js).
+// Unified Studio US-007 Structured workbench adapter (suite-owned, served by
+// the launcher from the peer origin at /structured-workbench-adapter.js).
 //
 // It carries no session token and no workspace authority. Its only job is to
 // bridge the suite-owned Structured Studio page and the suite shell with
-// postMessage, and it is strictly a read-only inspector bridge:
+// postMessage:
 //   - It waits for the page's own module script to expose
 //     window.structuredStudio, then says studio:hello on a bounded interval
 //     until the shell answers studio:welcome.
 //   - Open: the shell reads the workspace bytes and hands them over; this
 //     adapter decodes them and calls window.structuredStudio.loadBytes with
 //     no options, so the page's own #st-format select (default auto), parse,
-//     and source-linking stay authoritative. The inspector never writes the
-//     workspace: there is no save, save-as, or new command here at all.
+//     and source-linking stay authoritative.
+//   - New: the shell hands over the requested workspace-relative path; this
+//     adapter calls window.structuredStudio.newDocument(relativePath), which
+//     loads a minimal valid template; the next save is create-only.
+//   - Save: this adapter asks the page for the exact edited source bytes via
+//     window.structuredStudio.saveBytes (UTF-8, original BOM presence
+//     preserved, CRLF/LF untouched) and forwards them to the shell; the shell
+//     persists them. Only after the shell confirms does the adapter call
+//     window.structuredStudio.markSaved().
+//   - Save As: asks the shell for the target path, then saves to it.
 //   - State: the adapter polls window.structuredStudio.getState() every
-//     250 ms and posts studio:state whenever a reported value changes. The
-//     inspector cannot modify a document, so dirty is always false.
+//     250 ms and posts studio:state whenever a reported value changes, so the
+//     shell's dirty indicator follows edits without a command.
 //
 // Security posture: the peer/suite origins are distinct loopback ports. This
 // script only trusts messages whose origin equals the exact suite origin the
@@ -45,6 +53,7 @@
 
   var currentPath = null;
   var tabName = 'untitled';
+  var createOnly = false;
   var lastError = null;
   var lastSnapshot = null;
 
@@ -63,8 +72,7 @@
     var snapshot = {
       type: 'studio:state',
       tabName: tabName,
-      // The inspector cannot modify a document, so the pane is never dirty.
-      dirty: false,
+      dirty: Boolean(st.dirty),
       tabCount: 1,
       format: st.format === undefined ? null : st.format,
     };
@@ -84,7 +92,7 @@
       var id = nextId++;
       var timer = setTimeout(function () {
         pending.delete(id);
-        var timeoutError = new Error('No response from the Unified Studio shell within the time limit.');
+        var timeoutError = new Error('No response from the Unified Studio shell within the time limit; nothing was claimed saved.');
         timeoutError.timeout = true;
         reject(timeoutError);
       }, timeoutMs || 20000);
@@ -128,10 +136,27 @@
     return bytes;
   }
 
+  function toBase64(bytes) {
+    var binary = '';
+    for (var i = 0; i < bytes.length; i += 0x8000) {
+      binary += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + 0x8000)));
+    }
+    return btoa(binary);
+  }
+
   function runCommand(data) {
     switch (data.command) {
       case 'open':
         runOpen();
+        break;
+      case 'new':
+        runNew(data);
+        break;
+      case 'save':
+        runSave();
+        break;
+      case 'save-as':
+        runSaveAs();
         break;
       case 'status':
         report(true);
@@ -155,6 +180,7 @@
       if (result && result.ok) {
         currentPath = file.relativePath;
         tabName = file.name || basename(file.relativePath);
+        createOnly = false;
         lastError = null;
         report(true);
       } else {
@@ -171,8 +197,71 @@
     });
   }
 
-  // The inspector never writes: no save, save-as, or new command exists, and
-  // currentPath is bookkeeping only (never used to write anywhere).
+  function runNew(data) {
+    var result = window.structuredStudio.newDocument(data.relativePath);
+    if (result && result.ok) {
+      currentPath = data.relativePath;
+      tabName = basename(data.relativePath);
+      createOnly = true;
+      lastError = null;
+      report(true);
+    } else {
+      lastError = 'New failed: ' + ((result && result.error && result.error.message) || 'new failed');
+      report(true);
+    }
+  }
+
+  function runSaveAs() {
+    lastError = null;
+    ask('studio:saveas-request', { suggestedName: currentPath ? basename(currentPath) : 'document.json' }).then(function (reply) {
+      if (typeof reply.relativePath !== 'string' || !reply.relativePath) {
+        lastError = 'Save As failed: the shell returned no target path.';
+        report(true);
+        return;
+      }
+      currentPath = reply.relativePath;
+      tabName = reply.name || basename(reply.relativePath);
+      createOnly = false;
+      runSave();
+    }).catch(function (error) {
+      lastError = error && error.timeout ? error.message : null;
+      report(true);
+    });
+  }
+
+  function runSave() {
+    if (!currentPath) {
+      lastError = 'No path: use Save As.';
+      report(true);
+      return;
+    }
+    var saved = window.structuredStudio.saveBytes();
+    if (!saved || !saved.ok) {
+      lastError = (saved && saved.error && saved.error.message) || 'Save failed';
+      report(true);
+      return;
+    }
+    ask('studio:save-request', {
+      relativePath: currentPath,
+      createOnly: createOnly,
+      bytesBase64: toBase64(saved.bytes),
+      byteLength: saved.byteLength,
+    }, 45000).then(function () {
+      // Only after the shell confirms are the bytes recorded as saved.
+      window.structuredStudio.markSaved();
+      createOnly = false;
+      lastError = null;
+      report(true);
+    }).catch(function (error) {
+      // The document stays dirty and the bytes are never claimed saved; the
+      // shell has already displayed its own rejection status.
+      lastError = error && error.timeout ? error.message : null;
+      report(true);
+    });
+  }
+
+  // Mirror the page's own dirty flag so the shell's dirty indicator follows
+  // edits without a command.
   function pollState() {
     if (!welcomed || !window.structuredStudio) return;
     report(false);
@@ -186,7 +275,10 @@
   function waitForStudio() {
     if (welcomed) return;
     if (window.structuredStudio && typeof window.structuredStudio.getState === 'function' &&
-        typeof window.structuredStudio.loadBytes === 'function') {
+        typeof window.structuredStudio.loadBytes === 'function' &&
+        typeof window.structuredStudio.newDocument === 'function' &&
+        typeof window.structuredStudio.saveBytes === 'function' &&
+        typeof window.structuredStudio.markSaved === 'function') {
       hello();
       helloTimer = setInterval(hello, 500);
       return;

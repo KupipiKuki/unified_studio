@@ -1,5 +1,5 @@
-// structured-ui.js — Structured Studio read-only JSON and XML inspection page
-// logic.
+// structured-ui.js — Structured Studio JSON, XML and HTML inspection page
+// logic with exact-byte source editing.
 //
 // Contract:
 //   - Loads JSON or XML through core.parseDocument / core.decodeUtf8 only; the
@@ -36,6 +36,8 @@ const els = {
   varFilter: document.getElementById("st-var-filter"),
   varType: document.getElementById("st-var-type"),
   format: document.getElementById("st-format"),
+  edit: document.getElementById("st-edit"),
+  applyEditButton: document.getElementById("st-apply-edit"),
 };
 
 const state = {
@@ -46,6 +48,8 @@ const state = {
   selected: null,       // selected path or null
   error: null,          // last load error or null
   hadBom: false,
+  savedSource: "",      // baseline of the clean document (dirty === false)
+  dirty: false,         // true once the adopted source differs from savedSource
   nodeCount: 0,
   expanded: new Set(),  // paths of expanded containers
   treeMatches: [],      // current tree-find match paths
@@ -327,7 +331,8 @@ function applyVariableFilters() {
 function renderSummary() {
   els.summary.textContent = state.loaded
     ? "Nodes: " + state.nodeCount + " | Root: " + state.root.kind +
-      " | Source: " + state.source.length + " chars"
+      " | Source: " + state.source.length + " chars" +
+      (state.dirty ? " | Unsaved edits" : "")
     : "";
 }
 
@@ -505,6 +510,8 @@ function loadText(text, options = {}) {
   state.format = result.format;
   state.hadBom = result.hadBom;
   state.nodeCount = result.nodeCount;
+  state.savedSource = text;
+  state.dirty = false;
   state.selected = null;
   state.treeMatches = [];
   state.treeMatchSet = new Set();
@@ -515,6 +522,7 @@ function loadText(text, options = {}) {
   els.treeFindStatus.textContent = "No filter";
   els.varFilter.value = "";
   els.varType.value = "all";
+  els.edit.value = text;
   buildAuxState();
   renderAll();
   els.status.textContent = "Loaded " + result.nodeCount + " nodes (root " + state.root.kind + ").";
@@ -539,6 +547,105 @@ function loadBytes(bytes, options = {}) {
   return result;
 }
 
+// ---------- source editing ----------
+
+function applyEdit(text) {
+  if (!state.loaded) {
+    return { ok: false, error: { message: "No document loaded.", offset: 0, line: 1, column: 1 } };
+  }
+  const result = core.parseDocument(text, (els.format && els.format.value) || "auto");
+  if (!result.ok) {
+    const error = {
+      message: result.error.message,
+      offset: result.error.offset,
+      line: result.error.line,
+      column: result.error.column,
+    };
+    state.error = error;
+    els.error.textContent = "line " + error.line + ", column " + error.column + ": " + error.message;
+    els.status.textContent = "Edit failed; the previous document is unchanged.";
+    return { ok: false, error: Object.assign({}, error) };
+  }
+  state.loaded = true;
+  state.source = text;
+  state.root = result.root;
+  state.format = result.format;
+  // hadBom is preserved from the loaded device; saveBytes keeps writing the
+  // BOM the document was loaded with.
+  state.nodeCount = result.nodeCount;
+  state.selected = null;
+  state.treeMatches = [];
+  state.treeMatchSet = new Set();
+  state.expanded = new Set(["$"]);
+  state.error = null;
+  els.error.textContent = "";
+  els.treeFind.value = "";
+  els.treeFindStatus.textContent = "No filter";
+  els.varFilter.value = "";
+  els.varType.value = "all";
+  // savedSource stays the clean baseline; dirty compares against it.
+  state.dirty = text !== state.savedSource;
+  els.edit.value = text;
+  buildAuxState();
+  renderAll();
+  els.status.textContent = "Applied edit: " + result.nodeCount + " nodes (root " + state.root.kind + ").";
+  return { ok: true };
+}
+
+function saveBytes() {
+  if (!state.loaded) {
+    return { ok: false, error: { message: "No document loaded." } };
+  }
+  return core.encodeUtf8(state.source, state.hadBom);
+}
+
+function markSaved() {
+  if (!state.loaded) {
+    return { ok: false, error: { message: "No document loaded." } };
+  }
+  state.savedSource = state.source;
+  state.dirty = false;
+  return { ok: true };
+}
+
+// Minimal valid template per format; the exact strings are the contract.
+const NEW_TEMPLATES = {
+  json: "{}\n",
+  xml: '<?xml version="1.0"?>\n<root></root>\n',
+  html: "<!DOCTYPE html>\n<html></html>\n",
+};
+
+function newDocument(relativePath) {
+  let format = null;
+  if (els.format && els.format.value && els.format.value !== "auto") {
+    format = els.format.value;
+  } else {
+    const name = typeof relativePath === "string" ? relativePath.split("/").pop() : "";
+    const dot = name.lastIndexOf(".");
+    const extension = dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
+    if (extension === "json") format = "json";
+    else if (extension === "xml") format = "xml";
+    else if (extension === "html" || extension === "htm") format = "html";
+    if (!format) {
+      return {
+        ok: false,
+        error: {
+          message: "Choose JSON, XML, or HTML in the format selector or use a .json/.xml/.html path.",
+          offset: 0,
+          line: 1,
+          column: 1,
+        },
+      };
+    }
+  }
+  const template = NEW_TEMPLATES[format];
+  const result = loadText(template, { format });
+  if (!result.ok) return result;
+  state.hadBom = false;
+  els.edit.value = template;
+  return { ok: true };
+}
+
 // ---------- automation surface ----------
 
 function getState() {
@@ -549,6 +656,7 @@ function getState() {
     selected: state.selected,
     error: copyStateError(),
     hadBom: state.hadBom,
+    dirty: state.dirty,
     nodeCount: state.nodeCount,
     rootKind: state.loaded && state.root ? state.root.kind : null,
     treeMatches: state.treeMatches.slice(),
@@ -589,6 +697,10 @@ const structuredStudio = {
   matches,
   treeFind,
   filterVariables,
+  applyEdit,
+  saveBytes,
+  markSaved,
+  newDocument,
 };
 window.structuredStudio = structuredStudio;
 
@@ -601,6 +713,7 @@ els.file.addEventListener("change", async () => {
   loadBytes(bytes);
 });
 els.loadText.addEventListener("click", () => { loadText(els.input.value); });
+els.applyEditButton.addEventListener("click", () => { applyEdit(els.edit.value); });
 els.treeFind.addEventListener("input", () => { treeFind(els.treeFind.value); });
 els.varFilter.addEventListener("input", applyVariableFilters);
 els.varType.addEventListener("change", applyVariableFilters);
