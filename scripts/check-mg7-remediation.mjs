@@ -41,18 +41,23 @@ await mkdir(out, { recursive: true });
 const sha = b => createHash("sha256").update(b).digest("hex");
 const git = (args, cwd = root) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 const BATTERY = "scripts/check-mg7-remediation.mjs";
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 const ACCEPTED_MG4 = "b256d75ecf2001a9c51ce68ead5063b6d4847c34";
 const ACCEPTED_MG5 = "09253aa41a66c1ba8016c57f9ecc5ee407e3ab97";
 const ACCEPTED_MG6 = "c3e1ff583acfd6b2d9c1209bd32c2694d92dcd60";
-// The 17 allowlisted runtime inputs plus VERSION, exactly as the packer checks them.
+// The 30 allowlisted runtime inputs plus VERSION, exactly as the packer checks them.
 const PACKAGE_INPUTS = [
-  "launcher/main.ts", "launcher/transfer.ts", "launcher/exec.ts", "launcher/exec.html", "launcher/exec.js",
-  "launcher/app.js", "launcher/index.html", "contracts/v1/index.ts",
-  "adapters/notepad/studio-workbench-adapter.js", "adapters/notepad/derive.mjs", "adapters/notepad/workbench-derivation.json",
-  "adapters/markdown/markdown-workbench-adapter.js", "adapters/markdown/derive.mjs", "adapters/markdown/workbench-derivation.json",
-  "adapters/notebook/notebook-workbench-adapter.js", "adapters/notebook/derive.mjs", "adapters/notebook/workbench-derivation.json",
-  "VERSION",
+  "launcher/main.ts", "launcher/transfer.ts", "launcher/exec.ts",
+  "launcher/exec.html", "launcher/exec.js", "launcher/app.js",
+  "launcher/index.html", "contracts/v1/index.ts", "adapters/notepad/studio-workbench-adapter.js",
+  "adapters/notepad/derive.mjs", "adapters/notepad/workbench-derivation.json", "adapters/markdown/markdown-workbench-adapter.js",
+  "adapters/markdown/derive.mjs", "adapters/markdown/workbench-derivation.json", "adapters/notebook/notebook-workbench-adapter.js",
+  "adapters/notebook/derive.mjs", "adapters/notebook/workbench-derivation.json", "adapters/csv/csv-workbench-adapter.js",
+  "adapters/csv/derive.mjs", "adapters/csv/workbench-derivation.json", "workbenches/csv/index.html",
+  "workbenches/csv/csv-ui.js", "workbenches/csv/csv-core.js", "workbenches/csv/csv-calc.js",
+  "adapters/structured/structured-workbench-adapter.js", "adapters/structured/derive.mjs", "adapters/structured/workbench-derivation.json",
+  "workbenches/structured/index.html", "workbenches/structured/structured-ui.js", "workbenches/structured/structured-core.js",
+  "VERSION"
 ];
 // The three release scripts the MG7 verifier did not byte-check.
 const RELEASE_SCRIPTS = ["scripts/package-mg3.mjs", "scripts/verify-pins.mjs", "scripts/release-rehearse.mjs"];

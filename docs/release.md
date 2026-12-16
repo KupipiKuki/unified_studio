@@ -1,22 +1,29 @@
-# MG7 release record — Unified Studio `0.1.0`
+# Unified Studio release record - 0.2.0
 
-This is the release record for the migration program's final gate (MG7). It turns the
-accepted MG3–MG6 behavior into a documented, verifiable, upgradeable, and reversible
-private setup. It makes no new product-behavior claim; every gate before it stays valid
-and its evidence is retained. The binding handoff is [MG7](handoffs/mg7.md).
+This is the release record for Unified Studio `0.2.0` (2026-12-16), superseding the
+MG7 0.1.0 release record while retaining its evidence. It records the documented,
+verifiable, upgradeable, and reversible private setup at version `0.2.0` with the
+post-MG7 product gates accepted: CSV Studio (US-006) increments 1-3 and Structured
+Studio (US-007) increments 1-5. Binding handoffs: [MG7](handoffs/mg7.md),
+[post-MG7 remediation](handoffs/post-mg7-remediation.md), and the
+[0.2.0 release gate](handoffs/release-0.2.0.md).
 
-**Version:** `0.1.0` (recorded in [VERSION](../VERSION), carried into every package's
-`release-manifest.json` and the package README banner).
+**Version:** `0.2.0` (recorded in [VERSION](../VERSION), carried into every package's
+`release-manifest.json` and the package README banner, and tagged `v0.2.0` on the
+verified release candidate).
 
 ## Release form
 
 Unified Studio is a **private, documented setup**, not a public distribution. The project
 is `"private": true` and carries no license grant. The package contains suite-owned files
 only: the [launcher](../launcher/main.ts) and its shell, the shared
-[contracts](../contracts/v1/index.ts), and the three MG4 adapter directories with their
-derivation builders and manifests. **The three legacy peer repositories are never
-bundled**: the launcher serves their pinned, unmodified blobs from a user-provided peer
-root at run time, and Pyodide is fetched from its pinned CDN at run time.
+[contracts](../contracts/v1/index.ts), the three pinned-peer adapter directories with
+their derivation builders and manifests, the suite-owned CSV Studio assets
+(`adapters/csv`, `workbenches/csv`), and the suite-owned Structured Studio assets
+(`adapters/structured`, `workbenches/structured`). **The three legacy peer repositories
+are never bundled**: the launcher serves their pinned, unmodified blobs from a
+user-provided peer root at run time, and Pyodide is fetched from its pinned CDN at run
+time.
 
 ## Prerequisites
 
@@ -72,7 +79,10 @@ node scripts/package-mg3.mjs C:\new\output\directory
 
 The build copies the allowlisted suite runtime files, writes the package README banner,
 and generates `release-manifest.json` (see [Release manifest](#release-manifest-fields)
-below). Two builds from the same revision produce byte-identical manifests and file
+below). For 0.2.0 the package contains 30 allowlisted runtime files (launcher/shell,
+contracts, the three pinned-peer adapter triples, seven CSV Studio assets, and six
+Structured Studio assets), the generated `README.md`, and `release-manifest.json` -
+32 package entries in total (31 hashed files plus the manifest). Two builds from the same revision produce byte-identical manifests and file
 hashes: no timestamps, no absolute paths, sorted keys. The package contains no peer
 bytes and no CDN assets.
 
@@ -127,12 +137,17 @@ The three standalone pages and the workbench frames they provide are **not unifo
 | Notepad workbench **editor** | **Not ready**: CodeMirror and fonts are loaded from CDNs, so the editor does not initialize with the network blocked. |
 | Notebook workbench **editor** | **Not ready**: CodeMirror, fonts, and the app's other CDN assets do not load. |
 | Notebook execution | Requires the pinned Pyodide CDN; fails honestly offline. |
+| CSV workbench in the launcher | Suite-owned assets served locally; the CSV workbench makes no network requests (accepted battery static and browser checks). Not part of the 2026-12-13 fresh-profile peer measurement. |
+| Structured workbench in the launcher | Suite-owned assets served locally; inspection, source editing, Save/Save As/New, and inert HTML make no network requests (accepted battery static and browser checks). Not part of the 2026-12-13 fresh-profile peer measurement. |
 
 The suite does not bundle those CDN assets. A network-restricted deployment should be
 treated as an unsupported mode for the Notepad, Markdown, and Notebook editors until a
 distribution decision provides local assets; Markdown mounts its editor but loses
 preview, highlighting, fonts, and initial content. This replaces the earlier blanket
-statement that the standalone pages work offline.
+statement that the standalone pages work offline. The two suite-owned workbenches make no
+external requests and their assets are served locally; they were not part of that
+fresh-profile peer measurement and no fresh-profile offline matrix claim is made for them
+beyond the accepted battery checks.
 
 ## Upgrade and rollback
 
@@ -207,13 +222,43 @@ Manual procedure (the release route this rehearsal proves):
 - Workspace writes are capped (32 MiB files, 2 MiB JSON requests); the service trusts the
   local filesystem namespace and is not a hostile-filesystem or same-user TOCTOU barrier
   (see the [MG3 handoff](handoffs/mg3.md)). Keep ordinary backups for valuable data.
+- **CSV Studio (US-006):** raw-text inspection, filtering, stable sort, exact-decimal
+  summaries, calculated columns, bar/line charts, and explicit raw export are delivered
+  and launcher-integrated; CSV transfers, CSV execution, and reopening the last
+  workspace remain planned, and CSV is neither a transfer source nor a transfer target.
+- **Structured Studio (US-007):** read-only JSON/XML/inert HTML inspection, launcher
+  integration, and source-text editing/persistence (Open/Save/Save As/New with exact
+  UTF-8 source bytes, original BOM presence, and CRLF/LF line endings) are delivered;
+  tree edits, serializers/pretty-printers, format conversion, schema validation, DTD or
+  entity expansion, Structured transfers/execution, and per-workbench streaming size
+  caps remain out of scope. Known low edge notes: applying an edit that inserts a literal
+  U+FEFF at the start of an already-BOM'd document can serialize both BOM byte sequences;
+  a failed adapter `new` leaves the prior path/create-only state so a later Save fails
+  closed on conflict.
 
-## Planned workbenches
+## Delivered workbenches (0.2.0)
 
-CSV Studio (US-006) and Structured Studio (US-007) are **planned**, not delivered. Their
-proposal handoffs and acceptance fixtures are in
-[the workbenches handoff](handoffs/workbenches.md); they require an explicit scope
-decision before implementation and are not part of this release.
+CSV Studio (US-006) and Structured Studio (US-007) are **delivered** in 0.2.0 as
+suite-owned workbenches integrated into the launcher, with their standalone pages as the
+rollback paths.
+
+- **CSV Studio (US-006):** increments 1-3 accepted 2026-12-13 and 2026-12-14:
+  standalone raw-text inspection, filtering, stable sorting, exact-decimal summaries,
+  calculated columns, bar/line charts, and explicit all/visible raw export
+  ([increment 1](handoffs/csv-data-foundation.md#gate-evidence),
+  [increment 2](handoffs/csv-calculations-charts.md#gate-evidence),
+  [increment 3](handoffs/csv-launcher-integration.md#gate-evidence)); launcher-integrated
+  with shared open/save/save-as persistence and create-only New. Transfers, CSV execution,
+  and last-workspace reopening remain planned.
+- **Structured Studio (US-007):** increments 1-5 accepted 2026-12-14 and 2026-12-15:
+  read-only JSON, XML, and inert HTML inspection, launcher integration, and source-text
+  editing with exact-byte persistence
+  ([increment 1](handoffs/structured-json-inspection.md#gate-evidence),
+  [increment 2](handoffs/structured-xml-inspection.md#gate-evidence),
+  [increment 3](handoffs/structured-html-inspection.md#gate-evidence),
+  [increment 4](handoffs/structured-launcher-integration.md#gate-evidence),
+  [increment 5](handoffs/structured-editing.md#gate-evidence)). Tree edits, serializers,
+  and Structured transfers/execution remain planned.
 
 ## Verification hosts and where reports live
 
@@ -241,7 +286,7 @@ Windows and WSL2 are the supported verification hosts, with Chromium and Firefox
 | Field | Content |
 | --- | --- |
 | `kind`, `schemaVersion` | `unified-studio-release-manifest`, `1` |
-| `version` | The checkout's `VERSION` (`0.1.0`) |
+| `version` | The checkout's `VERSION` (`0.2.0` for this release) |
 | `node` | Node version used at build time |
 | `suite.revision`, `suite.tree` | The suite checkout's `git rev-parse HEAD` / `HEAD^{tree}` |
 | `peers.<app>` | `sourceRepo`, `sourceFile`, `commit` (launcherPin), `blob` (git blob OID), `bytes` (raw length), `sha256` (or `null` when the manifest records none) for `markdown`, `notepad`, `notebook` |
@@ -252,6 +297,12 @@ identical file hashes.
 
 ## Verification history
 
-Pin verification, the rehearsal, two-build determinism, the documented-setup smoke
-launch, and the six accepted regression batteries are recorded with the MG7 gate
-evidence alongside [docs/handoffs/mg7.md](handoffs/mg7.md).
+0.2.0 release gate (2026-12-16): [docs/handoffs/release-0.2.0.md](handoffs/release-0.2.0.md#gate-evidence)
+records VERSION `0.2.0`, the annotated `v0.2.0` tag on the verified candidate, two
+deterministic package builds with the 0.2.0 release manifest bound to the suite revision
+and tree, the release rehearsal (install/rollback/upgrade), and the amended MG7 and
+post-MG7 remediation regression batteries at the 0.2.0 version.
+
+0.1.0 (MG7): Pin verification, the rehearsal, two-build determinism, the
+documented-setup smoke launch, and the six accepted regression batteries are recorded
+with the MG7 gate evidence alongside [docs/handoffs/mg7.md](handoffs/mg7.md).

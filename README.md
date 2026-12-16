@@ -7,10 +7,10 @@ Unified Studio is the integration project for five local-first workbenches. It o
 | [Notepad Studio](https://github.com/KupipiKuki/notepad_studio) | Text editing, search, diff, and macros |
 | [Markdown Studio](https://github.com/KupipiKuki/markdown_studio) | Markdown editing and preview |
 | [Notebook Studio](https://github.com/KupipiKuki/notebook_studio) | Polyglot notebook editing and controlled execution |
-| CSV Studio (planned) | Delimited-file editing, filtering, sorting, charts, and calculations |
-| Structured Studio (planned) | Source-linked tree and variable inspection for JSON, XML, and HTML |
+| CSV Studio (US-006, delivered) | Delimited-file inspection, filtering, sorting, calculations, charts, and raw export; launcher-integrated with shared open/save/save-as |
+| Structured Studio (US-007, delivered) | Source-linked tree and variable inspection for JSON, XML, and inert HTML, launcher-integrated, with source-text editing and exact-byte persistence |
 
-CSV Studio and Structured Studio are **planned, not delivered**; their proposals and acceptance fixtures are in the [workbenches handoff](docs/handoffs/workbenches.md) and require an explicit scope decision.
+CSV Studio (US-006) and Structured Studio (US-007) are **delivered** in 0.2.0; see the [0.2.0 release record](docs/release.md) and the [workbenches handoff](docs/handoffs/workbenches.md) for the accepted increments and remaining planned work.
 
 AG0 selected a browser workbench shell with a Node.js/TypeScript loopback service. The [approved architecture decision](docs/adr/ag0-architecture.md) records the prototype comparison and release limits.
 
@@ -100,16 +100,16 @@ Rollback: the exec origin, the Run control, and the fragment handshake are purel
 
 ## Release and rollback
 
-The `0.1.0` release is a documented private setup: [docs/release.md](docs/release.md) records the prerequisites, peer acquisition at the pinned commits, the license/notice position (private suite, GPLv3 peers, no peer or CDN bytes distributed), the upgrade/rollback route, and the limitations. The packer verifies every allowlisted input against its committed blob at `HEAD` before it creates the package, so a CRLF checkout or an index-masked edit is rejected with the exact path, byte lengths, and SHA-256 values. Verify the supplied peer root against the three recorded pins before launch with `node scripts/verify-pins.mjs --peer-root C:\Git` (fails closed with the exact mismatch), and rehearse install, rollback, and upgrade with `node scripts/release-rehearse.mjs`. `node scripts/package-mg3.mjs <new-absolute-directory>` emits the allowlisted package plus `release-manifest.json` with the suite revision and tree, `inputsVerifiedAgainst`, the three peer pins, the Node version, and the SHA-256 of every packaged file.
+The `0.2.0` release (tagged `v0.2.0` on the verified release candidate) is a documented private setup: [docs/release.md](docs/release.md) records the prerequisites, peer acquisition at the pinned commits, the license/notice position (private suite, GPLv3 peers, no peer or CDN bytes distributed), the upgrade/rollback route, and the limitations. The packer verifies every allowlisted input against its committed blob at `HEAD` before it creates the package, so a CRLF checkout or an index-masked edit is rejected with the exact path, byte lengths, and SHA-256 values. Verify the supplied peer root against the three recorded pins before launch with `node scripts/verify-pins.mjs --peer-root C:\Git` (fails closed with the exact mismatch), and rehearse install, rollback, and upgrade with `node scripts/release-rehearse.mjs`. `node scripts/package-mg3.mjs <new-absolute-directory>` emits the allowlisted package plus `release-manifest.json` with the suite revision and tree, `inputsVerifiedAgainst`, the three peer pins, the Node version, and the SHA-256 of every packaged file.
 
 ## Roadmap, ownership, and open items
 
-The AG0-to-MG7 migration is closed. The post-MG7 remediation branch reconciles the independent audit's findings; it adds no product behavior. The remaining items are owned and are **not** delivered by this release:
+The AG0-to-MG7 migration is closed, and release 0.2.0 delivers CSV Studio and Structured Studio on that private-setup foundation. The remaining items are owned and are **not** delivered by this release:
 
 | Item | Status | Owner | Next decision point |
 | --- | --- | --- | --- |
-| CSV Studio (US-006) | Planned; proposal and fixtures recorded | Architect | Explicit scope decision against [the workbenches handoff](docs/handoffs/workbenches.md) |
-| Structured Studio (US-007) | Planned; proposal recorded | Architect | Explicit scope decision against [the workbenches handoff](docs/handoffs/workbenches.md) |
+| CSV Studio (US-006) | Delivered increments 1-3 (standalone and launcher); transfers, execution, and last-workspace reopening remain planned | Architect | Next increment or release gate |
+| Structured Studio (US-007) | Delivered increments 1-5 (standalone and launcher, source editing/persistence); tree edits, serializers, and transfers/execution remain planned | Architect | Next increment or release gate |
 | XS-01 (Notebook hosted Linux historical-ref workflow) | Open; peer-owned | Notebook Studio maintainers | Peer repository gate |
 | XS-02 (bidirectional HTML editor-mode mismatch) | Open; peer-owned | Notebook and Notepad Studio maintainers | Peer repository gate |
 | XS-03 (premature acknowledgment after a failed write) | Open; peer-owned | Notebook Studio maintainers | Peer repository gate |
