@@ -41,6 +41,7 @@ const AUTHORIZED = new Set([
   "launcher/index.html",
   "scripts/package-mg3.mjs",
   "scripts/check-structured-launcher.mjs",
+  "scripts/check-structured-editing.mjs",
   "scripts/check-structured-xml.mjs",
   "opencode.json",
   "scripts/check-structured-html.mjs",
@@ -48,7 +49,7 @@ const AUTHORIZED = new Set([
   "README.md",
 ]);
 const FROZEN = [
-  "workbenches/structured", "scripts/check-structured.mjs", "scripts/fixtures/structured",
+  "scripts/check-structured.mjs", "scripts/fixtures/structured",
   "scripts/fixtures/structured-xml", "scripts/fixtures/structured-html", "workbenches/csv",
   "adapters/csv", "adapters/notepad", "adapters/markdown", "adapters/notebook",
   "contracts", "model", "launcher/transfer.ts", "launcher/exec.ts", "launcher/exec.html", "launcher/exec.js",
@@ -161,37 +162,37 @@ await run("SLL-DERIVE-01", "Derivation and manifest binding", "US-004", async ()
 });
 
 // ---------- static shell, adapter, package ----------
-await run("SLL-STATIC-01", "Shell, adapter, and package wiring for a read-only workbench", "US-004, US-005", async () => {
+await run("SLL-STATIC-01", "Shell, adapter, and package wiring for the editable workbench", "US-004, US-005", async () => {
   const html = (await read("launcher/index.html")).toString();
-  const ids = ["sst-path", "sst-load", "sst-open", "sst-standalone", "sst-status", "sst-dirty", "sst-frame-host"];
+  const ids = ["sst-path", "sst-load", "sst-open", "sst-new", "sst-save", "sst-save-as", "sst-standalone", "sst-status", "sst-dirty", "sst-frame-host"];
   for (const id of ids) {
     const count = (html.match(new RegExp(`id="${id}"`, "g")) || []).length;
     assert(count === 1, `shell id ${id} appears ${count} times`);
   }
-  for (const absent of ["sst-save", "sst-new", "sst-save-as"]) {
-    assert(!html.includes(`id="${absent}"`), `read-only pane must not have ${absent}`);
-  }
-  assert(/read[- ]only/i.test(html), "the shell must state that the Structured pane is read-only");
+  assert(!/Structured workbench (read-only)/.test(html), "the Structured pane heading must not say read-only");
+  assert(/only after the service confirms/i.test(html), "the shell must state that edits are written only after the service confirms");
+  assert(/never executed or rendered/i.test(html), "the shell must state that markup is never executed or rendered");
   for (const keep of ["wb-load", "md-load", "nb-load", "csv-load", "tr-run", "exec-run"]) {
     assert(html.includes(`id="${keep}"`), `existing shell id ${keep} is missing`);
   }
   const appJs = (await read("launcher/app.js")).toString();
-  assert(/app:\s*"structured"/.test(appJs), "WORKBENCHES has no structured entry");
-  for (const needle of ['"structured"', "/structured-workbench.html", "structured.html", "unified-studio-structured-workbench-v1", 'prefix: "sst"', "readOnly: true", 'stateKey: "format"']) {
+  assert(/app:s*"structured"/.test(appJs), "WORKBENCHES has no structured entry");
+  for (const needle of ['"structured"', "/structured-workbench.html", "structured.html", "unified-studio-structured-workbench-v1", 'prefix: "sst"', 'stateKey: "format"']) {
     assert(appJs.includes(needle), `app.js is missing ${needle}`);
   }
-  assert(/cfg\.readOnly/.test(appJs), "createWorkbenchBridge does not honour readOnly");
-  assert(appJs.includes("read-only workbench"), "app.js does not refuse save/save-as on a read-only bridge");
+  assert(!appJs.includes("readOnly: true"), "app.js still marks a workbench readOnly");
   for (const channel of ["unified-studio-notepad-workbench-v1", "unified-studio-markdown-workbench-v1", "unified-studio-notebook-workbench-v1", "unified-studio-csv-workbench-v1"]) {
     assert(appJs.includes(channel), `existing channel changed: ${channel}`);
   }
   const adapter = adapterBytes.toString("utf8");
   assert(adapter.includes("unified-studio-structured-workbench-v1"), "adapter channel missing");
+  for (const need of ["studio:save-request", "studio:saveas-request", "saveBytes", "markSaved", "newDocument"]) {
+    assert(adapter.includes(need), `adapter is missing ${need}`);
+  }
   assert(!/\/api\//.test(adapter), "adapter source mentions an API route");
   assert(!/\bfetch\s*\(/.test(adapter), "adapter source calls fetch");
   assert(!/sessionToken|X-Studio-Session/.test(adapter), "adapter source mentions the session token");
-  assert(!/studio:save-request|studio:saveas-request/.test(adapter), "adapter must not carry a save path");
-  assert(/127\\\.0\\\.0\\\.1/.test(adapter) || adapter.includes("127\\.0\\.0\\.1"), "adapter does not validate the loopback suite origin");
+  assert(adapter.includes("127\\.0\\.0\\.1"), "adapter does not validate the loopback suite origin");
   const pkg = (await read("scripts/package-mg3.mjs")).toString();
   for (const p of ["adapters/structured/structured-workbench-adapter.js", "adapters/structured/derive.mjs",
     "adapters/structured/workbench-derivation.json", "workbenches/structured/index.html",
@@ -340,10 +341,11 @@ if (opt.browser) {
       check(ename, "HTML source shown in the frame", pageFrameText === fixtures["page.html"].toString("utf8"), pageFrameText.slice(0, 40));
       outcomes.open = { json: jsonState, xml: xmlState, html: htmlState };
 
-      // --- read-only: no write controls, no downloads, workspace unchanged ---
-      activeStage = "readonly";
-      for (const absent of ["#sst-save", "#sst-new", "#sst-save-as"]) {
-        assert((await page.locator(absent).count()) === 0, `${ename}: read-only pane exposes ${absent}`);
+      // --- no implicit write: write controls present, opening alone writes nothing ---
+      activeStage = "nowrite";
+      for (const present of ["#sst-save", "#sst-new", "#sst-save-as"]) {
+        assert((await page.locator(present).count()) === 1, `${ename}: editable pane is missing ${present}`);
+        check(ename, `${present} is enabled after welcome`, !(await page.locator(present).isDisabled()), present);
       }
       const sourceTag = await frame().locator("#st-source").evaluate((el) => ({ tag: el.tagName, editable: el.isContentEditable }));
       check(ename, "source view is a non-editable pre", sourceTag.tag === "PRE" && sourceTag.editable === false, sourceTag);
@@ -357,22 +359,8 @@ if (opt.browser) {
         if (sha(await readFile(path.join(ws, name))) !== wsBefore[name]) unchanged = false;
       }
       check(ename, "opening never writes the workspace", unchanged);
-      check(ename, "no download fires from the read-only pane", downloads.length === 0, downloads.length);
-      await frame().evaluate(({ channel, origin }) => {
-        parent.postMessage({ channel, type: "studio:save-request", id: "forged-save", relativePath: "forged.json", text: "{}", byteLength: 2 }, origin);
-        parent.postMessage({ channel, type: "studio:saveas-request", id: "forged-saveas", relativePath: "forged.json" }, origin);
-      }, { channel: "unified-studio-structured-workbench-v1", origin: app.origin });
-      await page.waitForTimeout(700);
-      let forgedWritten = true;
-      try { await readFile(path.join(ws, "forged.json")); } catch { forgedWritten = false; }
-      const forgedStatus = await page.locator("#sst-status").textContent();
-      check(ename, "forged save/save-as messages from the frame are refused", !forgedWritten && !/Saved /.test(forgedStatus), { forgedWritten, forgedStatus });
-      let forgedUnchanged = true;
-      for (const name of Object.keys(fixtures)) {
-        if (sha(await readFile(path.join(ws, name))) !== wsBefore[name]) forgedUnchanged = false;
-      }
-      check(ename, "shell-side refusal left the workspace untouched", forgedUnchanged, forgedUnchanged);
-      outcomes.readonly = { workspaceUnchanged: unchanged, zeroDownloads: true, sourceIsPre: true, forgedSaveRefused: !forgedWritten && !/Saved /.test(forgedStatus) && forgedUnchanged };
+      check(ename, "no download fires from the editable pane", downloads.length === 0, downloads.length);
+      outcomes.nowrite = { workspaceUnchanged: unchanged, zeroDownloads: true, sourceIsPre: true, writeControlsPresent: true };
 
       // --- format handling and failures ---
       activeStage = "format";
@@ -518,7 +506,7 @@ if (opt.browser) {
 const browserRows = [
   ["SLL-SERVED-01", "Served Structured bytes, content types, and frame-ancestors CSP", "US-004", "served"],
   ["SLL-OPEN-01", "Open JSON, XML, and HTML documents through the service", "US-004", "open"],
-  ["SLL-READONLY-01", "Read-only pane: no write controls, no downloads, workspace untouched", "US-005", "readonly"],
+  ["SLL-NOWRITE-01", "Opening never writes: write controls present, workspace unchanged, zero downloads", "US-005", "nowrite"],
   ["SLL-FORMAT-01", "Format handling: fragment failure, explicit html load, missing path", "US-004", "format"],
   ["SLL-ORIGIN-01", "Origin separation and token non-disclosure", "US-001", "origin"],
   ["SLL-FALLBACK-01", "Fallback: handshake timeout, usable frame, working standalone", "US-004", "fallback"],

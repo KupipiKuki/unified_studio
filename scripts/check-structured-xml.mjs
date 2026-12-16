@@ -141,7 +141,7 @@ await run("STX-SELF-01", "Battery self-check: tracked, clean tree, recorded hash
   const integrationPaths = new Set([
     "scripts/check-structured-html.mjs", "scripts/check-structured-launcher.mjs", "scripts/check-csv-launcher.mjs",
     "launcher/main.ts", "launcher/app.js", "launcher/index.html",
-    "scripts/package-mg3.mjs", "README.md", "opencode.json",
+    "scripts/package-mg3.mjs", "README.md", "opencode.json", "scripts/check-structured-editing.mjs",
   ]);
   const outside = changed.filter((p) => !allowed.has(p) && !integrationPaths.has(p) &&
     !p.startsWith("docs/") && !p.startsWith("scripts/fixtures/structured-xml/") &&
