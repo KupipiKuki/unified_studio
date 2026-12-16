@@ -12,7 +12,7 @@ Authorized paths:
 - `workbenches/structured/structured-ui.js` - add the source editor automation surface (`applyEdit`, `saveBytes`, `markSaved`, `newDocument`), `dirty` state, editor wiring, and preserved existing surface.
 - `workbenches/structured/index.html` - add the editor textarea (id `st-edit`) and Apply button (id `st-apply-edit`); keep `#st-source` a read-only `<pre>` and keep all existing required ids once each.
 - `adapters/structured/structured-workbench-adapter.js` - extend the bridge to `open`, `new`, `save`, `save-as`, `status`; keep open/state behavior and the origin/channel/token rules; no fetch/API/token in the adapter.
-- `adapters/structured/workbench-derivation.json` - regenerate after the adapter changes (new `adapterSha256`; source and derived page bytes are unchanged).
+- `adapters/structured/workbench-derivation.json` - regenerate after the page and adapter changes (new `sourceSha256`/`sourceBytes`/`insertIndex`/`derivedBytes`/`derivedSha256` and `adapterSha256`; note updated).
 - `launcher/app.js` - make the Structured `WORKBENCHES` entry writable (remove `readOnly: true`, update `denialTail`); existing workbench entries, channels, ids, and behavior unchanged.
 - `launcher/index.html` - replace the read-only Structured pane with the writable pane: add `sst-new`, `sst-save`, `sst-save-as` (disabled until welcome) beside `sst-load`/`sst-open`; update the heading and explanatory text.
 - `scripts/package-mg3.mjs` - update the generated README line describing Structured assets (no new package inputs; the six Structured files stay in the allowlist).

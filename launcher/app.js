@@ -477,7 +477,7 @@ function createWorkbenchBridge(cfg) {
       clearTimeout(helloTimer);
       post({ type: "studio:welcome", protocol: 1, workspaceApproved: session.workspace.status === "approved" });
       // Enable only the controls the section actually has; a read-only bridge
-      // (the Structured inspector) gains Open only, never New/Save/Save As.
+      // (if one is configured) gains Open only, never New/Save/Save As.
       for (const suffix of cfg.readOnly ? ["open"] : ["open", "new", "save", "save-as"]) {
         const el = id(suffix);
         if (el) el.disabled = false;
@@ -500,7 +500,7 @@ function createWorkbenchBridge(cfg) {
     }
     if (data.type === "studio:open-request") { await handleOpen(data.id); return; }
     if (cfg.readOnly) {
-      // A read-only bridge (Structured inspector) refuses save/save-as from the
+      // A read-only bridge (if one is configured) refuses save/save-as from the
       // shell side too, so write authority never depends on absent controls.
       if (data.type === "studio:saveas-request" || data.type === "studio:save-request") {
         post({ type: "studio:reply", id: data.id, outcome: "error", message: "read-only workbench" });
@@ -558,8 +558,8 @@ function createWorkbenchBridge(cfg) {
       }, 12000);
     });
     id("open").addEventListener("click", () => command("open"));
-    // A read-only section (Structured) has no New/Save/Save As elements; guard
-    // every lookup so a section without a control never throws.
+    // A section with fewer controls (or a read-only one) may have no
+    // New/Save/Save As elements; guard every lookup so it never throws.
     for (const suffix of ["new", "save", "save-as"]) {
       const el = id(suffix);
       if (el) el.addEventListener("click", () => command(suffix));
