@@ -35,7 +35,7 @@ const TAG = opt.tag || "v0.2.0";
 const BASE = "1d2bdc6209aef339035008f093371caf962e1f75";
 const VERSION = "0.2.0";
 const RUNTIME_INPUTS = [
-  "launcher/main.ts", "launcher/exec.ts", "launcher/exec.html", "launcher/exec.js",
+  "launcher/main.ts", "launcher/transfer.ts", "launcher/exec.ts", "launcher/exec.html", "launcher/exec.js",
   "launcher/app.js", "launcher/index.html", "contracts/v1/index.ts",
   "adapters/notepad/studio-workbench-adapter.js", "adapters/notepad/derive.mjs", "adapters/notepad/workbench-derivation.json",
   "adapters/markdown/markdown-workbench-adapter.js", "adapters/markdown/derive.mjs", "adapters/markdown/workbench-derivation.json",
@@ -54,7 +54,7 @@ const AUTHORIZED = new Set([
   "scripts/check-structured-xml.mjs", "scripts/check-structured-html.mjs",
 ]);
 const FROZEN = [
-  "launcher/main.ts", "launcher/transfer.ts", "launcher/exec.ts", "launcher/exec.html", "launcher/exec.js",
+  "launcher/main.ts", "launcher/exec.ts", "launcher/exec.html", "launcher/exec.js",
   "adapters", "workbenches", "model", "scripts/fixtures",
   "scripts/package-mg3.mjs", "scripts/verify-pins.mjs", "scripts/release-rehearse.mjs",
   "scripts/check-structured.mjs", "scripts/check-csv.mjs", "scripts/check-csv-calc.mjs",
