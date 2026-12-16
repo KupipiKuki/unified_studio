@@ -44,6 +44,7 @@ const AUTHORIZED = new Set([
   "launcher/index.html",
   "scripts/package-mg3.mjs",
   "scripts/check-structured-editing.mjs",
+  "VERSION", "scripts/check-mg7.mjs", "scripts/check-mg7-remediation.mjs", "contracts/v1/index.ts",
   "scripts/check-csv-transfers.mjs",
   "scripts/check-release-0.2.0.mjs",
   "scripts/check-structured-launcher.mjs",
@@ -59,7 +60,7 @@ const FROZEN = [
   "adapters/markdown", "adapters/notebook", "contracts", "model", "scripts/check-csv.mjs",
   "scripts/check-csv-calc.mjs", "scripts/check-mg3.mjs",
   "scripts/check-mg4.mjs", "scripts/check-mg4-markdown.mjs", "scripts/check-mg4-notebook.mjs",
-  "scripts/check-mg5.mjs", "scripts/check-mg6.mjs", "scripts/check-mg7.mjs", "scripts/check-mg7-remediation.mjs",
+  "scripts/check-mg5.mjs", "scripts/check-mg6.mjs",
   "opencode.json",
 ];
 

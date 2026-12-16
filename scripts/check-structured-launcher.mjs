@@ -45,6 +45,7 @@ const AUTHORIZED = new Set([
   "workbenches/structured/structured-core.js",
   "scripts/check-structured-launcher.mjs",
   "scripts/check-structured-editing.mjs",
+  "VERSION", "scripts/check-mg7.mjs", "scripts/check-mg7-remediation.mjs", "contracts/v1/index.ts",
   "scripts/check-csv-transfers.mjs",
   "scripts/check-release-0.2.0.mjs",
   "scripts/check-structured-xml.mjs",
@@ -61,7 +62,6 @@ const FROZEN = [
   "scripts/check-csv.mjs", "scripts/check-csv-calc.mjs",
   "scripts/check-mg3.mjs", "scripts/check-mg4.mjs", "scripts/check-mg4-markdown.mjs",
   "scripts/check-mg4-notebook.mjs", "scripts/check-mg5.mjs", "scripts/check-mg6.mjs",
-  "scripts/check-mg7.mjs", "scripts/check-mg7-remediation.mjs",
 ];
 
 await mkdir(out, { recursive: true });

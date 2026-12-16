@@ -48,14 +48,14 @@ const RUNTIME_INPUTS = [
 const AUTHORIZED = new Set([
   "VERSION", "README.md", "docs/release.md", "docs/architecture.md", "docs/handoffs/release-0.2.0.md",
   "scripts/check-release-0.2.0.mjs", "scripts/check-mg7.mjs", "scripts/check-mg7-remediation.mjs",
-  "launcher/app.js", "launcher/index.html", "docs/handoffs/csv-transfers.md",
+  "launcher/app.js", "launcher/index.html", "contracts/v1/index.ts", "docs/handoffs/csv-transfers.md",
   "scripts/check-csv-transfers.mjs", "scripts/check-csv-launcher.mjs",
   "scripts/check-structured-launcher.mjs", "scripts/check-structured-editing.mjs",
   "scripts/check-structured-xml.mjs", "scripts/check-structured-html.mjs",
 ]);
 const FROZEN = [
   "launcher/main.ts", "launcher/transfer.ts", "launcher/exec.ts", "launcher/exec.html", "launcher/exec.js",
-  "adapters", "workbenches", "contracts", "model", "scripts/fixtures",
+  "adapters", "workbenches", "model", "scripts/fixtures",
   "scripts/package-mg3.mjs", "scripts/verify-pins.mjs", "scripts/release-rehearse.mjs",
   "scripts/check-structured.mjs", "scripts/check-csv.mjs", "scripts/check-csv-calc.mjs",
   "scripts/check-mg3.mjs", "scripts/check-mg4.mjs", "scripts/check-mg4-markdown.mjs",

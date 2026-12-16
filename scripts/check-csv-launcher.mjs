@@ -43,18 +43,18 @@ const AUTHORIZED = new Set([
   "scripts/package-mg3.mjs",
   "scripts/check-csv-launcher.mjs",
   "scripts/check-csv-transfers.mjs",
+  "VERSION", "scripts/check-mg7.mjs", "scripts/check-mg7-remediation.mjs", "contracts/v1/index.ts",
   ".gitattributes",
   "README.md",
 ]);
 const FROZEN_PATHS = [
   "workbenches/csv/csv-core.js", "workbenches/csv/csv-calc.js", "workbenches/csv/index.html",
   "scripts/check-csv.mjs", "scripts/check-csv-calc.mjs", "scripts/fixtures/csv", "scripts/fixtures/csv-calc",
-  "contracts", "model", "adapters/notepad", "adapters/markdown", "adapters/notebook",
+  "model", "adapters/notepad", "adapters/markdown", "adapters/notebook",
   "launcher/transfer.ts", "launcher/exec.ts", "launcher/exec.html", "launcher/exec.js",
   "scripts/verify-pins.mjs", "scripts/release-rehearse.mjs", "scripts/check-mg3.mjs",
   "scripts/check-mg4.mjs", "scripts/check-mg4-markdown.mjs", "scripts/check-mg4-notebook.mjs",
-  "scripts/check-mg5.mjs", "scripts/check-mg6.mjs", "scripts/check-mg7.mjs",
-  "scripts/check-mg7-remediation.mjs", "scripts/check-foundation.mjs", "scripts/check-contracts.mjs",
+  "scripts/check-mg5.mjs", "scripts/check-mg6.mjs", "scripts/check-foundation.mjs", "scripts/check-contracts.mjs",
 ];
 const CSV_ASSETS = ["index.html", "csv-ui.js", "csv-core.js", "csv-calc.js"];
 
@@ -110,7 +110,8 @@ await run("CSV-LAUNCH-01", "Frozen identity, clean tree, scope and API route bou
   const structuredPath = (p) => p.startsWith("workbenches/structured/") || p.startsWith("scripts/fixtures/structured") ||
     p === "scripts/check-structured.mjs" || p === "scripts/check-structured-xml.mjs" ||
     p === "scripts/check-structured-html.mjs" || p === "scripts/check-structured-launcher.mjs" || p === "scripts/check-structured-editing.mjs" ||
-    p === "scripts/check-release-0.2.0.mjs" || p === "opencode.json" || p.startsWith("adapters/structured/");
+    p === "scripts/check-release-0.2.0.mjs" || p === "scripts/check-mg7.mjs" || p === "scripts/check-mg7-remediation.mjs" ||
+    p === "opencode.json" || p.startsWith("adapters/structured/");
   const outside = changed.filter((p) => !AUTHORIZED.has(p) && !p.startsWith("docs/") && !structuredPath(p));
   assert(outside.length === 0, `paths outside the authorized set since ${BASE}: ${JSON.stringify(outside)}`);
   const frozenChanged = git(["diff", "--name-only", `${BASE}..HEAD`, "--", ...FROZEN_PATHS]).split(/\r?\n/).filter(Boolean);

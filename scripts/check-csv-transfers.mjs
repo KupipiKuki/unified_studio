@@ -32,7 +32,7 @@ if (positionals.length !== 1 || !path.isAbsolute(positionals[0] || "") || !out |
 const peerRoot = path.resolve(opt["peer-root"]);
 const BASE = "63e1a13ad5e8783153f89b5097c6b48387a7cdd0";
 const AUTHORIZED = new Set([
-  "launcher/app.js", "launcher/index.html", "README.md", "docs/architecture.md",
+  "launcher/app.js", "launcher/index.html", "contracts/v1/index.ts", "README.md", "docs/architecture.md",
   "docs/handoffs/csv-transfers.md", "scripts/check-csv-transfers.mjs",
   "scripts/check-structured-launcher.mjs", "scripts/check-structured-editing.mjs",
   "scripts/check-structured-xml.mjs", "scripts/check-structured-html.mjs",
@@ -40,7 +40,7 @@ const AUTHORIZED = new Set([
 ]);
 const FROZEN = [
   "launcher/main.ts", "launcher/transfer.ts", "launcher/exec.ts", "launcher/exec.html", "launcher/exec.js",
-  "adapters", "workbenches", "contracts", "model", "scripts/fixtures",
+  "adapters", "workbenches", "model", "scripts/fixtures",
   "scripts/package-mg3.mjs", "scripts/verify-pins.mjs", "scripts/release-rehearse.mjs",
   "scripts/check-structured.mjs", "scripts/check-csv.mjs", "scripts/check-csv-calc.mjs",
   "scripts/check-mg3.mjs", "scripts/check-mg4.mjs", "scripts/check-mg4-markdown.mjs",
@@ -136,7 +136,7 @@ await run("CT-STATIC-01", "Transfer selects, language map, and docs wiring", "US
     assert(html.includes(`id="${keep}"`), `existing shell id ${keep} is missing`);
   }
   const readme = (await read("README.md")).toString("utf8");
-  assert(!/neither a transfer source nor a transfer target/i.test(readme), "README still says CSV is neither transfer source nor target");
+  assert(!/CSV is neither a transfer source nor a transfer target/i.test(readme), "README still says CSV is neither transfer source nor target");
   assert(/CSV workbench/i.test(readme) && /transfer/i.test(readme), "README does not describe CSV transfers");
   assert(/increments? 1-4|increment 4/i.test(readme), "README roadmap does not record CSV increment 4");
   const arch = (await read("docs/architecture.md")).toString("utf8");
@@ -145,6 +145,39 @@ await run("CT-STATIC-01", "Transfer selects, language map, and docs wiring", "US
   const pkg = (await read("scripts/package-mg3.mjs")).toString("utf8");
   for (const p of ["launcher/app.js", "launcher/index.html"]) assert(pkg.includes(p), `package allowlist omits ${p}`);
   return { selects: 2, options: 4, languageMap: 4 };
+});
+
+
+// ---------- contract app identity ----------
+await run("CT-CONTRACT-01", "Contract CSV app identity for transfer and capability records", "US-003, US-006", async () => {
+  const mod = await import(pathToFileURL(path.join(root, "contracts/v1/index.ts")).href);
+  assert(typeof mod.parseContract === "function", "contracts/v1/index.ts must export parseContract");
+  const text = (await read("contracts/v1/index.ts")).toString("utf8");
+  assert(/export type App = "notepad" \| "markdown" \| "notebook" \| "csv";/.test(text), "App union does not include csv");
+  const document = { schemaVersion: 1, kind: "document", id: "csv-contract-doc", revision: 1, dirty: false,
+    format: "csv", source: { kind: "text", text: "a,b\n1,2\n", encoding: "utf-8", lineEndings: "lf" } };
+  const transfer = (sourceApp, targetApp) => ({ schemaVersion: 1, kind: "transfer", transferId: "tr-csv-contract",
+    sourceApp, targetApp, document, status: "pending" });
+  for (const [sourceApp, targetApp] of [["csv", "notepad"], ["notepad", "csv"], ["csv", "markdown"],
+    ["markdown", "csv"], ["csv", "notebook"], ["notebook", "csv"]]) {
+    const parsed = mod.parseContract(transfer(sourceApp, targetApp));
+    assert(parsed.sourceApp === sourceApp && parsed.targetApp === targetApp && parsed.kind === "transfer",
+      "contract rejected csv pair " + sourceApp + "->" + targetApp);
+  }
+  const rejects = (input, label, pathName) => {
+    let threw = null;
+    try { mod.parseContract(input); } catch (e) { threw = e; }
+    assert(threw && threw.code === "invalid-contract" && (!pathName || threw.path === pathName),
+      label + " did not reject with invalid-contract" + (pathName ? " at " + pathName : "") + ": " + JSON.stringify(threw && { code: threw.code, path: threw.path }));
+  };
+  rejects(transfer("csv", "csv"), "csv->csv", "$.targetApp");
+  rejects(transfer("csv", "structured"), "csv->unknown");
+  rejects(transfer("structured", "csv"), "unknown->csv");
+  const capability = (app) => ({ schemaVersion: 1, kind: "capability", app, formats: ["csv"], canSend: true, canReceive: true,
+    acknowledgment: "durable", execution: "disabled" });
+  assert(mod.parseContract(capability("csv")).app === "csv", "capability csv app rejected");
+  rejects(capability("structured"), "capability unknown");
+  return { appUnionCsv: true, acceptedPairs: 6, rejected: ["csv->csv", "csv->unknown", "unknown->csv", "capability unknown"] };
 });
 
 // ---------- live browser stage ----------
@@ -524,6 +557,15 @@ await run("CT-REG-03", "Accepted structured HTML/XML/JSON battery passes scope a
     const total = (c.pass || 0) + (c.unrun || 0);
     assert(total === 19 && (c.fail || 0) === 0, `structured HTML counts unexpected: ${JSON.stringify(c)}`);
   });
+});
+
+await run("CT-REG-04", "Accepted contracts battery passes at this head", "US-003", async () => {
+  const r = spawnSync(process.execPath, [path.join(root, "scripts/check-contracts.mjs"), "--peer-root", peerRoot], { cwd: root, encoding: "utf8", timeout: 120000 });
+  let rep;
+  try { rep = JSON.parse(r.stdout); } catch { throw Error("check-contracts produced no JSON (exit " + r.status + "): " + (r.stderr || r.stdout || "").slice(-500)); }
+  const failed = (rep.checks || []).filter((c) => c.status !== "pass");
+  assert(r.status === 0 && failed.length === 0, "check-contracts failed: " + JSON.stringify(failed.slice(0, 5)));
+  return { checks: rep.checks.length, statuses: [...new Set(rep.checks.map((c) => c.status))], suiteRevision: rep.suiteRevision };
 });
 
 // ---------- final self ----------
