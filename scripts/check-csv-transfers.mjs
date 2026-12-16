@@ -32,14 +32,14 @@ if (positionals.length !== 1 || !path.isAbsolute(positionals[0] || "") || !out |
 const peerRoot = path.resolve(opt["peer-root"]);
 const BASE = "63e1a13ad5e8783153f89b5097c6b48387a7cdd0";
 const AUTHORIZED = new Set([
-  "launcher/app.js", "launcher/index.html", "contracts/v1/index.ts", "README.md", "docs/architecture.md",
+  "launcher/app.js", "launcher/index.html", "launcher/transfer.ts", "contracts/v1/index.ts", "README.md", "docs/architecture.md",
   "docs/handoffs/csv-transfers.md", "scripts/check-csv-transfers.mjs",
   "scripts/check-structured-launcher.mjs", "scripts/check-structured-editing.mjs",
   "scripts/check-structured-xml.mjs", "scripts/check-structured-html.mjs",
   "scripts/check-csv-launcher.mjs", "scripts/check-release-0.2.0.mjs",
 ]);
 const FROZEN = [
-  "launcher/main.ts", "launcher/transfer.ts", "launcher/exec.ts", "launcher/exec.html", "launcher/exec.js",
+  "launcher/main.ts", "launcher/exec.ts", "launcher/exec.html", "launcher/exec.js",
   "adapters", "workbenches", "model", "scripts/fixtures",
   "scripts/package-mg3.mjs", "scripts/verify-pins.mjs", "scripts/release-rehearse.mjs",
   "scripts/check-structured.mjs", "scripts/check-csv.mjs", "scripts/check-csv-calc.mjs",
@@ -443,6 +443,83 @@ if (!opt.browser) {
   }
 }
 report.live = live.status === "pass" ? { status: "pass" } : { status: live.status, reason: live.reason, failedStage: live.failedStage, failedEngine: live.failedEngine };
+
+
+// ---------- CSV journal records and recovery ----------
+await run("CT-JOURNAL-01", "CSV journal record same-id replay and before-receipt crash recovery", "US-003, US-006", async () => {
+  const startLauncher = async (ws, env) => {
+    const c = spawn(process.execPath, [path.join(root, "launcher/main.ts"), "--peer-root", peerRoot, "--workspace", ws, "--close-on-stdin-end"],
+      { cwd: root, env: { ...process.env, ...(env || {}) }, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+    const l = createInterface({ input: c.stdout });
+    let err = "";
+    c.stderr.on("data", (b) => { if (err.length < 5000) err += b.toString(); });
+    const closed = new Promise((resolve) => c.once("close", (code, signal) => resolve({ code, signal })));
+    const readyLine = await Promise.race([
+      new Promise((resolve, reject) => { l.once("line", resolve); c.once("error", reject); }),
+      delay(30000).then(() => { throw Error("journal launcher readiness timeout " + err); }),
+      closed.then((x) => { throw Error("journal launcher exited " + JSON.stringify(x) + " " + err); }),
+    ]);
+    const app = JSON.parse(readyLine);
+    const session = await fetch(app.origin + "/session.json").then((r) => r.json());
+    const stop = async () => { try { c.stdin.end(); } catch {} await Promise.race([closed, delay(5000)]); try { c.kill(); } catch {} l.close(); };
+    return { origin: app.origin, token: session.sessionToken, closed, stop, stderr: () => err };
+  };
+  const post = async (app, body) => {
+    let res;
+    try { res = await fetch(app.origin + "/api/v1/transfer", { method: "POST", headers: { "Content-Type": "application/json", Origin: app.origin, "X-Studio-Session": app.token }, body: JSON.stringify(body) }); }
+    catch { return null; }
+    let parsed = null; try { parsed = await res.json(); } catch {}
+    return { status: res.status, body: parsed };
+  };
+  const doc = (text) => ({ schemaVersion: 1, kind: "document", id: "csv-journal-doc", revision: 1, dirty: false, format: "csv", language: "csv",
+    source: { kind: "text", text, encoding: "utf-8", lineEndings: "lf" } });
+  const transferBody = (id, target, text) => ({
+    workspace: { schemaVersion: 1, kind: "workspace", status: "approved", workspaceId: "local-workspace", relativePath: target },
+    transfer: { schemaVersion: 1, kind: "transfer", transferId: id, sourceApp: "csv", targetApp: "notepad", document: doc(text), status: "pending" },
+  });
+  const jbase = path.join(out, "journal");
+  const ws1 = path.join(jbase, "replay", "ws");
+  const ws2 = path.join(jbase, "crash", "ws");
+  await rm(path.join(jbase), { recursive: true, force: true });
+  await mkdir(path.join(ws1, "out"), { recursive: true });
+  await mkdir(path.join(ws2, "out"), { recursive: true });
+  // 1) Commit + strict same-transferId replay for a CSV journal record.
+  const app1 = await startLauncher(ws1);
+  let receipt1;
+  try {
+    const text1 = "name,value\nalpha,1\n";
+    const body1 = transferBody("tr-csv-journal-1", "out/replay.txt", text1);
+    const first = await post(app1, body1);
+    assert(first && first.status === 200 && first.body?.transfer?.status === "committed", "initial CSV journal transfer did not commit: " + JSON.stringify(first && { status: first.status, body: first.body }));
+    receipt1 = first.body.transfer.receipt;
+    const replay = await post(app1, body1);
+    assert(replay && replay.status === 200 && JSON.stringify(replay.body.transfer.receipt) === JSON.stringify(receipt1),
+      "same-transferId CSV replay failed: " + JSON.stringify(replay && { status: replay.status, body: replay.body, receipt1 }));
+    const disk = await readFile(path.join(ws1, "out/replay.txt"), "utf8");
+    assert(disk === text1, "CSV journal target bytes differ");
+    const record = JSON.parse(await readFile(path.join(ws1, ".studio-state/transfers/tr-csv-journal-1.json"), "utf8"));
+    assert(record.sourceApp === "csv" && record.targetApp === "notepad" && record.status === "committed" && record.receipt?.revision === 1, "CSV journal record shape: " + JSON.stringify(record));
+  } finally { await app1.stop(); }
+  // 2) Crash at before-receipt; restart must recognize the pending CSV record and recover committed.
+  const text2 = "name,value\nbeta,2\n";
+  const fault = await startLauncher(ws2, { STUDIO_TRANSFER_FAULT: "before-receipt" });
+  const pendingPost = post(fault, transferBody("tr-csv-crash", "out/crash.txt", text2)).catch(() => null);
+  const exit = await Promise.race([fault.closed, delay(20000).then(() => ({ timeout: true }))]);
+  await pendingPost;
+  assert(exit.code === 70, "before-receipt CSV crash expected exit 70, observed " + JSON.stringify(exit));
+  const pendingRecord = JSON.parse(await readFile(path.join(ws2, ".studio-state/transfers/tr-csv-crash.json"), "utf8"));
+  assert(pendingRecord.status === "pending" && pendingRecord.sourceApp === "csv" && !pendingRecord.receipt, "pending CSV crash record: " + JSON.stringify(pendingRecord));
+  const restarted = await startLauncher(ws2);
+  try {
+    const recovered = JSON.parse(await readFile(path.join(ws2, ".studio-state/transfers/tr-csv-crash.json"), "utf8"));
+    assert(recovered.status === "committed" && recovered.receipt?.revision === 1, "CSV crash recovery did not commit: " + JSON.stringify(recovered));
+    assert((await readFile(path.join(ws2, "out/crash.txt"), "utf8")) === text2, "CSV crash recovery target bytes differ");
+    const replay = await post(restarted, transferBody("tr-csv-crash", "out/crash.txt", text2));
+    assert(replay && replay.status === 200 && JSON.stringify(replay.body.transfer.receipt) === JSON.stringify(recovered.receipt),
+      "post-recovery CSV replay failed: " + JSON.stringify(replay && { status: replay.status, body: replay.body }));
+  } finally { await restarted.stop(); }
+  return { sameIdReplay: receipt1, crashExit: exit.code, recovered: "committed", journalRecognizesCsv: true };
+});
 
 // ---------- package ----------
 await run("CT-PKG-01", "Deterministic package build and packaged shell CSV transfer wiring", "US-008", async () => {

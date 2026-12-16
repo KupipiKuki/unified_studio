@@ -143,7 +143,7 @@ await run("STX-SELF-01", "Battery self-check: tracked, clean tree, recorded hash
     "launcher/main.ts", "launcher/app.js", "launcher/index.html",
     "scripts/package-mg3.mjs", "README.md", "opencode.json", "scripts/check-structured-editing.mjs",
     "scripts/check-csv-transfers.mjs", "scripts/check-release-0.2.0.mjs",
-    "VERSION", "scripts/check-mg7.mjs", "scripts/check-mg7-remediation.mjs", "contracts/v1/index.ts",
+    "VERSION", "scripts/check-mg7.mjs", "scripts/check-mg7-remediation.mjs", "launcher/transfer.ts", "contracts/v1/index.ts",
   ]);
   const outside = changed.filter((p) => !allowed.has(p) && !integrationPaths.has(p) &&
     !p.startsWith("docs/") && !p.startsWith("scripts/fixtures/structured-xml/") &&

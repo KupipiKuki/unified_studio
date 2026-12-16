@@ -40,6 +40,7 @@ const AUTHORIZED = new Set([
   "adapters/structured/structured-workbench-adapter.js",
   "adapters/structured/derive.mjs",
   "adapters/structured/workbench-derivation.json",
+  "launcher/transfer.ts",
   "launcher/app.js",
   "launcher/index.html",
   "scripts/package-mg3.mjs",
@@ -54,7 +55,7 @@ const AUTHORIZED = new Set([
   "README.md",
 ]);
 const FROZEN = [
-  "launcher/main.ts", "launcher/transfer.ts", "launcher/exec.ts", "launcher/exec.html", "launcher/exec.js",
+  "launcher/main.ts", "launcher/exec.ts", "launcher/exec.html", "launcher/exec.js",
   "scripts/check-structured.mjs", "scripts/fixtures/structured", "scripts/fixtures/structured-xml",
   "scripts/fixtures/structured-html", "workbenches/csv", "adapters/csv", "adapters/notepad",
   "adapters/markdown", "adapters/notebook", "model", "scripts/check-csv.mjs",

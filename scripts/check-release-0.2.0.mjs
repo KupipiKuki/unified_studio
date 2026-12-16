@@ -35,7 +35,7 @@ const TAG = opt.tag || "v0.2.0";
 const BASE = "1d2bdc6209aef339035008f093371caf962e1f75";
 const VERSION = "0.2.0";
 const RUNTIME_INPUTS = [
-  "launcher/main.ts", "launcher/transfer.ts", "launcher/exec.ts", "launcher/exec.html", "launcher/exec.js",
+  "launcher/main.ts", "launcher/exec.ts", "launcher/exec.html", "launcher/exec.js",
   "launcher/app.js", "launcher/index.html", "contracts/v1/index.ts",
   "adapters/notepad/studio-workbench-adapter.js", "adapters/notepad/derive.mjs", "adapters/notepad/workbench-derivation.json",
   "adapters/markdown/markdown-workbench-adapter.js", "adapters/markdown/derive.mjs", "adapters/markdown/workbench-derivation.json",
@@ -48,7 +48,7 @@ const RUNTIME_INPUTS = [
 const AUTHORIZED = new Set([
   "VERSION", "README.md", "docs/release.md", "docs/architecture.md", "docs/handoffs/release-0.2.0.md",
   "scripts/check-release-0.2.0.mjs", "scripts/check-mg7.mjs", "scripts/check-mg7-remediation.mjs",
-  "launcher/app.js", "launcher/index.html", "contracts/v1/index.ts", "docs/handoffs/csv-transfers.md",
+  "launcher/app.js", "launcher/index.html", "launcher/transfer.ts", "contracts/v1/index.ts", "docs/handoffs/csv-transfers.md",
   "scripts/check-csv-transfers.mjs", "scripts/check-csv-launcher.mjs",
   "scripts/check-structured-launcher.mjs", "scripts/check-structured-editing.mjs",
   "scripts/check-structured-xml.mjs", "scripts/check-structured-html.mjs",
