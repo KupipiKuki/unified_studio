@@ -289,6 +289,7 @@ Windows and WSL2 are the supported verification hosts, with Chromium and Firefox
 | `version` | The checkout's `VERSION` (`0.2.0` for this release) |
 | `node` | Node version used at build time |
 | `suite.revision`, `suite.tree` | The suite checkout's `git rev-parse HEAD` / `HEAD^{tree}` |
+| `inputsVerifiedAgainst` | The build checkout's `git rev-parse HEAD`; records that every allowlisted input was compared byte-for-byte against that same commit before packaging |
 | `peers.<app>` | `sourceRepo`, `sourceFile`, `commit` (launcherPin), `blob` (git blob OID), `bytes` (raw length), `sha256` (or `null` when the manifest records none) for `markdown`, `notepad`, `notebook` |
 | `files` | Path → SHA-256 for every packaged file (slash-delimited, sorted), excluding the manifest itself |
 
