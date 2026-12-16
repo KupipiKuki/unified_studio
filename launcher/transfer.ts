@@ -37,7 +37,7 @@ const FAULT_STAGES = ["before-document", "after-document", "before-receipt"];
 const RECORD_NAME = /^[A-Za-z0-9_-]{1,64}\.json$/;
 const HEX64 = /^[0-9a-f]{64}$/;
 const SHORT_ID = /^[0-9a-f]{16}$/;
-const APPS = ["notepad", "markdown", "notebook"];
+const APPS = ["notepad", "markdown", "notebook", "csv"];
 
 type TransferErrorCode =
   | "invalid-contract" | "unsupported-version" | "workspace-denied" | "not-found"
