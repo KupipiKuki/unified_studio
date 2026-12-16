@@ -18,8 +18,8 @@ Authorized product/docs paths:
 
 Change-controlled accepted-battery amendments (scope/version regression only; no behavioral weakening of those gates):
 
-- `scripts/check-structured-launcher.mjs` - `AUTHORIZED` adds `scripts/check-csv-transfers.mjs`, `scripts/check-release-0.2.0.mjs`, `VERSION`, `scripts/check-mg7.mjs`, `scripts/check-mg7-remediation.mjs`, and `contracts/v1/index.ts`; `FROZEN` removes `scripts/check-mg7.mjs` and `scripts/check-mg7-remediation.mjs` (amended by the 0.2.0 release gate). No other change.
-- `scripts/check-structured-editing.mjs` - `AUTHORIZED` adds the same paths as the previous item; `FROZEN` removes `scripts/check-mg7.mjs` and `scripts/check-mg7-remediation.mjs`. No other change.
+- `scripts/check-structured-launcher.mjs` - `AUTHORIZED` adds `scripts/check-csv-transfers.mjs`, `scripts/check-release-0.2.0.mjs`, `VERSION`, `scripts/check-mg7.mjs`, `scripts/check-mg7-remediation.mjs`, and `contracts/v1/index.ts`; `FROZEN` removes `scripts/check-mg7.mjs` (amended by the 0.2.0 release gate), `scripts/check-mg7-remediation.mjs`, and `contracts` (its `v1/index.ts` is now authorized). No other change.
+- `scripts/check-structured-editing.mjs` - `AUTHORIZED` adds the same paths as the previous item; `FROZEN` removes `scripts/check-mg7.mjs`, `scripts/check-mg7-remediation.mjs`, and `contracts`. No other change.
 - `scripts/check-structured-xml.mjs` - `integrationPaths` adds the same paths plus `contracts/v1/index.ts`. No other change.
 - `scripts/check-structured-html.mjs` - `allowed` adds the same paths plus `contracts/v1/index.ts`. No other change.
 - `scripts/check-csv-launcher.mjs` - `AUTHORIZED` adds `scripts/check-csv-transfers.mjs`, `VERSION`, `scripts/check-mg7.mjs`, `scripts/check-mg7-remediation.mjs`, and `contracts/v1/index.ts`; the structured-family scope predicate adds `scripts/check-mg7.mjs`, `scripts/check-mg7-remediation.mjs`, and `scripts/check-release-0.2.0.mjs`; `FROZEN_PATHS` removes the changed `scripts/check-mg7*.mjs` entries and `contracts`. No behavioral row change.

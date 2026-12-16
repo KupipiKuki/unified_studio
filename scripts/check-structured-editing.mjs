@@ -57,7 +57,7 @@ const FROZEN = [
   "launcher/main.ts", "launcher/transfer.ts", "launcher/exec.ts", "launcher/exec.html", "launcher/exec.js",
   "scripts/check-structured.mjs", "scripts/fixtures/structured", "scripts/fixtures/structured-xml",
   "scripts/fixtures/structured-html", "workbenches/csv", "adapters/csv", "adapters/notepad",
-  "adapters/markdown", "adapters/notebook", "contracts", "model", "scripts/check-csv.mjs",
+  "adapters/markdown", "adapters/notebook", "model", "scripts/check-csv.mjs",
   "scripts/check-csv-calc.mjs", "scripts/check-mg3.mjs",
   "scripts/check-mg4.mjs", "scripts/check-mg4-markdown.mjs", "scripts/check-mg4-notebook.mjs",
   "scripts/check-mg5.mjs", "scripts/check-mg6.mjs",
