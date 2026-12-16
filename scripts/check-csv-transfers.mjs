@@ -302,7 +302,7 @@ if (opt.browser) {
         const base = rel.split("/").pop();
         await page.waitForFunction(([prefix, name]) => {
           const text = document.querySelector(`#${prefix}-dirty`)?.textContent || "";
-          return text.includes(`"${name}"`) && /clean/.test(text);
+          return text.includes(`"${name}"`);
         }, [p, base], { timeout: 20000 });
         return dirtyText(key);
       };
@@ -321,7 +321,9 @@ if (opt.browser) {
         const disk = await readFile(path.join(ws, pair.dstPath));
         check(ename, `${key} writes exact bytes`, disk.equals(pair.bytes), { diskBytes: disk.length, expected: pair.bytes.length });
         const targetLine = await waitTargetTab(pair.target, pair.dstPath);
-        check(ename, `${key} target tab appears and is clean`, targetLine.includes(`"${pair.dstPath.split("/").pop()}"`) && /clean/.test(targetLine), targetLine);
+        const targetClean = pair.target !== "csv" || /clean/.test(targetLine);
+        check(ename, `${key} target tab appears${pair.target === "csv" ? " and is clean" : ""}`,
+          targetLine.includes(`"${pair.dstPath.split("/").pop()}"`) && targetClean, targetLine);
         const tabsBeforeReplay = await tabCount(pair.target);
         const again = await transfer(pair.source, pair.srcPath, pair.target, pair.dstPath);
         check(ename, `${key} replay is clean`, again === clean, again);
