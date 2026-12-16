@@ -187,7 +187,7 @@ const nbEnvelope = (name, content) => Buffer.from(JSON.stringify({
 }, null, 2) + "\n", "utf8");
 const fixtures = {
   "src/table.csv": Buffer.from("name,value\nalpha,1\nbeta,2\n", "utf8"),
-  "src/envelope.csv": nbEnvelope("envelope.csv", "print('csv to notebook')"),
+  "src/envelope.csv": nbEnvelope("csv-to-nb.nb", "print('csv to notebook')"),
   "src/notes.txt": Buffer.from("a,b\ngamma,3\n", "utf8"),
   "src/doc.md": Buffer.from("a,b\ndelta,4\n", "utf8"),
   "src/demo.nb": nbEnvelope("demo.nb", "print('notebook to csv')"),
