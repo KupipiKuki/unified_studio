@@ -62,7 +62,7 @@ Fallback and rollback: if the adapter handshake times out or the adapter script 
 
 ## CSV workbench in the launcher (US-006)
 
-The shell's **CSV workbench** pane embeds the suite-owned CSV Studio page on the peer origin: enter a workspace-relative path, click **Attach workbench**, then **Open** (reads the path through the service into the workbench's own parser), **Save** (exports the raw table with the workbench's current delimiter, header, EOL, encoding, and BOM controls and writes it only after the service confirms), **Save As** (targets the path in the pane's box), and **New file (create-only)**. Calculated columns, filters, and sorts are view state: an untouched save of an opened file reproduces its bytes exactly. If the bridge cannot start, **Open standalone** links to the unchanged standalone page at `/csv.html`, which remains the rollback; CSV is neither a transfer source nor a transfer target, and the peer origin holds no session token and no file authority.
+The shell's **CSV workbench** pane embeds the suite-owned CSV Studio page on the peer origin: enter a workspace-relative path, click **Attach workbench**, then **Open** (reads the path through the service into the workbench's own parser), **Save** (exports the raw table with the workbench's current delimiter, header, EOL, encoding, and BOM controls and writes it only after the service confirms), **Save As** (targets the path in the pane's box), and **New file (create-only)**. Calculated columns, filters, and sorts are view state: an untouched save of an opened file reproduces its bytes exactly. If the bridge cannot start, **Open standalone** links to the unchanged standalone page at `/csv.html`, which remains the rollback; CSV is a transfer source and target alongside the three peer workbenches (transfers move saved bytes through the durable journal), and the peer origin holds no session token and no file authority. CSV execution and reopening the last workspace remain planned.
 
 ## Structured workbench in the launcher (US-007, source editing and persistence)
 
@@ -108,7 +108,7 @@ The AG0-to-MG7 migration is closed, and release 0.2.0 delivers CSV Studio and St
 
 | Item | Status | Owner | Next decision point |
 | --- | --- | --- | --- |
-| CSV Studio (US-006) | Delivered increments 1-3 (standalone and launcher); transfers, execution, and last-workspace reopening remain planned | Architect | Next increment or release gate |
+| CSV Studio (US-006) | Delivered increments 1-4 (standalone, launcher, and transfers); CSV execution and last-workspace reopening remain planned | Architect | Next increment or release gate |
 | Structured Studio (US-007) | Delivered increments 1-5 (standalone and launcher, source editing/persistence); tree edits, serializers, and transfers/execution remain planned | Architect | Next increment or release gate |
 | XS-01 (Notebook hosted Linux historical-ref workflow) | Open; peer-owned | Notebook Studio maintainers | Peer repository gate |
 | XS-02 (bidirectional HTML editor-mode mismatch) | Open; peer-owned | Notebook and Notepad Studio maintainers | Peer repository gate |

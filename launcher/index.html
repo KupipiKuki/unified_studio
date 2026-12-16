@@ -41,9 +41,9 @@
 <div id="sst-frame-host"></div>
 <p>This pane edits the source text of JSON, XML, and inert HTML documents and persists it through the suite service: edited source is written only after the service confirms, as exact UTF-8 bytes with the original BOM presence and CRLF/LF line endings preserved. HTML markup is never executed or rendered — edited markup stays inert data in the tree, source, and inspector views. The peer origin holds no session token and no file authority; if the bridge cannot start, the Open standalone link above goes to the unchanged standalone page at <code>/structured.html</code>, which remains the rollback.</p></section>
 <section><h2>Transfer documents (MG5)</h2>
-<label>From workbench <select id="tr-source"><option value="notepad">Notepad</option><option value="markdown">Markdown</option><option value="notebook">Notebook</option></select></label>
+<label>From workbench <select id="tr-source"><option value="notepad">Notepad</option><option value="markdown">Markdown</option><option value="notebook">Notebook</option><option value="csv">CSV</option></select></label>
 <label>Source path (workspace-relative) <input id="tr-src-path" placeholder="notes/seed.md" size="48"></label>
-<label>To workbench <select id="tr-target"><option value="markdown">Markdown</option><option value="notepad">Notepad</option><option value="notebook">Notebook</option></select></label>
+<label>To workbench <select id="tr-target"><option value="markdown">Markdown</option><option value="notepad">Notepad</option><option value="notebook">Notebook</option><option value="csv">CSV</option></select></label>
 <label>Target path (workspace-relative) <input id="tr-path" placeholder="imports/from-notepad.txt" size="48"></label>
 <button id="tr-run">Transfer</button>
 <p id="tr-status" role="status" aria-live="polite">No transfer has run yet.</p>
