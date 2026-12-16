@@ -364,7 +364,7 @@ if (opt.browser) {
       await standalone.locator("#st-format").selectOption("html");
       await standalone.locator("#st-file").setInputFiles({ name: "page.html", mimeType: "text/html", buffer: fixtures["page.html"] });
       await standalone.waitForFunction(() => { const x = window.structuredStudio.getState(); return x.loaded && x.format === "html"; }, null, { timeout: 15000 });
-      const inertHtml = '<!DOCTYPE html><script>window.pwned=1</script><img src="never-load">\n';
+      const inertHtml = '<!DOCTYPE html><html><body><script>window.pwned=1</script><img src="never-load"></body></html>\n';
       await standalone.locator("#st-edit").fill(inertHtml);
       await standalone.locator("#st-apply-edit").click();
       await standalone.waitForFunction((t) => { const x = window.structuredStudio.getState(); return x.source === t && x.dirty === true; }, inertHtml, { timeout: 15000 });

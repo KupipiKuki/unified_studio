@@ -43,12 +43,13 @@ Out of scope: tree edits, serializers/pretty-printers, format conversion, schema
 The editing increment legitimately changes `workbenches/structured/**`, `adapters/structured/structured-workbench-adapter.js`, `adapters/structured/workbench-derivation.json`, `launcher/app.js`, `launcher/index.html`, `scripts/package-mg3.mjs`, and `README.md`, and adds `scripts/check-structured-editing.mjs`. Four amendments to accepted batteries are recorded here:
 
 1. `scripts/check-structured-launcher.mjs`:
-   - `SLL-SELF-01`: add `scripts/check-structured-editing.mjs` to `AUTHORIZED`; remove `workbenches/structured` from `FROZEN` (the editing increment intentionally changes those files); keep every other frozen path.
+   - `SLL-SELF-01`: add `workbenches/structured/index.html`, `workbenches/structured/structured-ui.js`, `workbenches/structured/structured-core.js`, and `scripts/check-structured-editing.mjs` to `AUTHORIZED`; remove `workbenches/structured` from `FROZEN` (the editing increment intentionally changes those three files); keep every other frozen path.
    - `SLL-STATIC-01`: update from read-only to writable wiring (require `sst-new`/`sst-save`/`sst-save-as` ids once each; remove absence/read-only/`readOnly: true` requirements; require adapter save/new/save-as markers and the existing no-fetch/no-API/no-token checks; package six inputs unchanged).
    - `SLL-READONLY-01` becomes `SLL-NOWRITE-01`: opening a document and using the pane never writes the workspace and fires no download; the source view remains a non-editable `<pre>`; forged-save-refusal assertion is removed because the bridge is now intentionally writable; write controls are present and enabled. Its browser stage key becomes `nowrite`; other browser stages and rows keep their assertions.
 2. `scripts/check-structured-xml.mjs`: `STX-SELF-01` `integrationPaths` adds `scripts/check-structured-editing.mjs`; no behavioral row changes.
 3. `scripts/check-structured-html.mjs`: `STH-SELF-01` `allowed` adds `scripts/check-structured-editing.mjs`; no behavioral row changes.
-4. `scripts/check-structured.mjs` needs no amendment (its `ST-SELF-01` records file hashes without a hard-coded allowlist; required ids/`<pre id="st-source">` remain valid).
+4. `scripts/check-csv-launcher.mjs`: the accepted CSV launcher battery's `CSV-LAUNCH-01` `structuredPath` scope predicate adds `scripts/check-structured-editing.mjs` (the new suite-owned Structured battery postdates its base); no behavioral row changes.
+5. `scripts/check-structured.mjs` needs no amendment (its `ST-SELF-01` records file hashes without a hard-coded allowlist; required ids/`<pre id="st-source">` remain valid).
 
 No JSON/XML/HTML behavioral assertions or fixtures change. The new battery's `SEL-SELF-01` asserts the authorized set since `4f3c299` and the frozen paths.
 

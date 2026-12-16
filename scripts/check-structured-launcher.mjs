@@ -40,6 +40,9 @@ const AUTHORIZED = new Set([
   "launcher/app.js",
   "launcher/index.html",
   "scripts/package-mg3.mjs",
+  "workbenches/structured/index.html",
+  "workbenches/structured/structured-ui.js",
+  "workbenches/structured/structured-core.js",
   "scripts/check-structured-launcher.mjs",
   "scripts/check-structured-editing.mjs",
   "scripts/check-structured-xml.mjs",
@@ -169,14 +172,14 @@ await run("SLL-STATIC-01", "Shell, adapter, and package wiring for the editable 
     const count = (html.match(new RegExp(`id="${id}"`, "g")) || []).length;
     assert(count === 1, `shell id ${id} appears ${count} times`);
   }
-  assert(!/Structured workbench (read-only)/.test(html), "the Structured pane heading must not say read-only");
+  assert(!/Structured workbench \(read-only\)/.test(html), "the Structured pane heading must not say read-only");
   assert(/only after the service confirms/i.test(html), "the shell must state that edits are written only after the service confirms");
   assert(/never executed or rendered/i.test(html), "the shell must state that markup is never executed or rendered");
   for (const keep of ["wb-load", "md-load", "nb-load", "csv-load", "tr-run", "exec-run"]) {
     assert(html.includes(`id="${keep}"`), `existing shell id ${keep} is missing`);
   }
   const appJs = (await read("launcher/app.js")).toString();
-  assert(/app:s*"structured"/.test(appJs), "WORKBENCHES has no structured entry");
+  assert(/app:\s*"structured"/.test(appJs), "WORKBENCHES has no structured entry");
   for (const needle of ['"structured"', "/structured-workbench.html", "structured.html", "unified-studio-structured-workbench-v1", 'prefix: "sst"', 'stateKey: "format"']) {
     assert(appJs.includes(needle), `app.js is missing ${needle}`);
   }
