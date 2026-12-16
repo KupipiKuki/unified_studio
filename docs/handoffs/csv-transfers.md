@@ -88,4 +88,6 @@ Revert the phase branch to `63e1a13`: restore the three peer-only transfer optio
 
 **Deferred items.** CSV execution, reopening the last workspace, Structured transfers/execution, Structured tree edits/serializers, size caps, offline assets, distribution/licensing, installer/auto-update/telemetry, and Pyodide heap cap remain as recorded in the roadmap/release record. The 0.2.0 release record remains a snapshot and will be advanced at the next release gate.
 
+**Post-merge verification.** The phase branch merged fast-forward onto `phase/post-mg7-remediation` at gate commit `ec37c18`. The Architect battery at that merged head (tree `3a1a0681`) passed 15 pass / 0 fail / 0 blocked / 0 unrun, report SHA-256 `4b067f02ed3700b7c63ee785ef10afc55964aaf33f9ebdb24d6efcb76a66b5f6` (`C:\Users\jmc53\AppData\Local\Temp\opencode\csv-transfers-post-merge\csv-transfers-report.json`), and the worktree remained clean.
+
 **Rollback.** Revert the phase branch to `63e1a13`: restore the three-peer-only transfer selects/language map and README/architecture wording, revert the two additive `App`/journal allowlist csv entries, remove the new handoff/battery, and revert the six recorded scope/regression battery amendments. `git diff --name-only 63e1a13..HEAD` lists only the authorized paths plus this handoff; `CT-SELF-01` asserts it on every run.
