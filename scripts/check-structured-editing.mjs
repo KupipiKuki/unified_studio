@@ -45,6 +45,7 @@ const AUTHORIZED = new Set([
   "scripts/package-mg3.mjs",
   "scripts/check-structured-editing.mjs",
   "scripts/check-structured-launcher.mjs",
+  "scripts/check-csv-launcher.mjs",
   "scripts/check-structured-xml.mjs",
   "scripts/check-structured-html.mjs",
   "README.md",
@@ -540,7 +541,7 @@ if (opt.browser) {
       const originalXml = fixtures["data.xml"].toString("utf8");
       await frame().locator("#st-edit").fill('<r><c></r>\n');
       await frame().locator("#st-apply-edit").click();
-      await waitStatusExact("Edit failed; the previous document is unchanged.");
+      await frame().waitForFunction(() => document.querySelector("#st-status")?.textContent === "Edit failed; the previous document is unchanged.", null, { timeout: 15000 });
       const invalidState = await frameState();
       const invalidErr = await frame().locator("#st-error").textContent();
       const invalidSourceView = await frame().locator("#st-source").evaluate((el) => el.textContent);
