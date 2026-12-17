@@ -205,6 +205,8 @@ await run("SX-CORE-01", "Pure XML source-splice core operations, exact byte pres
   expectFail(c.xmlRemoveNode(`<r><leaf/></r>`, "$/r"), "remove root element rejected", "The root element cannot be removed.");
   expectFail(c.xmlRemoveNode(`<r/>`, "$"), "remove document root rejected", "The document root cannot be removed.");
   expectFail(c.xmlRemoveNode(`<r><wrap><leaf/></wrap></r>`, "$/r/wrap"), "remove element with child rejected", "Only elements without children can be removed.");
+  expectFail(c.xmlRemoveNode(`<r><p>text</p></r>`, "$/r/p"), "remove element with text child rejected", "Only elements without children can be removed.");
+  expectFail(c.xmlRemoveNode(`<r><p><!--c--></p></r>`, "$/r/p"), "remove element with comment child rejected", "Only elements without children can be removed.");
   expectFail(c.xmlRemoveNode(attrDoc, "$/r/@a"), "remove attribute through removeXmlNode rejected", "Attributes are removed with xmlRemoveAttribute.");
   expectFail(c.xmlRemoveNode(`<?xml version="1.0"?><r/>`, "$/declaration()"), "remove declaration rejected", "Only elements without children, text, CDATA, comments, and processing instructions can be removed.");
   expectFail(c.xmlRemoveNode(`<!DOCTYPE r><r/>`, "$/doctype()"), "remove doctype rejected", "Only elements without children, text, CDATA, comments, and processing instructions can be removed.");
