@@ -1,15 +1,18 @@
-# Unified Studio release record - 0.2.0
+# Unified Studio release record - 0.3.0
 
-This is the release record for Unified Studio `0.2.0` (2026-12-16), superseding the
-MG7 0.1.0 release record while retaining its evidence. It records the documented,
-verifiable, upgradeable, and reversible private setup at version `0.2.0` with the
-post-MG7 product gates accepted: CSV Studio (US-006) increments 1-3 and Structured
-Studio (US-007) increments 1-5. Binding handoffs: [MG7](handoffs/mg7.md),
-[post-MG7 remediation](handoffs/post-mg7-remediation.md), and the
-[0.2.0 release gate](handoffs/release-0.2.0.md).
+This is the release record for Unified Studio `0.3.0` (2026-12-17), superseding the
+MG7 0.1.0 and 0.2.0 release records while retaining their evidence. It records the
+documented, verifiable, upgradeable, and reversible private setup at version `0.3.0`
+with the post-0.2.0 product gates accepted: CSV Studio (US-006) increments 4-5
+(transfers, opt-in last-workspace reopening, and closing CSV execution as data-only)
+and Structured Studio (US-007) increments 6-10 (transfers, JSON/XML/HTML tree edits,
+and canonical serializers/pretty-printers). Binding handoffs: [MG7](handoffs/mg7.md),
+[post-MG7 remediation](handoffs/post-mg7-remediation.md),
+[0.2.0 release gate](handoffs/release-0.2.0.md), and the
+[0.3.0 release gate](handoffs/release-0.3.0.md).
 
-**Version:** `0.2.0` (recorded in [VERSION](../VERSION), carried into every package's
-`release-manifest.json` and the package README banner, and tagged `v0.2.0` on the
+**Version:** `0.3.0` (recorded in [VERSION](../VERSION), carried into every package's
+`release-manifest.json` and the package README banner, and tagged `v0.3.0` on the
 verified release candidate).
 
 ## Release form
@@ -79,7 +82,7 @@ node scripts/package-mg3.mjs C:\new\output\directory
 
 The build copies the allowlisted suite runtime files, writes the package README banner,
 and generates `release-manifest.json` (see [Release manifest](#release-manifest-fields)
-below). For 0.2.0 the package contains 30 allowlisted runtime files (launcher/shell,
+below). For 0.3.0 the package contains 30 allowlisted runtime files (launcher/shell,
 contracts, the three pinned-peer adapter triples, seven CSV Studio assets, and six
 Structured Studio assets), the generated `README.md`, and `release-manifest.json` -
 32 package entries in total (31 hashed files plus the manifest). Two builds from the same revision produce byte-identical manifests and file
@@ -100,16 +103,24 @@ for the tracked package inputs.
 From the package directory:
 
 ```powershell
-node launcher/main.ts --peer-root C:\Git [--workspace C:\path\to\approved-directory] [--close-on-stdin-end]
+node launcher/main.ts --peer-root C:\Git [--workspace C:\path\to\approved-directory [--remember-workspace] | --reopen-last-workspace] [--close-on-stdin-end]
 ```
 
 - `--peer-root` is required and must be the absolute directory holding the three pinned
   peer checkouts verified above.
 - **Workspace authority is absent unless an existing ordinary directory is explicitly
-  supplied with `--workspace`.** Without it the shell runs with an `unapproved` workspace
-  and every read/save/transfer request is denied before touching the filesystem. The
-  workspace is the only location the suite ever writes; the journal lives inside it at
-  `.studio-state/transfers/` and is reserved (read/save/transfer refuse that prefix).
+  supplied with `--workspace`, or explicitly reopened with `--reopen-last-workspace` from
+  a user-scoped remembered-workspace pointer written by
+  `--workspace ... --remember-workspace`.** Without explicit approval the shell runs
+  with an `unapproved` workspace and every read/save/transfer request is denied before
+  touching the filesystem. `--remember-workspace` writes only the user-scoped pointer
+  outside the workspace; `--reopen-last-workspace` re-approves only that recorded
+  directory after validating its record and directory identity and fails closed on
+  missing, malformed, stale, or changed records. A remembered pointer never grants
+  authority without `--reopen-last-workspace`; plain `--workspace` launches neither read
+  nor write it. The workspace is the only location the suite ever writes; the journal
+  lives inside it at `.studio-state/transfers/` and is reserved (read/save/transfer refuse
+  that prefix).
 - Readiness on stdout is one JSON line containing `origin` and `peerOrigin`; open
   `origin` in a browser. Peer links open the pinned standalone pages on the separate
   loopback `peerOrigin`; execution uses a third loopback origin serving only the two
@@ -137,8 +148,8 @@ The three standalone pages and the workbench frames they provide are **not unifo
 | Notepad workbench **editor** | **Not ready**: CodeMirror and fonts are loaded from CDNs, so the editor does not initialize with the network blocked. |
 | Notebook workbench **editor** | **Not ready**: CodeMirror, fonts, and the app's other CDN assets do not load. |
 | Notebook execution | Requires the pinned Pyodide CDN; fails honestly offline. |
-| CSV workbench in the launcher | Suite-owned assets served locally; the CSV workbench makes no network requests (accepted battery static and browser checks). Not part of the 2026-12-13 fresh-profile peer measurement. |
-| Structured workbench in the launcher | Suite-owned assets served locally; inspection, source editing, Save/Save As/New, and inert HTML make no network requests (accepted battery static and browser checks). Not part of the 2026-12-13 fresh-profile peer measurement. |
+| CSV workbench in the launcher | Suite-owned assets served locally; inspection, filtering, calculations, charts, raw export, Save/Save As/New, transfers, and opt-in last-workspace pointer operations make no network requests (accepted battery static and browser checks). Not part of the 2026-12-13 fresh-profile peer measurement. |
+| Structured workbench in the launcher | Suite-owned assets served locally; inspection, source editing, Save/Save As/New, transfers, JSON/XML/HTML tree edits, canonical serializers/pretty-printers, and inert HTML make no network requests (accepted battery static and browser checks). Not part of the 2026-12-13 fresh-profile peer measurement. |
 
 The suite does not bundle those CDN assets. A network-restricted deployment should be
 treated as an unsupported mode for the Notepad, Markdown, and Notebook editors until a
@@ -222,43 +233,65 @@ Manual procedure (the release route this rehearsal proves):
 - Workspace writes are capped (32 MiB files, 2 MiB JSON requests); the service trusts the
   local filesystem namespace and is not a hostile-filesystem or same-user TOCTOU barrier
   (see the [MG3 handoff](handoffs/mg3.md)). Keep ordinary backups for valuable data.
-- **CSV Studio (US-006):** raw-text inspection, filtering, stable sort, exact-decimal
-  summaries, calculated columns, bar/line charts, and explicit raw export are delivered
-  and launcher-integrated; CSV transfers, CSV execution, and reopening the last
-  workspace remain planned, and CSV is neither a transfer source nor a transfer target.
+- **CSV Studio (US-006):** raw-text inspection, filtering, stable sorting, exact-decimal
+  summaries, calculated columns, bar/line charts, explicit raw export, shared
+  open/save/save-as persistence, transfers as a source and target, opt-in last-workspace
+  reopening, and the closed data-only execution decision (CSV execution is not offered;
+  Notebook remains the only execution host) are delivered. A remembered workspace
+  pointer lives outside the workspace and grants no authority without
+  `--reopen-last-workspace`.
 - **Structured Studio (US-007):** read-only JSON/XML/inert HTML inspection, launcher
-  integration, and source-text editing/persistence (Open/Save/Save As/New with exact
-  UTF-8 source bytes, original BOM presence, and CRLF/LF line endings) are delivered;
-  tree edits, serializers/pretty-printers, format conversion, schema validation, DTD or
-  entity expansion, Structured transfers/execution, and per-workbench streaming size
-  caps remain out of scope. Known low edge notes: applying an edit that inserts a literal
-  U+FEFF at the start of an already-BOM'd document can serialize both BOM byte sequences;
-  a failed adapter `new` leaves the prior path/create-only state so a later Save fails
-  closed on conflict.
+  integration, source-text editing/persistence (Open/Save/Save As/New with exact UTF-8
+  source bytes, original BOM presence, and CRLF/LF line endings), transfers as a source
+  and target, JSON/XML/HTML source-splice tree edits, and explicit canonical
+  JSON/XML/HTML serializers/pretty-printers (output adopted as a dirty unsaved source
+  edit; canonical normalization, not a lossless round-trip) are delivered; HTML remains
+  inert and is never rendered or executed. Format conversion, schema validation, DTD or
+  entity expansion, structured execution, HTML rendering/preview, and per-workbench
+  streaming size caps remain out of scope. Known low edge notes: applying an edit that
+  inserts a literal U+FEFF at the start of an already-BOM'd document can serialize both
+  BOM byte sequences; a failed adapter `new` leaves the prior path/create-only state so
+  a later Save fails closed on conflict.
 
-## Delivered workbenches (0.2.0)
+## Delivered workbenches (0.3.0)
 
-CSV Studio (US-006) and Structured Studio (US-007) are **delivered** in 0.2.0 as
+CSV Studio (US-006) and Structured Studio (US-007) are **delivered** in 0.3.0 as
 suite-owned workbenches integrated into the launcher, with their standalone pages as the
 rollback paths.
 
-- **CSV Studio (US-006):** increments 1-3 accepted 2026-12-13 and 2026-12-14:
-  standalone raw-text inspection, filtering, stable sorting, exact-decimal summaries,
-  calculated columns, bar/line charts, and explicit all/visible raw export
+- **CSV Studio (US-006):** increments 1-5 accepted 2026-12-13, 2026-12-14, and
+  2026-12-16: standalone raw-text inspection, filtering, stable sorting, exact-decimal
+  summaries, calculated columns, bar/line charts, and explicit all/visible raw export
   ([increment 1](handoffs/csv-data-foundation.md#gate-evidence),
   [increment 2](handoffs/csv-calculations-charts.md#gate-evidence),
   [increment 3](handoffs/csv-launcher-integration.md#gate-evidence)); launcher-integrated
-  with shared open/save/save-as persistence and create-only New. Transfers, CSV execution,
-  and last-workspace reopening remain planned.
-- **Structured Studio (US-007):** increments 1-5 accepted 2026-12-14 and 2026-12-15:
-  read-only JSON, XML, and inert HTML inspection, launcher integration, and source-text
-  editing with exact-byte persistence
+  with shared open/save/save-as persistence and create-only New; transfers as a source
+  and target through the durable MG5 Transfer pane
+  ([increment 4](handoffs/csv-transfers.md#gate-evidence)); and the closed data-only CSV
+  execution decision (CSV execution is not offered; Notebook remains the only execution
+  host) plus opt-in last-workspace reopening through a user-scoped pointer
+  ([increment 5](handoffs/csv-last-workspace.md#gate-evidence)).
+- **Structured Studio (US-007):** increments 1-10 accepted 2026-12-14, 2026-12-15,
+  2026-12-16, and 2026-12-17: read-only JSON, XML, and inert HTML inspection sharing the
+  tree, verbatim source, typed inspector, and filterable variables views
   ([increment 1](handoffs/structured-json-inspection.md#gate-evidence),
   [increment 2](handoffs/structured-xml-inspection.md#gate-evidence),
-  [increment 3](handoffs/structured-html-inspection.md#gate-evidence),
-  [increment 4](handoffs/structured-launcher-integration.md#gate-evidence),
-  [increment 5](handoffs/structured-editing.md#gate-evidence)). Tree edits, serializers,
-  and Structured transfers/execution remain planned.
+  [increment 3](handoffs/structured-html-inspection.md#gate-evidence)), launcher
+  integration ([increment 4](handoffs/structured-launcher-integration.md#gate-evidence)),
+  source-text editing with exact-byte persistence
+  ([increment 5](handoffs/structured-editing.md#gate-evidence)), transfers as a source
+  and target ([increment 6](handoffs/structured-transfers.md#gate-evidence)),
+  JSON-only tree editing through lossless source splices
+  ([increment 7](handoffs/structured-json-tree-edit.md#gate-evidence)), XML-only tree
+  editing through lossless source splices
+  ([increment 8](handoffs/structured-xml-tree-edit.md#gate-evidence)), HTML-only tree
+  editing through inert lossless source splices
+  ([increment 9](handoffs/structured-html-tree-edit.md#gate-evidence)), and explicit
+  canonical JSON/XML/HTML serializers and pretty-printers (canonical normalization, not
+  a lossless round-trip; dirty unsaved source output)
+  ([increment 10](handoffs/structured-serializers.md#gate-evidence)). Structured
+  execution remains planned; HTML is never rendered or executed and no HTML rendering or
+  preview is offered.
 
 ## Verification hosts and where reports live
 
@@ -286,7 +319,7 @@ Windows and WSL2 are the supported verification hosts, with Chromium and Firefox
 | Field | Content |
 | --- | --- |
 | `kind`, `schemaVersion` | `unified-studio-release-manifest`, `1` |
-| `version` | The checkout's `VERSION` (`0.2.0` for this release) |
+| `version` | The checkout's `VERSION` (`0.3.0` for this release) |
 | `node` | Node version used at build time |
 | `suite.revision`, `suite.tree` | The suite checkout's `git rev-parse HEAD` / `HEAD^{tree}` |
 | `inputsVerifiedAgainst` | The build checkout's `git rev-parse HEAD`; records that every allowlisted input was compared byte-for-byte against that same commit before packaging |
@@ -297,6 +330,13 @@ Determinism: two builds from the same revision produce identical manifest bytes 
 identical file hashes.
 
 ## Verification history
+
+0.3.0 release gate (2026-12-17): [docs/handoffs/release-0.3.0.md](handoffs/release-0.3.0.md#gate-evidence)
+records VERSION `0.3.0`, the annotated `v0.3.0` tag on the verified candidate, two
+deterministic package builds with the 0.3.0 release manifest bound to the suite revision
+and tree, the release rehearsal (install/rollback/upgrade), the amended MG7 and
+post-MG7 remediation regression batteries at the 0.3.0 version, and the delivered
+post-0.2.0 increments (CSV increments 4-5 and Structured increments 6-10).
 
 0.2.0 release gate (2026-12-16): [docs/handoffs/release-0.2.0.md](handoffs/release-0.2.0.md#gate-evidence)
 records VERSION `0.2.0`, the annotated `v0.2.0` tag on the verified candidate, two

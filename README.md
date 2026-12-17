@@ -10,7 +10,7 @@ Unified Studio is the integration project for five local-first workbenches. It o
 | CSV Studio (US-006, delivered) | Delimited-file inspection, filtering, sorting, calculations, charts, and raw export; launcher-integrated with shared open/save/save-as |
 | Structured Studio (US-007, delivered) | Source-linked tree and variable inspection for JSON, XML, and inert HTML, launcher-integrated, with source-text editing and exact-byte persistence |
 
-CSV Studio (US-006) and Structured Studio (US-007) are **delivered** in 0.2.0; see the [0.2.0 release record](docs/release.md) and the [workbenches handoff](docs/handoffs/workbenches.md) for the accepted increments and remaining planned work.
+CSV Studio (US-006) and Structured Studio (US-007) are **delivered** in 0.3.0; see the [0.3.0 release record](docs/release.md) and the [workbenches handoff](docs/handoffs/workbenches.md) for the accepted increments and remaining planned work.
 
 AG0 selected a browser workbench shell with a Node.js/TypeScript loopback service. The [approved architecture decision](docs/adr/ag0-architecture.md) records the prototype comparison and release limits.
 
@@ -100,11 +100,11 @@ Rollback: the exec origin, the Run control, and the fragment handshake are purel
 
 ## Release and rollback
 
-The `0.2.0` release (tagged `v0.2.0` on the verified release candidate) is a documented private setup: [docs/release.md](docs/release.md) records the prerequisites, peer acquisition at the pinned commits, the license/notice position (private suite, GPLv3 peers, no peer or CDN bytes distributed), the upgrade/rollback route, and the limitations. The packer verifies every allowlisted input against its committed blob at `HEAD` before it creates the package, so a CRLF checkout or an index-masked edit is rejected with the exact path, byte lengths, and SHA-256 values. Verify the supplied peer root against the three recorded pins before launch with `node scripts/verify-pins.mjs --peer-root C:\Git` (fails closed with the exact mismatch), and rehearse install, rollback, and upgrade with `node scripts/release-rehearse.mjs`. `node scripts/package-mg3.mjs <new-absolute-directory>` emits the allowlisted package plus `release-manifest.json` with the suite revision and tree, `inputsVerifiedAgainst`, the three peer pins, the Node version, and the SHA-256 of every packaged file.
+The `0.3.0` release (tagged `v0.3.0` on the verified release candidate) is a documented private setup: [docs/release.md](docs/release.md) records the prerequisites, peer acquisition at the pinned commits, the license/notice position (private suite, GPLv3 peers, no peer or CDN bytes distributed), the upgrade/rollback route, and the limitations. The packer verifies every allowlisted input against its committed blob at `HEAD` before it creates the package, so a CRLF checkout or an index-masked edit is rejected with the exact path, byte lengths, and SHA-256 values. Verify the supplied peer root against the three recorded pins before launch with `node scripts/verify-pins.mjs --peer-root C:\Git` (fails closed with the exact mismatch), and rehearse install, rollback, and upgrade with `node scripts/release-rehearse.mjs`. `node scripts/package-mg3.mjs <new-absolute-directory>` emits the allowlisted package plus `release-manifest.json` with the suite revision and tree, `inputsVerifiedAgainst`, the three peer pins, the Node version, and the SHA-256 of every packaged file.
 
 ## Roadmap, ownership, and open items
 
-The AG0-to-MG7 migration is closed, and release 0.2.0 delivers CSV Studio and Structured Studio on that private-setup foundation. The remaining items are owned and are **not** delivered by this release:
+The AG0-to-MG7 migration is closed, and release 0.3.0 delivers CSV Studio and Structured Studio on that private-setup foundation. The remaining items are owned and are **not** delivered by this release:
 
 | Item | Status | Owner | Next decision point |
 | --- | --- | --- | --- |

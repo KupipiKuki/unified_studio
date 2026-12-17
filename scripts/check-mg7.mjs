@@ -28,7 +28,7 @@ const peerRoot = path.resolve(opt["peer-root"]);
 const sha = b => createHash("sha256").update(b).digest("hex");
 const git = (args, cwd = root) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 const BATTERY = "scripts/check-mg7.mjs";
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 const PACKAGED = [
   "launcher/main.ts", "launcher/transfer.ts",
   "launcher/exec.ts", "launcher/exec.html",
@@ -315,7 +315,7 @@ await run("MG7-REH-01", "Upgrade and rollback rehearsal preserves workspace, jou
 // ---------------------------------------------------------------- licenses
 await run("MG7-LIC-01", "Licenses and notices are recorded and no peer bytes are distributed", "US-008", async () => {
   const doc = (await file("docs/release.md")).toString();
-  for (const needle of ["0.2.0", "GPL", "not distributed", "private"]) {
+  for (const needle of ["0.3.0", "GPL", "not distributed", "private"]) {
     if (!doc.toLowerCase().includes(needle.toLowerCase())) throw Error(`release doc missing ${JSON.stringify(needle)}`);
   }
   const licenses = {};
