@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { constants as fsConstants, promises as fs, type BigIntStats } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseContract, ContractValidationError } from "../contracts/v1/index.ts";
@@ -21,9 +22,9 @@ const PINS = [
   { id: "notepad", repo: "notepad_studio", commit: "f9e0dedc13b3902e617e8df8307acccbfcc91a49", blob: "3d4bda0f04634bf5feffa1876316a9f0e1084018", source: "scripts/notepad-studio.html" },
   { id: "markdown", repo: "markdown_studio", commit: "cc35dcf872af4d696f65c2b342e33a9cd6dedd4f", blob: "567402aac4d087dd1695309fd2a561c8d033de9d", source: "scripts/markdown-studio.html" },
 ];
-const USAGE = "Usage: node launcher/main.ts --peer-root <absolute-directory> [--workspace <absolute-existing-directory>] [--close-on-stdin-end]\n       node launcher/main.ts --help";
+const USAGE = "Usage: node launcher/main.ts --peer-root <absolute-directory> [--workspace <absolute-existing-directory> [--remember-workspace] | --reopen-last-workspace] [--close-on-stdin-end]\n       node launcher/main.ts --help";
 type ErrorCode = "invalid-contract" | "unsupported-version" | "workspace-denied" | "not-found" | "conflict" | "save-failed" | "internal";
-type Options = { peerRoot: string; workspace?: string; closeOnStdinEnd: boolean };
+type Options = { peerRoot: string; workspace?: string; closeOnStdinEnd: boolean; rememberWorkspace: boolean; reopenLastWorkspace: boolean };
 type WorkspaceIdentity = { dev: bigint; ino: bigint };
 type FileIdentity = { dev: bigint; ino: bigint; nlink: bigint; size: bigint };
 
@@ -42,9 +43,13 @@ function parseArgs(argv: string[]): Options | null {
   if (argv.length === 1 && argv[0] === "--help") return null;
   const values = new Map<string, string>();
   let closeOnStdinEnd = false;
+  let rememberWorkspace = false;
+  let reopenLastWorkspace = false;
   for (let i = 0; i < argv.length;) {
     const key = argv[i++];
     if (key === "--close-on-stdin-end" && !closeOnStdinEnd) { closeOnStdinEnd = true; continue; }
+    if (key === "--remember-workspace" && !rememberWorkspace) { rememberWorkspace = true; continue; }
+    if (key === "--reopen-last-workspace" && !reopenLastWorkspace) { reopenLastWorkspace = true; continue; }
     if (!["--peer-root", "--workspace"].includes(key) || !argv[i] || values.has(key)) throw new Error(USAGE);
     const value = argv[i++];
     values.set(key, value);
@@ -52,11 +57,112 @@ function parseArgs(argv: string[]): Options | null {
   const peerRoot = values.get("--peer-root");
   const workspace = values.get("--workspace");
   if (!peerRoot || !path.isAbsolute(peerRoot) || (workspace && !path.isAbsolute(workspace))) throw new Error(USAGE);
-  return { peerRoot, ...(workspace ? { workspace } : {}), closeOnStdinEnd };
+  if (rememberWorkspace && !workspace) throw new Error(USAGE);
+  if (reopenLastWorkspace && (workspace || rememberWorkspace)) throw new Error(USAGE);
+  return { peerRoot, ...(workspace ? { workspace } : {}), closeOnStdinEnd, rememberWorkspace, reopenLastWorkspace };
 }
 
 function errorRecord(code: ErrorCode, message: string) {
   return { schemaVersion: 1, kind: "error", code, message, retryable: false };
+}
+
+// US-006 increment 5: opt-in last-workspace reopening. The pointer lives in a
+// user-scoped state directory outside any workspace and is only written by
+// --remember-workspace and only read by --reopen-last-workspace; plain
+// --workspace and no-workspace launches never touch it.
+const LAST_WORKSPACE_FILE = "last-workspace.json";
+const MAX_POINTER_BYTES = 4096;
+const POINTER_INVALID = "The remembered workspace record is invalid.";
+
+class PointerError extends Error {}
+
+function launcherStateDirectory(): string {
+  const override = process.env.STUDIO_LAUNCHER_STATE_DIR;
+  if (override !== undefined) {
+    if (!path.isAbsolute(override)) throw new Error("The launcher state directory override must be an absolute path.");
+    return path.resolve(override);
+  }
+  if (process.platform === "win32") {
+    return path.join(process.env.LOCALAPPDATA || path.join(homedir(), "AppData", "Local"), "UnifiedStudio", "launcher-state");
+  }
+  const xdg = process.env.XDG_STATE_HOME;
+  const base = xdg && path.isAbsolute(xdg) ? xdg : path.join(homedir(), ".local", "state");
+  return path.join(base, "unified-studio", "launcher-state");
+}
+
+async function rememberWorkspace(directory: string, workspaceIdentity: WorkspaceIdentity): Promise<void> {
+  const stateDir = launcherStateDirectory();
+  const pointer = path.join(stateDir, LAST_WORKSPACE_FILE);
+  const record = {
+    schemaVersion: 1,
+    workspace: directory,
+    dev: workspaceIdentity.dev.toString(),
+    ino: workspaceIdentity.ino.toString(),
+  };
+  const bytes = Buffer.from(JSON.stringify(record, null, 2) + "\n", "utf8");
+  let temp: string | undefined;
+  try {
+    await fs.mkdir(stateDir, { recursive: true, mode: 0o700 });
+    const stats = await fs.lstat(stateDir, { bigint: true });
+    if (stats.isSymbolicLink() || !stats.isDirectory()) {
+      throw new PointerError("The launcher state directory is not an ordinary local directory.");
+    }
+    temp = path.join(stateDir, `.last-workspace-${randomBytes(16).toString("hex")}.tmp`);
+    const handle = await fs.open(temp, "wx", 0o600);
+    try { await handle.writeFile(bytes); await handle.sync(); }
+    finally { await handle.close(); }
+    await fs.rename(temp, pointer);
+  } catch (error) {
+    if (temp) await fs.unlink(temp).catch(() => undefined);
+    if (error instanceof PointerError) throw new Error(error.message);
+    throw new Error("The last workspace could not be remembered.");
+  }
+}
+
+async function readRememberedWorkspace(): Promise<{ workspace: string; identity: WorkspaceIdentity }> {
+  const pointer = path.join(launcherStateDirectory(), LAST_WORKSPACE_FILE);
+  let handle;
+  try {
+    try {
+      handle = await fs.open(pointer, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new PointerError("No remembered workspace is available.");
+      throw new PointerError(POINTER_INVALID);
+    }
+    try {
+      const stats = await handle.stat({ bigint: true });
+      if (!stats.isFile() || stats.nlink !== 1n || stats.size > BigInt(MAX_POINTER_BYTES)) throw new PointerError(POINTER_INVALID);
+      const size = Number(stats.size);
+      const chunks: Buffer[] = [];
+      let consumed = 0;
+      while (consumed < size) {
+        const chunk = Buffer.allocUnsafe(size - consumed);
+        const { bytesRead } = await handle.read(chunk, 0, chunk.length, consumed);
+        if (bytesRead === 0) throw new PointerError(POINTER_INVALID);
+        chunks.push(chunk.subarray(0, bytesRead));
+        consumed += bytesRead;
+      }
+      let record: Record<string, unknown>;
+      try {
+        const text = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks, consumed));
+        const parsed = JSON.parse(text);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
+        record = parsed as Record<string, unknown>;
+      } catch { throw new PointerError(POINTER_INVALID); }
+      if (Object.keys(record).sort().join(",") !== "dev,ino,schemaVersion,workspace") throw new PointerError(POINTER_INVALID);
+      if (record.schemaVersion !== 1) throw new PointerError(POINTER_INVALID);
+      const workspace = record.workspace;
+      if (typeof workspace !== "string" || !path.isAbsolute(workspace) || path.resolve(workspace) !== workspace) {
+        throw new PointerError(POINTER_INVALID);
+      }
+      const decimal = (value: unknown): boolean => typeof value === "string" && /^(0|[1-9][0-9]*)$/.test(value);
+      if (!decimal(record.dev) || !decimal(record.ino)) throw new PointerError(POINTER_INVALID);
+      return { workspace, identity: { dev: BigInt(record.dev as string), ino: BigInt(record.ino as string) } };
+    } finally { await handle.close(); }
+  } catch (error) {
+    if (error instanceof PointerError) throw new Error(error.message);
+    throw new Error(POINTER_INVALID);
+  }
 }
 
 function send(
@@ -447,11 +553,23 @@ async function main(): Promise<void> {
   await addStructuredWorkbench(peers);
   let workspaceRoot: string | undefined;
   let workspaceIdentity: WorkspaceIdentity | undefined;
-  if (options.workspace) {
+  if (options.reopenLastWorkspace) {
+    const remembered = await readRememberedWorkspace();
+    let current: WorkspaceIdentity;
+    try {
+      current = await getDirectoryIdentity(remembered.workspace);
+    } catch { throw new Error("The remembered workspace is unavailable."); }
+    if (!sameIdentity(current, remembered.identity)) throw new Error("The remembered workspace identity changed.");
+    workspaceRoot = remembered.workspace;
+    workspaceIdentity = current;
+  } else if (options.workspace) {
     try {
       workspaceRoot = path.resolve(options.workspace);
       workspaceIdentity = await getDirectoryIdentity(workspaceRoot);
     } catch (error) { throw filesystemError(error, "workspace"); }
+  }
+  if (options.rememberWorkspace && workspaceRoot && workspaceIdentity) {
+    await rememberWorkspace(workspaceRoot, workspaceIdentity);
   }
 
   const sessionToken = randomBytes(32).toString("hex");
