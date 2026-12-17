@@ -32,14 +32,19 @@ const peerRoot = path.resolve(opt["peer-root"]);
 const BASE = "544feb44ce996aa936cc2ebe0aca19915886c648";
 const AUTHORIZED = new Set([
   "launcher/app.js", "launcher/index.html", "launcher/transfer.ts", "contracts/v1/index.ts", "README.md", "docs/architecture.md",
-  "docs/handoffs/structured-transfers.md", "scripts/check-structured-transfers.mjs",
+  "docs/handoffs/structured-transfers.md", "docs/handoffs/structured-json-tree-edit.md",
+  "scripts/check-structured-transfers.mjs", "scripts/check-structured-tree-edit.mjs",
+  "workbenches/structured/index.html", "workbenches/structured/structured-ui.js", "workbenches/structured/structured-core.js",
+  "adapters/structured/workbench-derivation.json",
   "scripts/check-structured-launcher.mjs", "scripts/check-structured-editing.mjs",
   "scripts/check-structured-xml.mjs", "scripts/check-structured-html.mjs",
   "scripts/check-csv-launcher.mjs", "scripts/check-csv-transfers.mjs", "scripts/check-release-0.2.0.mjs",
 ]);
 const FROZEN = [
   "launcher/main.ts", "launcher/exec.ts", "launcher/exec.html", "launcher/exec.js",
-  "adapters", "workbenches", "model", "scripts/fixtures",
+  "adapters/csv", "adapters/notepad", "adapters/markdown", "adapters/notebook",
+  "adapters/structured/structured-workbench-adapter.js", "adapters/structured/derive.mjs",
+  "workbenches/csv", "model", "scripts/fixtures",
   "scripts/package-mg3.mjs", "scripts/verify-pins.mjs", "scripts/release-rehearse.mjs",
   "scripts/check-structured.mjs", "scripts/check-csv.mjs", "scripts/check-csv-calc.mjs",
   "scripts/check-mg3.mjs", "scripts/check-mg4.mjs", "scripts/check-mg4-markdown.mjs",
