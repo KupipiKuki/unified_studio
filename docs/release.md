@@ -265,8 +265,8 @@ rollback paths.
   ([increment 1](handoffs/csv-data-foundation.md#gate-evidence),
   [increment 2](handoffs/csv-calculations-charts.md#gate-evidence),
   [increment 3](handoffs/csv-launcher-integration.md#gate-evidence)); launcher-integrated
-  with shared open/save/save-as persistence and create-only New; transfers as a source
-  and target through the durable MG5 Transfer pane
+  with shared open/save/save-as persistence and create-only New; CSV transfers as a
+  source and target through the durable MG5 Transfer pane
   ([increment 4](handoffs/csv-transfers.md#gate-evidence)); and the closed data-only CSV
   execution decision (CSV execution is not offered; Notebook remains the only execution
   host) plus opt-in last-workspace reopening through a user-scoped pointer
@@ -287,8 +287,8 @@ rollback paths.
   ([increment 8](handoffs/structured-xml-tree-edit.md#gate-evidence)), HTML-only tree
   editing through inert lossless source splices
   ([increment 9](handoffs/structured-html-tree-edit.md#gate-evidence)), and explicit
-  canonical JSON/XML/HTML serializers and pretty-printers (canonical normalization, not
-  a lossless round-trip; dirty unsaved source output)
+  canonical serializers and pretty-printers for JSON, XML, and HTML (canonical
+  normalization, not a lossless round-trip; dirty unsaved source output)
   ([increment 10](handoffs/structured-serializers.md#gate-evidence)). Structured
   execution remains planned; HTML is never rendered or executed and no HTML rendering or
   preview is offered.

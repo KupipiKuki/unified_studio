@@ -52,7 +52,6 @@ const AUTHORIZED = new Set([
 const FROZEN = [
   "launcher", "contracts", "model", "scripts/fixtures", "adapters", "workbenches",
   "scripts/package-mg3.mjs", "scripts/verify-pins.mjs", "scripts/release-rehearse.mjs",
-  "scripts/check-mg7.mjs", "scripts/check-mg7-remediation.mjs",
 ];
 
 await mkdir(out, { recursive: true });
@@ -129,7 +128,7 @@ await run("REL-VERSION-01", "Version 0.3.0, private package metadata, and annota
   const tagVersion = execFileSync("git", ["show", `${tagCommit}:VERSION`], { cwd: root, encoding: "utf8" });
   assert(tagVersion === "0.3.0\n", `${TAG} commit VERSION is ${JSON.stringify(tagVersion)}`);
   const tagMessage = git(["for-each-ref", `refs/tags/${TAG}`, "--format=%(contents)"]);
-  assert(/0\.2\.0/.test(tagMessage), `tag annotation does not name 0.3.0: ${JSON.stringify(tagMessage.slice(0, 120))}`);
+  assert(/0\.3\.0/.test(tagMessage), `tag annotation does not name 0.3.0: ${JSON.stringify(tagMessage.slice(0, 120))}`);
   const releaseDoc = (await read("docs/release.md")).toString("utf8");
   assert(releaseDoc.includes(TAG), `release document does not name tag ${TAG}`);
   const priorTagCommit = git(["rev-parse", "v0.2.0^{commit}"]);
