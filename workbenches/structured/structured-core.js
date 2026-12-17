@@ -2880,12 +2880,10 @@ export function xmlRemoveNode(source, path) {
     if (parent === null || parent.kind === XML_DOC_KIND) {
       return xmlEditFailure("The root element cannot be removed.");
     }
-    // A leaf element whose only content is character data is removable with
-    // its text; any child element blocks the removal.
-    for (const child of node.children) {
-      if (child.kind === "element") {
-        return xmlEditFailure("Only elements without children can be removed.");
-      }
+    // An element is removable only when it has no child nodes; any child
+    // element, text, CDATA, comment, or processing-instruction blocks removal.
+    if (node.children.length > 0) {
+      return xmlEditFailure("Only elements without children can be removed.");
     }
   } else if (node.kind !== "text" && node.kind !== "cdata" &&
       node.kind !== "comment" && node.kind !== "processing-instruction") {
