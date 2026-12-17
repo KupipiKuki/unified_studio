@@ -57,6 +57,7 @@ const AUTHORIZED = new Set([
   "docs/handoffs/csv-last-workspace.md", "scripts/check-csv-last-workspace.mjs",
   "launcher/main.ts", "scripts/package-mg3.mjs",
   "docs/handoffs/structured-xml-tree-edit.md", "scripts/check-structured-xml-tree-edit.mjs",
+  "docs/handoffs/structured-html-tree-edit.md", "scripts/check-structured-html-tree-edit.mjs",
 ]);
 const FROZEN = [
   "launcher/exec.ts", "launcher/exec.html", "launcher/exec.js",

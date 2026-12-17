@@ -51,6 +51,7 @@ const AUTHORIZED = new Set([
   "scripts/check-structured-tree-edit.mjs",
   "scripts/check-csv-last-workspace.mjs",
   "scripts/check-structured-xml-tree-edit.mjs",
+  "scripts/check-structured-html-tree-edit.mjs",
   "launcher/main.ts",
   "scripts/check-release-0.2.0.mjs",
   "scripts/check-structured-launcher.mjs",
