@@ -274,6 +274,7 @@ if (opt.browser) {
       page.on("pageerror", (e) => errors.push(String(e).slice(0, 300)));
       const downloads = [];
       page.on("download", async (d) => { const p = await d.path().catch(() => null); downloads.push(p ? await readFile(p) : null); });
+      const outcomes = {};
       const check = (eng, name, ok, detail) => { if (!ok) throw new Error(`${eng}: ${name}${detail !== undefined ? ": " + JSON.stringify(detail) : ""}`); };
       const expectedBom = '{\r\n  "dup": 1,\r\n  "dup": 2,\r\n  "big": 9007199254740993,\r\n  "t": "y"\r\n}\r\n';
 
