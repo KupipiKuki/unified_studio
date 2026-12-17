@@ -1,7 +1,7 @@
 /** Version 1 data-only contracts shared by the shell and loopback service. */
 
 export type LineEndings = "lf" | "crlf" | "mixed" | "none";
-export type App = "notepad" | "markdown" | "notebook" | "csv";
+export type App = "notepad" | "markdown" | "notebook" | "csv" | "structured";
 
 export type TextSource = {
   kind: "text";
@@ -114,7 +114,7 @@ type RecordValue = Record<string, unknown>;
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const IDENTIFIER = /^[A-Za-z0-9._+-]{1,32}$/;
 const ENCODING = /^[A-Za-z0-9._-]{1,32}$/;
-const APPS = ["notepad", "markdown", "notebook", "csv"] as const;
+const APPS = ["notepad", "markdown", "notebook", "csv", "structured"] as const;
 const ERROR_CODES = [
   "invalid-contract", "unsupported-version", "workspace-denied", "not-found",
   "conflict", "save-failed", "transfer-failed", "unsupported-capability", "internal",

@@ -623,7 +623,7 @@ function initWorkbenches() {
 //           unopened/ unverifiable target can NEVER show the clean string.
 //        c) FAILED-BEFORE-COMMIT — nothing durable happened; the status shows
 //           "Transfer failed: <exact error>" and claims no success.
-const TRANSFER_LANGUAGES = { notepad: "text", markdown: "markdown", notebook: "json", csv: "csv" };
+const TRANSFER_LANGUAGES = { notepad: "text", markdown: "markdown", notebook: "json", csv: "csv", structured: "structured" };
 let transferBusy = false;
 
 function transferStatus(text) {
