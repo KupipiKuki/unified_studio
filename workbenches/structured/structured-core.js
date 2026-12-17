@@ -3165,3 +3165,137 @@ export function htmlRemoveNode(source, path) {
   }
   return htmlEditFinish(xmlSplice(source, node.start, node.end, ""));
 }
+
+// ---------- canonical serializers (explicit normalization, not splices) ----------
+//
+// These serializers rebuild deterministic canonical source from the parsed
+// tree. They are never used by the source-splice tree edits above, which
+// remain the lossless editing mechanism; serialization is an explicit
+// canonical normalization and is not a lossless round-trip. Output is
+// BOM-free, LF-only, and ends with exactly one trailing newline. They never
+// fetch, render, execute, or save anything.
+
+const SERIALIZER_WS_TEXT_RE = /^[ \t\n\r]*$/;
+
+function serializerIndent(level) {
+  return "  ".repeat(level);
+}
+
+function jsonValueText(node, level) {
+  if (node.kind === "object") {
+    if (node.members.length === 0) return "{}";
+    const lines = node.members.map((m) =>
+      serializerIndent(level + 1) + JSON.stringify(m.key) + ": " + jsonValueText(m, level + 1));
+    return "{\n" + lines.join(",\n") + "\n" + serializerIndent(level) + "}";
+  }
+  if (node.kind === "array") {
+    if (node.items.length === 0) return "[]";
+    const lines = node.items.map((item) =>
+      serializerIndent(level + 1) + jsonValueText(item, level + 1));
+    return "[\n" + lines.join(",\n") + "\n" + serializerIndent(level) + "]";
+  }
+  if (node.kind === "string") return JSON.stringify(node.value);
+  return node.raw;
+}
+
+export function serializeJson(source) {
+  if (typeof source !== "string") {
+    return { ok: false, error: { message: "Input must be a string." } };
+  }
+  const parsed = parseJson(source);
+  if (!parsed.ok) return { ok: false, error: { message: "Document is not valid JSON." } };
+  return { ok: true, text: jsonValueText(parsed.root, 0) + "\n" };
+}
+
+function serializerElementOpen(node) {
+  let out = "<" + node.name;
+  for (const a of node.attributes) {
+    out += " " + a.key + "=\"" + xmlEscapeAttribute(a.value) + "\"";
+  }
+  return out;
+}
+
+function serializerValueSuffix(value) {
+  return value ? " " + value : "";
+}
+
+function serializeXmlNode(node, level, inline) {
+  if (node.kind === "element") {
+    const open = serializerElementOpen(node);
+    const children = node.children;
+    if (children.length === 0) return open + "/>";
+    const structural = children.some((c) =>
+      c.kind === "element" || c.kind === "comment" || c.kind === "processing-instruction");
+    const significant = children.some((c) =>
+      (c.kind === "text" && !SERIALIZER_WS_TEXT_RE.test(c.value)) || c.kind === "cdata");
+    const anyText = children.some((c) => c.kind === "text" || c.kind === "cdata");
+    if (inline || significant || (!structural && anyText)) {
+      return open + ">" + children.map((c) => serializeXmlNode(c, level, true)).join("") +
+        "</" + node.name + ">";
+    }
+    const kept = children.filter((c) => !(c.kind === "text" && SERIALIZER_WS_TEXT_RE.test(c.value)));
+    if (kept.length === 0) return open + "/>";
+    return open + ">\n" +
+      kept.map((c) => serializerIndent(level + 1) + serializeXmlNode(c, level + 1, false)).join("\n") +
+      "\n" + serializerIndent(level) + "</" + node.name + ">";
+  }
+  if (node.kind === "text") return xmlEscapeText(node.value);
+  if (node.kind === "cdata") return "<![CDATA[" + node.value + "]]>";
+  if (node.kind === "comment") return "<!--" + node.value + "-->";
+  if (node.kind === "processing-instruction") {
+    return "<?" + node.key + serializerValueSuffix(node.value) + "?>";
+  }
+  if (node.kind === "declaration") return "<?xml" + serializerValueSuffix(node.value) + "?>";
+  if (node.kind === "doctype") return "<!DOCTYPE" + serializerValueSuffix(node.value) + ">";
+  return "";
+}
+
+export function serializeXml(source) {
+  if (typeof source !== "string") {
+    return { ok: false, error: { message: "Input must be a string." } };
+  }
+  const parsed = parseXml(source);
+  if (!parsed.ok) return { ok: false, error: { message: "Document is not valid XML." } };
+  return { ok: true, text: parsed.root.children.map((c) => serializeXmlNode(c, 0, false)).join("\n") + "\n" };
+}
+
+function serializeHtmlNode(node, level, inline) {
+  if (node.kind === "element") {
+    const open = serializerElementOpen(node);
+    if (HTML_VOID_ELEMENTS.has(node.name)) return open + ">";
+    if (node.name === "script" || node.name === "style") {
+      // Raw-text bodies stay literal: no escaping, no added whitespace.
+      return open + ">" +
+        node.children.map((c) => (c.kind === "text" ? c.value : "")).join("") +
+        "</" + node.name + ">";
+    }
+    const children = node.children;
+    if (children.length === 0) return open + "></" + node.name + ">";
+    const structural = children.some((c) => c.kind === "element" || c.kind === "comment");
+    const significant = children.some((c) =>
+      c.kind === "text" && !SERIALIZER_WS_TEXT_RE.test(c.value));
+    const anyText = children.some((c) => c.kind === "text");
+    if (inline || significant || (!structural && anyText)) {
+      return open + ">" + children.map((c) => serializeHtmlNode(c, level, true)).join("") +
+        "</" + node.name + ">";
+    }
+    const kept = children.filter((c) => !(c.kind === "text" && SERIALIZER_WS_TEXT_RE.test(c.value)));
+    if (kept.length === 0) return open + "></" + node.name + ">";
+    return open + ">\n" +
+      kept.map((c) => serializerIndent(level + 1) + serializeHtmlNode(c, level + 1, false)).join("\n") +
+      "\n" + serializerIndent(level) + "</" + node.name + ">";
+  }
+  if (node.kind === "text") return xmlEscapeText(node.value);
+  if (node.kind === "comment") return "<!--" + node.value + "-->";
+  if (node.kind === "doctype") return "<!DOCTYPE" + serializerValueSuffix(node.value) + ">";
+  return "";
+}
+
+export function serializeHtml(source) {
+  if (typeof source !== "string") {
+    return { ok: false, error: { message: "Input must be a string." } };
+  }
+  const parsed = parseHtml(source);
+  if (!parsed.ok) return { ok: false, error: { message: "Document is not valid HTML." } };
+  return { ok: true, text: parsed.root.children.map((c) => serializeHtmlNode(c, 0, false)).join("\n") + "\n" };
+}

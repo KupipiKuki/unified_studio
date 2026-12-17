@@ -60,6 +60,7 @@ const els = {
   htmlAddAttribute: document.getElementById("st-html-add-attribute"),
   htmlRemoveAttribute: document.getElementById("st-html-remove-attribute"),
   htmlRemoveNode: document.getElementById("st-html-remove-node"),
+  serializeButton: document.getElementById("st-serialize"),
 };
 
 const state = {
@@ -846,6 +847,61 @@ function removeHtmlNode(path) {
   return executeHtmlTreeEdit(core.htmlRemoveNode, [path]);
 }
 
+// ---------- canonical serialization (explicit formatting action) ----------
+
+function serializeFailure(message) {
+  state.error = { message };
+  els.error.textContent = message;
+  els.status.textContent = "Serialization failed; the previous document is unchanged.";
+  return { ok: false, error: { message } };
+}
+
+function serializeDocument() {
+  if (!state.loaded) return serializeFailure("No document loaded.");
+  let result = null;
+  try {
+    if (state.format === "json") result = core.serializeJson(state.source);
+    else if (state.format === "xml") result = core.serializeXml(state.source);
+    else if (state.format === "html") result = core.serializeHtml(state.source);
+    else return serializeFailure("Unsupported document format for serialization.");
+  } catch (error) {
+    return serializeFailure((error && error.message) || "Serialization failed.");
+  }
+  if (!result || !result.ok) {
+    return serializeFailure((result && result.error && result.error.message) || "Serialization failed.");
+  }
+  const parser = state.format === "json" ? core.parseJson
+    : state.format === "xml" ? core.parseXml : core.parseHtml;
+  const parsed = parser(result.text);
+  if (!parsed || !parsed.ok) {
+    return serializeFailure("Serialized source is not valid " +
+      (state.format === "json" ? "JSON." : state.format === "xml" ? "XML." : "HTML."));
+  }
+  // The canonical text is adopted as a dirty source edit; savedSource and
+  // hadBom are preserved, so dirty compares against the saved baseline and
+  // saveBytes keeps writing the original BOM presence. No auto-save happens.
+  state.loaded = true;
+  state.source = result.text;
+  state.root = parsed.root;
+  state.nodeCount = parsed.nodeCount;
+  state.selected = null;
+  state.treeMatches = [];
+  state.treeMatchSet = new Set();
+  state.expanded = new Set(["$"]);
+  state.error = null;
+  els.error.textContent = "";
+  els.treeFind.value = "";
+  els.treeFindStatus.textContent = "No filter";
+  els.varFilter.value = "";
+  els.varType.value = "all";
+  state.dirty = result.text !== state.savedSource;
+  els.edit.value = result.text;
+  buildAuxState();
+  renderAll();
+  els.status.textContent = "Document serialized: " + parsed.nodeCount + " nodes (root " + state.root.kind + ").";
+  return { ok: true };
+}
+
 function saveBytes() {
   if (!state.loaded) {
     return { ok: false, error: { message: "No document loaded." } };
@@ -967,6 +1023,7 @@ const structuredStudio = {
   addHtmlAttribute,
   removeHtmlAttribute,
   removeHtmlNode,
+  serializeDocument,
   saveBytes,
   markSaved,
   newDocument,
@@ -1002,6 +1059,7 @@ els.htmlRenameNode.addEventListener("click", () => { renameHtmlNode(state.select
 els.htmlAddAttribute.addEventListener("click", () => { addHtmlAttribute(state.selected, els.htmlName.value, els.htmlValue.value); });
 els.htmlRemoveAttribute.addEventListener("click", () => { removeHtmlAttribute(state.selected); });
 els.htmlRemoveNode.addEventListener("click", () => { removeHtmlNode(state.selected); });
+els.serializeButton.addEventListener("click", () => { serializeDocument(); });
 els.treeFind.addEventListener("input", () => { treeFind(els.treeFind.value); });
 els.varFilter.addEventListener("input", applyVariableFilters);
 els.varType.addEventListener("change", applyVariableFilters);
