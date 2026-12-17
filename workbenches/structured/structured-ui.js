@@ -46,6 +46,13 @@ const els = {
   jsonAddMember: document.getElementById("st-json-add-member"),
   jsonAddItem: document.getElementById("st-json-add-item"),
   jsonRemove: document.getElementById("st-json-remove"),
+  xmlValue: document.getElementById("st-xml-value"),
+  xmlName: document.getElementById("st-xml-name"),
+  xmlSetValue: document.getElementById("st-xml-set-value"),
+  xmlRenameNode: document.getElementById("st-xml-rename-node"),
+  xmlAddAttribute: document.getElementById("st-xml-add-attribute"),
+  xmlRemoveAttribute: document.getElementById("st-xml-remove-attribute"),
+  xmlRemoveNode: document.getElementById("st-xml-remove-node"),
 };
 
 const state = {
@@ -613,7 +620,7 @@ function treeEditFailure(message) {
 function treeEditPrecheck() {
   if (!state.loaded) return treeEditFailure("No document loaded.");
   if (state.format !== "json") {
-    return treeEditFailure("Tree edits are only available for JSON documents; XML and HTML remain source-edit only.");
+    return treeEditFailure("JSON tree edits are only available for JSON documents; XML uses XML tree edits and HTML remains source-edit only.");
   }
   return null;
 }
@@ -678,6 +685,82 @@ function addJsonItem(path, index, valueText) {
 
 function removeJsonNode(path) {
   return executeTreeEdit(core.jsonRemoveNode, [path]);
+}
+
+// ---------- XML tree editing (source-splice, XML only) ----------
+
+function xmlTreeEditFailure(message) {
+  state.error = { message };
+  els.error.textContent = message;
+  els.status.textContent = "XML tree edit failed; the previous document is unchanged.";
+  return { ok: false, error: { message } };
+}
+
+function xmlTreeEditPrecheck() {
+  if (!state.loaded) return xmlTreeEditFailure("No document loaded.");
+  if (state.format !== "xml") {
+    return xmlTreeEditFailure("XML tree edits are only available for XML documents; JSON uses JSON tree edits and HTML remains source-edit only.");
+  }
+  return null;
+}
+
+function executeXmlTreeEdit(coreFunction, args) {
+  const pre = xmlTreeEditPrecheck();
+  if (pre) return pre;
+  let result;
+  try {
+    result = coreFunction.apply(null, [state.source].concat(args));
+  } catch (error) {
+    return xmlTreeEditFailure((error && error.message) || "XML tree edit failed.");
+  }
+  if (!result || !result.ok) {
+    return xmlTreeEditFailure((result && result.error && result.error.message) || "XML tree edit failed.");
+  }
+  const parsed = core.parseXml(result.source);
+  if (!parsed.ok) return xmlTreeEditFailure("Edited source is not valid XML.");
+  state.loaded = true;
+  state.source = result.source;
+  state.root = parsed.root;
+  state.format = "xml";
+  state.nodeCount = parsed.nodeCount;
+  // hadBom and savedSource are preserved: saveBytes keeps writing the BOM the
+  // document was loaded with and dirty compares against the saved baseline.
+  state.selected = null;
+  state.treeMatches = [];
+  state.treeMatchSet = new Set();
+  state.expanded = new Set(["$"]);
+  state.error = null;
+  els.error.textContent = "";
+  els.treeFind.value = "";
+  els.treeFindStatus.textContent = "No filter";
+  els.varFilter.value = "";
+  els.varType.value = "all";
+  state.dirty = result.source !== state.savedSource;
+  els.edit.value = result.source;
+  buildAuxState();
+  renderAll();
+  els.status.textContent = "XML tree edit applied: " + parsed.nodeCount + " nodes (root " + state.root.kind + ").";
+  return { ok: true };
+}
+
+function setXmlValue(path, valueText) {
+  return executeXmlTreeEdit(core.xmlSetValue, [path, valueText]);
+}
+
+function renameXmlNode(path, newName) {
+  return executeXmlTreeEdit(core.xmlRenameName, [path, newName]);
+}
+
+function addXmlAttribute(path, name, valueText) {
+  return executeXmlTreeEdit(core.xmlAddAttribute, [path, name, valueText]);
+}
+
+function removeXmlAttribute(path) {
+  return executeXmlTreeEdit(core.xmlRemoveAttribute, [path]);
+}
+
+function removeXmlNode(path) {
+  return executeXmlTreeEdit(core.xmlRemoveNode, [path]);
 }
 
 function saveBytes() {
@@ -791,6 +874,11 @@ const structuredStudio = {
   addJsonMember,
   addJsonItem,
   removeJsonNode,
+  setXmlValue,
+  renameXmlNode,
+  addXmlAttribute,
+  removeXmlAttribute,
+  removeXmlNode,
   saveBytes,
   markSaved,
   newDocument,
@@ -816,6 +904,11 @@ els.jsonAddItem.addEventListener("click", () => {
   addJsonItem(state.selected, index, els.jsonValue.value);
 });
 els.jsonRemove.addEventListener("click", () => { removeJsonNode(state.selected); });
+els.xmlSetValue.addEventListener("click", () => { setXmlValue(state.selected, els.xmlValue.value); });
+els.xmlRenameNode.addEventListener("click", () => { renameXmlNode(state.selected, els.xmlName.value); });
+els.xmlAddAttribute.addEventListener("click", () => { addXmlAttribute(state.selected, els.xmlName.value, els.xmlValue.value); });
+els.xmlRemoveAttribute.addEventListener("click", () => { removeXmlAttribute(state.selected); });
+els.xmlRemoveNode.addEventListener("click", () => { removeXmlNode(state.selected); });
 els.treeFind.addEventListener("input", () => { treeFind(els.treeFind.value); });
 els.varFilter.addEventListener("input", applyVariableFilters);
 els.varType.addEventListener("change", applyVariableFilters);

@@ -2639,3 +2639,257 @@ export function jsonRemoveNode(source, path) {
   }
   return jsonEditFinish(source.slice(0, from) + source.slice(to));
 }
+
+// ---------- XML source-splice tree edits ----------
+function xmlEditFailure(message) {
+  return { ok: false, error: { message } };
+}
+function xmlEditFinish(source) {
+  if (!parseXml(source).ok) return xmlEditFailure("Edited source is not valid XML.");
+  return { ok: true, source };
+}
+function xmlSplice(source, from, to, replacement) {
+  return source.slice(0, from) + replacement + source.slice(to);
+}
+
+// Locate a node and its parent by exact path over the parsed XML tree,
+// iteratively (an explicit stack, so deep trees never overflow). The
+// document root's parent is null; an attribute's parent is its element;
+// document and element children's parent is the containing container.
+function xmlNodeWithParent(root, path) {
+  const stack = [{ node: root, parent: null }];
+  while (stack.length > 0) {
+    const entry = stack.pop();
+    const current = entry.node;
+    if (current.path === path) return { node: current, parent: entry.parent };
+    if (current.kind === "element") {
+      for (let i = current.attributes.length - 1; i >= 0; i--) {
+        stack.push({ node: current.attributes[i], parent: current });
+      }
+    }
+    if (current.kind === "element" || current.kind === XML_DOC_KIND) {
+      for (let i = current.children.length - 1; i >= 0; i--) {
+        stack.push({ node: current.children[i], parent: current });
+      }
+    }
+  }
+  return null;
+}
+
+function xmlEditTarget(source, path) {
+  if (typeof source !== "string") return xmlEditFailure("Input must be a string.");
+  const parsed = parseXml(source);
+  if (!parsed.ok) return xmlEditFailure("Document is not valid XML.");
+  const found = xmlNodeWithParent(parsed.root, path);
+  if (!found) return xmlEditFailure("No node at path " + String(path) + ".");
+  return { ok: true, node: found.node, parent: found.parent };
+}
+
+// Same lexical qualified-name rule as the parser's scanQName: start with an
+// ASCII letter, "_", ":" or any code unit >= 0xA0; continue with those plus
+// ASCII digits, "." and "-"; at most one colon, never leading or trailing.
+function xmlIsQName(name) {
+  if (typeof name !== "string" || name.length === 0) return false;
+  if (!isXmlNameStartCode(name.charCodeAt(0))) return false;
+  let colons = 0;
+  for (let i = 0; i < name.length; i++) {
+    const code = name.charCodeAt(i);
+    if (!isXmlNameCode(code)) return false;
+    if (code === 0x3a) colons++;
+  }
+  if (colons !== 1) return colons === 0;
+  // Exactly one colon: it must be interior.
+  return name.charCodeAt(0) !== 0x3a && name.charCodeAt(name.length - 1) !== 0x3a;
+}
+
+// Attribute value escape: both quote characters are always escaped, tab and
+// line breaks become character references, everything else stays literal.
+function xmlEscapeAttribute(value) {
+  let out = "";
+  for (let i = 0; i < value.length; i++) {
+    const c = value[i];
+    if (c === "&") out += "&amp;";
+    else if (c === "<") out += "&lt;";
+    else if (c === ">") out += "&gt;";
+    else if (c === '"') out += "&quot;";
+    else if (c === "'") out += "&apos;";
+    else if (c === "\t") out += "&#9;";
+    else if (c === "\n") out += "&#10;";
+    else if (c === "\r") out += "&#13;";
+    else out += c;
+  }
+  return out;
+}
+
+// Text escape: escaping every ">" also prevents an accidental "]]>".
+function xmlEscapeText(value) {
+  let out = "";
+  for (let i = 0; i < value.length; i++) {
+    const c = value[i];
+    if (c === "&") out += "&amp;";
+    else if (c === "<") out += "&lt;";
+    else if (c === ">") out += "&gt;";
+    else if (c === "\r") out += "&#13;";
+    else out += c;
+  }
+  return out;
+}
+
+export function xmlSetValue(source, path, valueText) {
+  const target = xmlEditTarget(source, path);
+  if (!target.ok) return target;
+  if (typeof valueText !== "string") return xmlEditFailure("Value must be a string.");
+  const node = target.node;
+  let edited;
+  if (node.kind === "attribute") {
+    if (typeof node.valueStart !== "number" || typeof node.valueEnd !== "number" ||
+        node.valueEnd - node.valueStart < 2) {
+      return xmlEditFailure("Selected node cannot be edited.");
+    }
+    // The opening and closing quotes at valueStart/valueEnd - 1 are left in
+    // place, so the attribute's original quote style is preserved.
+    edited = xmlSplice(source, node.valueStart + 1, node.valueEnd - 1, xmlEscapeAttribute(valueText));
+  } else if (node.kind === "text") {
+    edited = xmlSplice(source, node.start, node.end, xmlEscapeText(valueText));
+  } else if (node.kind === "cdata") {
+    if (valueText.indexOf("]]>") !== -1) {
+      return xmlEditFailure('CDATA value must not contain "]]>".');
+    }
+    edited = xmlSplice(source, node.start + 9, node.end - 3, valueText);
+  } else if (node.kind === "comment") {
+    if (valueText.indexOf("--") !== -1 || valueText.charCodeAt(valueText.length - 1) === 0x2d) {
+      return xmlEditFailure('Comment value must not contain "--" or end with "-".');
+    }
+    edited = xmlSplice(source, node.start + 4, node.end - 3, valueText);
+  } else if (node.kind === "processing-instruction") {
+    if (valueText.indexOf("?>") !== -1) {
+      return xmlEditFailure('Processing-instruction value must not contain "?>".');
+    }
+    const replacement = "<?" + node.key + (valueText === "" ? "" : " " + valueText) + "?>";
+    edited = xmlSplice(source, node.start, node.end, replacement);
+  } else {
+    return xmlEditFailure("Only attribute, text, CDATA, comment, and processing-instruction values can be edited.");
+  }
+  return xmlEditFinish(edited);
+}
+
+export function xmlRenameName(source, path, newName) {
+  const target = xmlEditTarget(source, path);
+  if (!target.ok) return target;
+  if (typeof newName !== "string") return xmlEditFailure("New name must be a string.");
+  const node = target.node;
+  if (node.kind !== "element" && node.kind !== "attribute") {
+    return xmlEditFailure("Only element and attribute names can be renamed.");
+  }
+  if (!xmlIsQName(newName)) return xmlEditFailure("New name must be a valid XML qualified name.");
+  let edited;
+  if (node.kind === "attribute") {
+    if (typeof node.keyStart !== "number" || typeof node.keyEnd !== "number") {
+      return xmlEditFailure("Selected node cannot be edited.");
+    }
+    edited = xmlSplice(source, node.keyStart, node.keyEnd, newName);
+  } else {
+    const nameStart = node.start + 1;
+    const nameEnd = nameStart + node.name.length;
+    if (source.slice(nameStart, nameEnd) !== node.name) {
+      return xmlEditFailure("Selected element cannot be renamed.");
+    }
+    if (source.slice(node.end - 2, node.end) === "/>") {
+      // Self-closing: only the opening name token is spliced.
+      edited = xmlSplice(source, nameStart, nameEnd, newName);
+    } else {
+      const closeLt = source.lastIndexOf("<", node.end - 1);
+      const closeStart = closeLt + 2;
+      if (closeLt < 0 || source.slice(closeLt, closeLt + 2) !== "</" ||
+          source.slice(closeStart, closeStart + node.name.length) !== node.name) {
+        return xmlEditFailure("Selected element cannot be renamed.");
+      }
+      const closeEnd = closeStart + node.name.length;
+      // One splice over both name tokens, preserving every byte between them.
+      edited = source.slice(0, nameStart) + newName + source.slice(nameEnd, closeStart) +
+        newName + source.slice(closeEnd);
+    }
+  }
+  return xmlEditFinish(edited);
+}
+
+export function xmlAddAttribute(source, path, name, valueText) {
+  const target = xmlEditTarget(source, path);
+  if (!target.ok) return target;
+  if (typeof name !== "string") return xmlEditFailure("Attribute name must be a string.");
+  if (typeof valueText !== "string") return xmlEditFailure("Value must be a string.");
+  const node = target.node;
+  if (node.kind !== "element") return xmlEditFailure("Selected node is not an element.");
+  if (!xmlIsQName(name)) return xmlEditFailure("Attribute name must be a valid XML qualified name.");
+  // Quote-aware scan for the start tag's closing ">": a ">" inside a quoted
+  // attribute value never ends the tag.
+  let gtIndex = -1;
+  let quote = 0;
+  for (let i = node.start + 1; i < source.length; i++) {
+    const code = source.charCodeAt(i);
+    if (quote !== 0) {
+      if (code === quote) quote = 0;
+      continue;
+    }
+    if (code === 0x22 || code === 0x27) {
+      quote = code;
+      continue;
+    }
+    if (code === 0x3e) {
+      gtIndex = i;
+      break;
+    }
+  }
+  if (gtIndex < 0) return xmlEditFailure("Selected node cannot be edited.");
+  // For a self-closing tag insert before the "/" so the tag stays well formed.
+  const at = source.charCodeAt(gtIndex - 1) === 0x2f ? gtIndex - 1 : gtIndex;
+  const inserted = " " + name + "=\"" + xmlEscapeAttribute(valueText) + "\"";
+  return xmlEditFinish(xmlSplice(source, at, at, inserted));
+}
+
+export function xmlRemoveAttribute(source, path) {
+  const target = xmlEditTarget(source, path);
+  if (!target.ok) return target;
+  const node = target.node;
+  const parent = target.parent;
+  const index = node.kind === "attribute" && parent !== null && parent.kind === "element"
+    ? parent.attributes.indexOf(node)
+    : -1;
+  if (index < 0) {
+    return xmlEditFailure("Only attribute nodes can be removed with xmlRemoveAttribute.");
+  }
+  // Remove from the end of the preceding token (the element name for the
+  // first attribute, the previous attribute's closing quote otherwise) so the
+  // whitespace between attributes is consumed and all other bytes stay.
+  const previousEnd = index === 0
+    ? parent.start + 1 + parent.name.length
+    : parent.attributes[index - 1].valueEnd;
+  return xmlEditFinish(xmlSplice(source, previousEnd, node.valueEnd, ""));
+}
+
+export function xmlRemoveNode(source, path) {
+  const target = xmlEditTarget(source, path);
+  if (!target.ok) return target;
+  if (path === "$") return xmlEditFailure("The document root cannot be removed.");
+  const node = target.node;
+  const parent = target.parent;
+  if (node.kind === "attribute") {
+    return xmlEditFailure("Attributes are removed with xmlRemoveAttribute.");
+  }
+  if (node.kind === "element") {
+    if (parent === null || parent.kind === XML_DOC_KIND) {
+      return xmlEditFailure("The root element cannot be removed.");
+    }
+    // A leaf element whose only content is character data is removable with
+    // its text; any child element blocks the removal.
+    for (const child of node.children) {
+      if (child.kind === "element") {
+        return xmlEditFailure("Only elements without children can be removed.");
+      }
+    }
+  } else if (node.kind !== "text" && node.kind !== "cdata" &&
+      node.kind !== "comment" && node.kind !== "processing-instruction") {
+    return xmlEditFailure("Only elements without children, text, CDATA, comments, and processing instructions can be removed.");
+  }
+  return xmlEditFinish(xmlSplice(source, node.start, node.end, ""));
+}
