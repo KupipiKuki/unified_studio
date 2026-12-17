@@ -89,6 +89,8 @@ Rows that cannot run on a host are recorded `unrun` or `blocked` with the reason
 
 **Deferred items.** XML/HTML tree edits, serializers/pretty-printers, format conversion, schema validation, DTD/entity expansion, HTML rendering/preview, CSV execution/reopening the last workspace, Structured execution, size caps, offline assets, distribution/licensing, installer/auto-update/telemetry, and Pyodide heap cap remain as recorded in the roadmap/release record. The 0.2.0 release record remains a snapshot and will be advanced at the next release gate.
 
+**Post-merge verification.** The phase branch merged fast-forward onto `phase/post-mg7-remediation` at gate commit `583b27a`. The Architect battery at that merged head (tree `42c0762a`) passed 10 pass / 0 fail / 0 blocked / 0 unrun, report SHA-256 `c6cdb292b0230aa1db8efc5ae6baa0d8d06682f1215e54d580fa919ed5300e78` (`C:\Users\jmc53\AppData\Local\Temp\opencode\json-tree-edit-post-merge\structured-tree-edit-report.json`), and the worktree remained clean.
+
 **Rollback.** Revert the phase branch to `30abd9b`: remove the five core edit functions and tree-edit UI/automation controls, restore the three Structured workbench files and regenerated manifest, restore README/architecture wording, remove the new handoff/battery, and revert the eight recorded scope/change-control battery amendments. `git diff --name-only 30abd9b..HEAD` lists only the authorized paths plus this handoff; `TE-SELF-01` asserts it on every run.
 
 ## Rollback
