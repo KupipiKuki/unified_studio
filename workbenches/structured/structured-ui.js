@@ -38,6 +38,14 @@ const els = {
   format: document.getElementById("st-format"),
   edit: document.getElementById("st-edit"),
   applyEditButton: document.getElementById("st-apply-edit"),
+  jsonValue: document.getElementById("st-json-value"),
+  jsonKey: document.getElementById("st-json-key"),
+  jsonIndex: document.getElementById("st-json-index"),
+  jsonSetValue: document.getElementById("st-json-set-value"),
+  jsonRenameKey: document.getElementById("st-json-rename-key"),
+  jsonAddMember: document.getElementById("st-json-add-member"),
+  jsonAddItem: document.getElementById("st-json-add-item"),
+  jsonRemove: document.getElementById("st-json-remove"),
 };
 
 const state = {
@@ -592,6 +600,86 @@ function applyEdit(text) {
   return { ok: true };
 }
 
+// ---------- JSON tree editing (source-splice, JSON only) ----------
+
+function treeEditFailure(message) {
+  const error = { message };
+  state.error = error;
+  els.error.textContent = message;
+  els.status.textContent = "Tree edit failed; the previous document is unchanged.";
+  return { ok: false, error: { message } };
+}
+
+function treeEditPrecheck() {
+  if (!state.loaded) return treeEditFailure("No document loaded.");
+  if (state.format !== "json") {
+    return treeEditFailure("Tree edits are only available for JSON documents; XML and HTML remain source-edit only.");
+  }
+  return null;
+}
+
+function executeTreeEdit(coreFunction, args) {
+  const pre = treeEditPrecheck();
+  if (pre) return pre;
+  let result;
+  try {
+    result = coreFunction.apply(null, [state.source].concat(args));
+  } catch (error) {
+    return treeEditFailure((error && error.message) || "Tree edit failed.");
+  }
+  if (!result || !result.ok) {
+    return treeEditFailure((result && result.error && result.error.message) || "Tree edit failed.");
+  }
+  const parsed = core.parseJson(result.source);
+  if (!parsed.ok) return treeEditFailure("Edited source is not valid JSON.");
+  state.loaded = true;
+  state.source = result.source;
+  state.root = parsed.root;
+  state.format = "json";
+  state.nodeCount = parsed.nodeCount;
+  state.selected = null;
+  state.treeMatches = [];
+  state.treeMatchSet = new Set();
+  state.expanded = new Set(["$"]);
+  state.error = null;
+  els.error.textContent = "";
+  els.treeFind.value = "";
+  els.treeFindStatus.textContent = "No filter";
+  els.varFilter.value = "";
+  els.varType.value = "all";
+  state.dirty = result.source !== state.savedSource;
+  els.edit.value = result.source;
+  buildAuxState();
+  renderAll();
+  els.status.textContent = "Tree edit applied: " + parsed.nodeCount + " nodes (root " + state.root.kind + ").";
+  return { ok: true };
+}
+
+function setJsonValue(path, valueText) {
+  return executeTreeEdit(core.jsonSetValue, [path, valueText]);
+}
+
+function renameJsonKey(path, newKey) {
+  return executeTreeEdit(core.jsonRenameKey, [path, newKey]);
+}
+
+function addJsonMember(path, key, valueText) {
+  return executeTreeEdit(core.jsonAddMember, [path, key, valueText]);
+}
+
+function addJsonItem(path, index, valueText) {
+  const pre = treeEditPrecheck();
+  if (pre) return pre;
+  if (typeof index !== "number" || !Number.isInteger(index) || index < 0) {
+    return treeEditFailure("Index must be a non-negative integer.");
+  }
+  return executeTreeEdit(core.jsonAddItem, [path, index, valueText]);
+}
+
+function removeJsonNode(path) {
+  return executeTreeEdit(core.jsonRemoveNode, [path]);
+}
+
 function saveBytes() {
   if (!state.loaded) {
     return { ok: false, error: { message: "No document loaded." } };
@@ -698,6 +786,11 @@ const structuredStudio = {
   treeFind,
   filterVariables,
   applyEdit,
+  setJsonValue,
+  renameJsonKey,
+  addJsonMember,
+  addJsonItem,
+  removeJsonNode,
   saveBytes,
   markSaved,
   newDocument,
@@ -714,6 +807,15 @@ els.file.addEventListener("change", async () => {
 });
 els.loadText.addEventListener("click", () => { loadText(els.input.value); });
 els.applyEditButton.addEventListener("click", () => { applyEdit(els.edit.value); });
+els.jsonSetValue.addEventListener("click", () => { setJsonValue(state.selected, els.jsonValue.value); });
+els.jsonRenameKey.addEventListener("click", () => { renameJsonKey(state.selected, els.jsonKey.value); });
+els.jsonAddMember.addEventListener("click", () => { addJsonMember(state.selected, els.jsonKey.value, els.jsonValue.value); });
+els.jsonAddItem.addEventListener("click", () => {
+  const raw = els.jsonIndex.value.trim();
+  const index = /^[0-9]+$/.test(raw) ? Number(raw) : NaN;
+  addJsonItem(state.selected, index, els.jsonValue.value);
+});
+els.jsonRemove.addEventListener("click", () => { removeJsonNode(state.selected); });
 els.treeFind.addEventListener("input", () => { treeFind(els.treeFind.value); });
 els.varFilter.addEventListener("input", applyVariableFilters);
 els.varType.addEventListener("change", applyVariableFilters);

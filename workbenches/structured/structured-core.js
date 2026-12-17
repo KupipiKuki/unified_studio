@@ -2510,3 +2510,132 @@ function findXmlMatches(doc, needle, wantKey, wantValue, caseSensitive) {
   }
   return matches;
 }
+
+// ---------- JSON source-splice tree edits ----------
+function jsonEditFailure(message) {
+  return { ok: false, error: { message } };
+}
+function jsonEditTarget(source, path) {
+  if (typeof source !== "string") return jsonEditFailure("Input must be a string.");
+  const parsed = parseJson(source);
+  if (!parsed.ok) return jsonEditFailure("Document is not valid JSON.");
+  const node = getNode(parsed.root, path);
+  if (!node) return jsonEditFailure("No node at path " + String(path) + ".");
+  return { ok: true, root: parsed.root, node };
+}
+function jsonEditValue(valueText) {
+  if (typeof valueText !== "string") return jsonEditFailure("Value must be a JSON value string.");
+  const value = valueText.trim();
+  if (!value) return jsonEditFailure("Value must be valid JSON.");
+  if (!parseJson(value).ok) return jsonEditFailure("Value must be valid JSON.");
+  return { ok: true, value };
+}
+function jsonEditFinish(source) {
+  if (!parseJson(source).ok) return jsonEditFailure("Edited source is not valid JSON.");
+  return { ok: true, source };
+}
+export function jsonSetValue(source, path, valueText) {
+  const target = jsonEditTarget(source, path);
+  if (!target.ok) return target;
+  const value = jsonEditValue(valueText);
+  if (!value.ok) return value;
+  const node = target.node;
+  if (typeof node.start !== "number" || typeof node.end !== "number") return jsonEditFailure("Selected node cannot be edited.");
+  return jsonEditFinish(source.slice(0, node.start) + value.value + source.slice(node.end));
+}
+export function jsonRenameKey(source, path, newKey) {
+  const target = jsonEditTarget(source, path);
+  if (!target.ok) return target;
+  if (typeof newKey !== "string") return jsonEditFailure("New key must be a string.");
+  const node = target.node;
+  if (typeof node.key !== "string" || typeof node.keyStart !== "number" || typeof node.keyEnd !== "number") {
+    return jsonEditFailure("Only object member keys can be renamed.");
+  }
+  return jsonEditFinish(source.slice(0, node.keyStart) + JSON.stringify(newKey) + source.slice(node.keyEnd));
+}
+export function jsonAddMember(source, path, key, valueText) {
+  const target = jsonEditTarget(source, path);
+  if (!target.ok) return target;
+  if (typeof key !== "string") return jsonEditFailure("Member key must be a string.");
+  if (target.node.kind !== "object") return jsonEditFailure("Selected node is not an object.");
+  const value = jsonEditValue(valueText);
+  if (!value.ok) return value;
+  const node = target.node;
+  const pos = node.members.length === 0 ? node.start + 1 : node.members[node.members.length - 1].end;
+  const text = node.members.length === 0
+    ? JSON.stringify(key) + ": " + value.value
+    : ", " + JSON.stringify(key) + ": " + value.value;
+  return jsonEditFinish(source.slice(0, pos) + text + source.slice(pos));
+}
+export function jsonAddItem(source, path, index, valueText) {
+  const target = jsonEditTarget(source, path);
+  if (!target.ok) return target;
+  if (target.node.kind !== "array") return jsonEditFailure("Selected node is not an array.");
+  if (!Number.isInteger(index) || index < 0 || index > target.node.items.length) {
+    return jsonEditFailure("Index must be an integer between 0 and " + target.node.items.length + ".");
+  }
+  const value = jsonEditValue(valueText);
+  if (!value.ok) return value;
+  const node = target.node;
+  let pos, text;
+  if (node.items.length === 0) {
+    pos = node.start + 1;
+    text = value.value;
+  } else if (index === node.items.length) {
+    pos = node.items[node.items.length - 1].end;
+    text = ", " + value.value;
+  } else {
+    pos = node.items[index].start;
+    text = value.value + ", ";
+  }
+  return jsonEditFinish(source.slice(0, pos) + text + source.slice(pos));
+}
+export function jsonRemoveNode(source, path) {
+  const target = jsonEditTarget(source, path);
+  if (!target.ok) return target;
+  if (path === "$") return jsonEditFailure("The root value cannot be removed.");
+  const parentInfo = { parent: null, list: null, index: -1 };
+  const stack = [target.root];
+  while (stack.length > 0 && parentInfo.parent === null) {
+    const current = stack.pop();
+    if (current.kind === "object") {
+      for (let i = 0; i < current.members.length; i++) {
+        if (current.members[i].path === path) {
+          parentInfo.parent = current;
+          parentInfo.list = current.members;
+          parentInfo.index = i;
+          break;
+        }
+      }
+      if (parentInfo.parent === null) {
+        for (let i = current.members.length - 1; i >= 0; i--) stack.push(current.members[i]);
+      }
+    } else if (current.kind === "array") {
+      for (let i = 0; i < current.items.length; i++) {
+        if (current.items[i].path === path) {
+          parentInfo.parent = current;
+          parentInfo.list = current.items;
+          parentInfo.index = i;
+          break;
+        }
+      }
+      if (parentInfo.parent === null) {
+        for (let i = current.items.length - 1; i >= 0; i--) stack.push(current.items[i]);
+      }
+    }
+  }
+  if (parentInfo.parent === null || parentInfo.index < 0) return jsonEditFailure("Node has no parent container.");
+  const node = parentInfo.list[parentInfo.index];
+  const list = parentInfo.list;
+  let from, to;
+  if (parentInfo.parent.kind === "object") {
+    if (list.length === 1) { from = node.keyStart; to = node.end; }
+    else if (parentInfo.index < list.length - 1) { from = node.keyStart; to = list[parentInfo.index + 1].keyStart; }
+    else { from = list[parentInfo.index - 1].end; to = node.end; }
+  } else {
+    if (list.length === 1) { from = node.start; to = node.end; }
+    else if (parentInfo.index < list.length - 1) { from = node.start; to = list[parentInfo.index + 1].start; }
+    else { from = list[parentInfo.index - 1].end; to = node.end; }
+  }
+  return jsonEditFinish(source.slice(0, from) + source.slice(to));
+}

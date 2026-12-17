@@ -78,6 +78,18 @@
         <div>Type: <span id="st-type"></span></div>
         <div>Value: <span id="st-value"></span></div>
         <div id="st-meta"></div>
+        <h2>JSON tree edit</h2>
+        <label for="st-json-value">JSON value</label>
+        <textarea id="st-json-value" rows="2" spellcheck="false" aria-label="JSON value literal"></textarea>
+        <button id="st-json-set-value" type="button">Set value</button>
+        <label for="st-json-key">Key</label>
+        <input type="text" id="st-json-key" aria-label="Object member key">
+        <button id="st-json-rename-key" type="button">Rename key</button>
+        <button id="st-json-add-member" type="button">Add member</button>
+        <label for="st-json-index">Index</label>
+        <input type="text" id="st-json-index" aria-label="Array insert index">
+        <button id="st-json-add-item" type="button">Add item</button>
+        <button id="st-json-remove" type="button">Remove node</button>
       </div>
       <div class="panel">
         <h2>Variables</h2>

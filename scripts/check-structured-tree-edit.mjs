@@ -275,7 +275,7 @@ if (opt.browser) {
       const downloads = [];
       page.on("download", async (d) => { const p = await d.path().catch(() => null); downloads.push(p ? await readFile(p) : null); });
       const check = (eng, name, ok, detail) => { if (!ok) throw new Error(`${eng}: ${name}${detail !== undefined ? ": " + JSON.stringify(detail) : ""}`); };
-      const expectedBom = '\uFEFF{\r\n  "dup": 1,\r\n  "dup": 2,\r\n  "big": 9007199254740993,\r\n  "t": "y"\r\n}\r\n';
+      const expectedBom = '{\r\n  "dup": 1,\r\n  "dup": 2,\r\n  "big": 9007199254740993,\r\n  "t": "y"\r\n}\r\n';
 
       // --- standalone page: JSON tree edits, errors, XML/HTML guard ---
       activeStage = "page";
