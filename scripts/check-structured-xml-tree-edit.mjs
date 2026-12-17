@@ -393,7 +393,7 @@ if (opt.browser) {
       s = await stState();
       check(ename, "markSaved clears dirty after XML tree edit", s.dirty === false, s.dirty);
 
-      const xDoc = `<r a="1" b="2"><leaf>x</leaf></r>`;
+      const xDoc = `<r a="1" b="2"><leaf/></r>`;
       const loadXml = async (text) => {
         await standalone.evaluate((t) => window.structuredStudio.loadText(t, { format: "xml" }), text);
         await standalone.waitForFunction(() => { const st = window.structuredStudio.getState(); return st.loaded && st.format === "xml" && st.dirty === false; }, null, { timeout: 10000 });
@@ -402,7 +402,7 @@ if (opt.browser) {
       await standalone.evaluate(() => window.structuredStudio.selectNode("$/r"));
       await standalone.locator("#st-xml-name").fill("rooted");
       await standalone.locator("#st-xml-rename-node").click();
-      const renameExpected = `<rooted a="1" b="2"><leaf>x</leaf></rooted>`;
+      const renameExpected = `<rooted a="1" b="2"><leaf/></rooted>`;
       await standalone.waitForFunction((t) => window.structuredStudio.getState().source === t, renameExpected, { timeout: 10000 });
       const renameState = await stState();
       await loadXml(xDoc);
@@ -410,13 +410,13 @@ if (opt.browser) {
       await standalone.locator("#st-xml-name").fill("c");
       await standalone.locator("#st-xml-value").fill("v");
       await standalone.locator("#st-xml-add-attribute").click();
-      const addExpected = `<r a="1" b="2" c="v"><leaf>x</leaf></r>`;
+      const addExpected = `<r a="1" b="2" c="v"><leaf/></r>`;
       await standalone.waitForFunction((t) => window.structuredStudio.getState().source === t, addExpected, { timeout: 10000 });
       const addState = await stState();
       await loadXml(xDoc);
       await standalone.evaluate(() => window.structuredStudio.selectNode("$/r/@b"));
       await standalone.locator("#st-xml-remove-attribute").click();
-      const removeAttrExpected = `<r a="1"><leaf>x</leaf></r>`;
+      const removeAttrExpected = `<r a="1"><leaf/></r>`;
       await standalone.waitForFunction((t) => window.structuredStudio.getState().source === t, removeAttrExpected, { timeout: 10000 });
       const removeAttrState = await stState();
       await loadXml(xDoc);
