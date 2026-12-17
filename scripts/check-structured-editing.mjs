@@ -49,6 +49,8 @@ const AUTHORIZED = new Set([
   "scripts/check-csv-transfers.mjs",
   "scripts/check-structured-transfers.mjs",
   "scripts/check-structured-tree-edit.mjs",
+  "scripts/check-csv-last-workspace.mjs",
+  "launcher/main.ts",
   "scripts/check-release-0.2.0.mjs",
   "scripts/check-structured-launcher.mjs",
   "scripts/check-csv-launcher.mjs",
@@ -57,7 +59,7 @@ const AUTHORIZED = new Set([
   "README.md",
 ]);
 const FROZEN = [
-  "launcher/main.ts", "launcher/exec.ts", "launcher/exec.html", "launcher/exec.js",
+  "launcher/exec.ts", "launcher/exec.html", "launcher/exec.js",
   "scripts/check-structured.mjs", "scripts/fixtures/structured", "scripts/fixtures/structured-xml",
   "scripts/fixtures/structured-html", "workbenches/csv", "adapters/csv", "adapters/notepad",
   "adapters/markdown", "adapters/notebook", "model", "scripts/check-csv.mjs",

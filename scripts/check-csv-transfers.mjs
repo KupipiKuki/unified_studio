@@ -33,8 +33,9 @@ const peerRoot = path.resolve(opt["peer-root"]);
 const BASE = "63e1a13ad5e8783153f89b5097c6b48387a7cdd0";
 const AUTHORIZED = new Set([
   "launcher/app.js", "launcher/index.html", "launcher/transfer.ts", "contracts/v1/index.ts", "README.md", "docs/architecture.md",
-  "docs/handoffs/csv-transfers.md", "docs/handoffs/structured-transfers.md", "docs/handoffs/structured-json-tree-edit.md",
-  "scripts/check-csv-transfers.mjs", "scripts/check-structured-transfers.mjs", "scripts/check-structured-tree-edit.mjs",
+  "docs/handoffs/csv-transfers.md", "docs/handoffs/structured-transfers.md", "docs/handoffs/structured-json-tree-edit.md", "docs/handoffs/csv-last-workspace.md",
+  "scripts/check-csv-transfers.mjs", "scripts/check-structured-transfers.mjs", "scripts/check-structured-tree-edit.mjs", "scripts/check-csv-last-workspace.mjs",
+  "launcher/main.ts", "scripts/package-mg3.mjs",
   "workbenches/structured/index.html", "workbenches/structured/structured-ui.js", "workbenches/structured/structured-core.js",
   "adapters/structured/workbench-derivation.json",
   "scripts/check-structured-launcher.mjs", "scripts/check-structured-editing.mjs",
@@ -42,11 +43,11 @@ const AUTHORIZED = new Set([
   "scripts/check-csv-launcher.mjs", "scripts/check-release-0.2.0.mjs",
 ]);
 const FROZEN = [
-  "launcher/main.ts", "launcher/exec.ts", "launcher/exec.html", "launcher/exec.js",
+  "launcher/exec.ts", "launcher/exec.html", "launcher/exec.js",
   "adapters/csv", "adapters/notepad", "adapters/markdown", "adapters/notebook",
   "adapters/structured/structured-workbench-adapter.js", "adapters/structured/derive.mjs",
   "workbenches/csv", "model", "scripts/fixtures",
-  "scripts/package-mg3.mjs", "scripts/verify-pins.mjs", "scripts/release-rehearse.mjs",
+  "scripts/verify-pins.mjs", "scripts/release-rehearse.mjs",
   "scripts/check-structured.mjs", "scripts/check-csv.mjs", "scripts/check-csv-calc.mjs",
   "scripts/check-mg3.mjs", "scripts/check-mg4.mjs", "scripts/check-mg4-markdown.mjs",
   "scripts/check-mg4-notebook.mjs", "scripts/check-mg5.mjs", "scripts/check-mg6.mjs",

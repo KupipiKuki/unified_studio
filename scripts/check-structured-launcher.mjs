@@ -50,6 +50,7 @@ const AUTHORIZED = new Set([
   "scripts/check-csv-transfers.mjs",
   "scripts/check-structured-transfers.mjs",
   "scripts/check-structured-tree-edit.mjs",
+  "scripts/check-csv-last-workspace.mjs",
   "scripts/check-release-0.2.0.mjs",
   "scripts/check-structured-xml.mjs",
   "opencode.json",
