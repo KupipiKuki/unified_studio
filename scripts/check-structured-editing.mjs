@@ -47,6 +47,7 @@ const AUTHORIZED = new Set([
   "scripts/check-structured-editing.mjs",
   "VERSION", "scripts/check-mg7.mjs", "scripts/check-mg7-remediation.mjs", "contracts/v1/index.ts",
   "scripts/check-csv-transfers.mjs",
+  "scripts/check-structured-transfers.mjs",
   "scripts/check-release-0.2.0.mjs",
   "scripts/check-structured-launcher.mjs",
   "scripts/check-csv-launcher.mjs",

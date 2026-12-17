@@ -49,7 +49,7 @@ const AUTHORIZED = new Set([
   "VERSION", "README.md", "docs/release.md", "docs/architecture.md", "docs/handoffs/release-0.2.0.md",
   "scripts/check-release-0.2.0.mjs", "scripts/check-mg7.mjs", "scripts/check-mg7-remediation.mjs",
   "launcher/app.js", "launcher/index.html", "launcher/transfer.ts", "contracts/v1/index.ts", "docs/handoffs/csv-transfers.md",
-  "scripts/check-csv-transfers.mjs", "scripts/check-csv-launcher.mjs",
+  "scripts/check-csv-transfers.mjs", "scripts/check-structured-transfers.mjs", "docs/handoffs/structured-transfers.md", "scripts/check-csv-launcher.mjs",
   "scripts/check-structured-launcher.mjs", "scripts/check-structured-editing.mjs",
   "scripts/check-structured-xml.mjs", "scripts/check-structured-html.mjs",
 ]);

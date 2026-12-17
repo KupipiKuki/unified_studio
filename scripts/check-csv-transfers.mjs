@@ -33,7 +33,8 @@ const peerRoot = path.resolve(opt["peer-root"]);
 const BASE = "63e1a13ad5e8783153f89b5097c6b48387a7cdd0";
 const AUTHORIZED = new Set([
   "launcher/app.js", "launcher/index.html", "launcher/transfer.ts", "contracts/v1/index.ts", "README.md", "docs/architecture.md",
-  "docs/handoffs/csv-transfers.md", "scripts/check-csv-transfers.mjs",
+  "docs/handoffs/csv-transfers.md", "docs/handoffs/structured-transfers.md", "scripts/check-csv-transfers.mjs",
+  "scripts/check-structured-transfers.mjs",
   "scripts/check-structured-launcher.mjs", "scripts/check-structured-editing.mjs",
   "scripts/check-structured-xml.mjs", "scripts/check-structured-html.mjs",
   "scripts/check-csv-launcher.mjs", "scripts/check-release-0.2.0.mjs",
