@@ -2891,3 +2891,277 @@ export function xmlRemoveNode(source, path) {
   }
   return xmlEditFinish(xmlSplice(source, node.start, node.end, ""));
 }
+
+// ---------- HTML source-splice tree edits ----------
+// HTML tree editing follows the same inert source-span model as JSON and
+// XML: every edit is an exact splice over the raw source, untouched bytes
+// (BOM, line endings, whitespace, attribute order and quote style, entity
+// spelling, raw tag/attribute casing) are preserved, and only the edited
+// span is canonically re-encoded. HTML markup is only ever data; nothing is
+// rendered, executed, fetched, or resolved, and no serializer is used.
+
+function htmlEditFailure(message) {
+  return { ok: false, error: { message } };
+}
+function htmlEditFinish(source) {
+  if (!parseHtml(source).ok) return htmlEditFailure("Edited source is not valid HTML.");
+  return { ok: true, source };
+}
+
+// Locate a node and its parent by exact path over the parsed HTML tree,
+// iteratively (an explicit stack, so deep trees never overflow). The HTML
+// tree reuses the XML node shape, so the same parent-aware walk applies:
+// the document root's parent is null, an attribute's parent is its element,
+// and document/element children's parent is the containing container.
+function htmlNodeWithParent(root, path) {
+  return xmlNodeWithParent(root, path);
+}
+
+function htmlEditTarget(source, path) {
+  if (typeof source !== "string") return htmlEditFailure("Input must be a string.");
+  const parsed = parseHtml(source);
+  if (!parsed.ok) return htmlEditFailure("Document is not valid HTML.");
+  const found = htmlNodeWithParent(parsed.root, path);
+  if (!found) return htmlEditFailure("No node at path " + String(path) + ".");
+  return { ok: true, node: found.node, parent: found.parent };
+}
+
+// Same lexical tag-name rule as the parser: a leading ASCII letter, then
+// ASCII letters, digits, "-", "_" and ":".
+function htmlIsTagName(name) {
+  if (typeof name !== "string" || name.length === 0) return false;
+  if (!isHtmlAsciiLetter(name.charCodeAt(0))) return false;
+  for (let i = 1; i < name.length; i++) {
+    if (!isHtmlTagNameCode(name.charCodeAt(i))) return false;
+  }
+  return true;
+}
+
+// Same lexical attribute-name rule as the parser: the first code unit is an
+// ASCII letter, "_" or ":"; the rest are anything but whitespace, "=",
+// "/", ">", "<", "\"", and "'".
+function htmlIsAttributeName(name) {
+  if (typeof name !== "string" || name.length === 0) return false;
+  if (!isHtmlAttributeNameStartCode(name.charCodeAt(0))) return false;
+  for (let i = 1; i < name.length; i++) {
+    if (!isHtmlAttributeNameCode(name.charCodeAt(i))) return false;
+  }
+  return true;
+}
+
+// True when `value` contains a case-insensitive closing sequence "</" +
+// `name` + optional HTML whitespace + ">" — a value that would close the
+// enclosing raw-text element early.
+function htmlRawTextHasClosingTag(value, name) {
+  let search = 0;
+  while (true) {
+    const lt = value.indexOf("</", search);
+    if (lt === -1) return false;
+    let k = 0;
+    while (k < name.length && lt + 2 + k < value.length &&
+        (value.charCodeAt(lt + 2 + k) | 0x20) === name.charCodeAt(k)) k++;
+    if (k === name.length) {
+      let j = lt + 2 + k;
+      while (j < value.length && isHtmlWhitespace(value.charCodeAt(j))) j++;
+      if (j < value.length && value.charCodeAt(j) === 0x3e) return true;
+    }
+    search = lt + 1;
+  }
+}
+
+export function htmlSetValue(source, path, valueText) {
+  const target = htmlEditTarget(source, path);
+  if (!target.ok) return target;
+  if (typeof valueText !== "string") return htmlEditFailure("Value must be a string.");
+  const node = target.node;
+  let edited;
+  if (node.kind === "attribute") {
+    // Quoted iff the value span carries a matching opening/closing quote;
+    // only the inner span is spliced, so the delimiter is preserved.
+    const quoted = node.valueEnd - node.valueStart >= 2 &&
+      (source.charCodeAt(node.valueStart) === 0x22 || source.charCodeAt(node.valueStart) === 0x27) &&
+      source.charCodeAt(node.valueEnd - 1) === source.charCodeAt(node.valueStart);
+    if (quoted) {
+      edited = xmlSplice(source, node.valueStart + 1, node.valueEnd - 1, xmlEscapeAttribute(valueText));
+    } else {
+      // Unquoted (`c=3`) or valueless (`disabled`): rewrite the exact span
+      // from the raw name through the value end as a quoted attribute,
+      // keeping the attribute's original source name casing.
+      const rawName = source.slice(node.keyStart, node.keyEnd);
+      edited = xmlSplice(source, node.keyStart, node.valueEnd,
+        rawName + "=\"" + xmlEscapeAttribute(valueText) + "\"");
+    }
+  } else if (node.kind === "text") {
+    const parent = target.parent;
+    if (parent !== null && parent.kind === "element" &&
+        (parent.name === "script" || parent.name === "style")) {
+      if (htmlRawTextHasClosingTag(valueText, parent.name)) {
+        return htmlEditFailure("Raw-text value must not contain a closing script or style end tag.");
+      }
+      // Raw text: literal value, no entity escaping.
+      edited = xmlSplice(source, node.start, node.end, valueText);
+    } else {
+      edited = xmlSplice(source, node.start, node.end, xmlEscapeText(valueText));
+    }
+  } else if (node.kind === "comment") {
+    if (valueText.indexOf("-->") !== -1) {
+      return htmlEditFailure('HTML comment value must not contain "-->".');
+    }
+    // Only the inner span between "<!--" and "-->" is spliced; "--" inside
+    // the value and a trailing "-" are allowed in HTML comments.
+    edited = xmlSplice(source, node.start + 4, node.end - 3, valueText);
+  } else {
+    return htmlEditFailure("Only attribute, text, and comment values can be edited in HTML.");
+  }
+  return htmlEditFinish(edited);
+}
+
+export function htmlRenameName(source, path, newName) {
+  const target = htmlEditTarget(source, path);
+  if (!target.ok) return target;
+  if (typeof newName !== "string") return htmlEditFailure("New name must be a string.");
+  const node = target.node;
+  if (node.kind !== "element" && node.kind !== "attribute") {
+    return htmlEditFailure("Only element and attribute names can be renamed.");
+  }
+  let edited;
+  if (node.kind === "attribute") {
+    if (!htmlIsAttributeName(newName)) {
+      return htmlEditFailure("New name must be a valid HTML attribute name.");
+    }
+    edited = xmlSplice(source, node.keyStart, node.keyEnd, newName);
+  } else {
+    if (!htmlIsTagName(newName)) {
+      return htmlEditFailure("New name must be a valid HTML tag name.");
+    }
+    const nameStart = node.start + 1;
+    const nameEnd = nameStart + node.name.length;
+    if (source.slice(nameStart, nameEnd).toLowerCase() !== node.name) {
+      return htmlEditFailure("Selected element cannot be renamed.");
+    }
+    // Quote-aware scan for the start tag's closing ">": a ">" inside a
+    // quoted attribute value never ends the tag.
+    let gtIndex = -1;
+    let quote = 0;
+    for (let i = node.start + 1; i < source.length; i++) {
+      const code = source.charCodeAt(i);
+      if (quote !== 0) {
+        if (code === quote) quote = 0;
+        continue;
+      }
+      if (code === 0x22 || code === 0x27) {
+        quote = code;
+        continue;
+      }
+      if (code === 0x3e) {
+        gtIndex = i;
+        break;
+      }
+    }
+    if (gtIndex < 0) return htmlEditFailure("Selected element cannot be renamed.");
+    const selfClosing = source.charCodeAt(gtIndex - 1) === 0x2f;
+    if (selfClosing || HTML_VOID_ELEMENTS.has(node.name)) {
+      // Void and explicit self-closing elements have no closing tag.
+      edited = xmlSplice(source, nameStart, nameEnd, newName);
+    } else {
+      const closeLt = source.lastIndexOf("</", node.end - 1);
+      const closeStart = closeLt + 2;
+      if (closeLt < node.start || source.slice(closeLt, closeLt + 2) !== "</" ||
+          source.slice(closeStart, closeStart + node.name.length).toLowerCase() !== node.name) {
+        return htmlEditFailure("Selected element cannot be renamed.");
+      }
+      const closeEnd = closeStart + node.name.length;
+      let after = closeEnd;
+      while (after < source.length && isHtmlWhitespace(source.charCodeAt(after))) after++;
+      if (after >= source.length || source.charCodeAt(after) !== 0x3e) {
+        return htmlEditFailure("Selected element cannot be renamed.");
+      }
+      // One splice over both name tokens, preserving every byte between them.
+      edited = source.slice(0, nameStart) + newName + source.slice(nameEnd, closeStart) +
+        newName + source.slice(closeEnd);
+    }
+  }
+  return htmlEditFinish(edited);
+}
+
+export function htmlAddAttribute(source, path, name, valueText) {
+  const target = htmlEditTarget(source, path);
+  if (!target.ok) return target;
+  if (typeof name !== "string") return htmlEditFailure("Attribute name must be a string.");
+  if (typeof valueText !== "string") return htmlEditFailure("Value must be a string.");
+  const node = target.node;
+  if (node.kind !== "element") return htmlEditFailure("Selected node is not an element.");
+  if (!htmlIsAttributeName(name)) {
+    return htmlEditFailure("Attribute name must be a valid HTML attribute name.");
+  }
+  // Quote-aware scan for the start tag's closing ">": a ">" inside a quoted
+  // attribute value never ends the tag.
+  let gtIndex = -1;
+  let quote = 0;
+  for (let i = node.start + 1; i < source.length; i++) {
+    const code = source.charCodeAt(i);
+    if (quote !== 0) {
+      if (code === quote) quote = 0;
+      continue;
+    }
+    if (code === 0x22 || code === 0x27) {
+      quote = code;
+      continue;
+    }
+    if (code === 0x3e) {
+      gtIndex = i;
+      break;
+    }
+  }
+  if (gtIndex < 0) return htmlEditFailure("Selected node cannot be edited.");
+  // For an explicit self-closing tag insert before the "/" so the tag stays
+  // well formed; void elements receive the attribute before their ">".
+  const at = source.charCodeAt(gtIndex - 1) === 0x2f ? gtIndex - 1 : gtIndex;
+  const inserted = " " + name + "=\"" + xmlEscapeAttribute(valueText) + "\"";
+  return htmlEditFinish(xmlSplice(source, at, at, inserted));
+}
+
+export function htmlRemoveAttribute(source, path) {
+  const target = htmlEditTarget(source, path);
+  if (!target.ok) return target;
+  const node = target.node;
+  const parent = target.parent;
+  const index = node.kind === "attribute" && parent !== null && parent.kind === "element"
+    ? parent.attributes.indexOf(node)
+    : -1;
+  if (index < 0) {
+    return htmlEditFailure("Only attribute nodes can be removed with htmlRemoveAttribute.");
+  }
+  // Remove from the end of the preceding token (the element name for the
+  // first attribute, the previous attribute's value end otherwise) so the
+  // whitespace between attributes is consumed and all other bytes stay.
+  const previousEnd = index === 0
+    ? parent.start + 1 + parent.name.length
+    : parent.attributes[index - 1].valueEnd;
+  return htmlEditFinish(xmlSplice(source, previousEnd, node.valueEnd, ""));
+}
+
+export function htmlRemoveNode(source, path) {
+  const target = htmlEditTarget(source, path);
+  if (!target.ok) return target;
+  if (path === "$") return htmlEditFailure("The document root cannot be removed.");
+  const node = target.node;
+  const parent = target.parent;
+  if (node.kind === "attribute") {
+    return htmlEditFailure("Attributes are removed with htmlRemoveAttribute.");
+  }
+  if (node.kind === "element") {
+    if (parent === null || parent.kind === XML_DOC_KIND) {
+      return htmlEditFailure("The root element cannot be removed.");
+    }
+    // An element is removable only when it has no child nodes; any child
+    // element, text, or comment blocks removal. Void, explicit
+    // self-closing, and empty paired elements all have zero children.
+    if (node.children.length > 0) {
+      return htmlEditFailure("Only elements without children can be removed.");
+    }
+  } else if (node.kind !== "text" && node.kind !== "comment") {
+    return htmlEditFailure("Only elements without children, text, and comments can be removed.");
+  }
+  return htmlEditFinish(xmlSplice(source, node.start, node.end, ""));
+}

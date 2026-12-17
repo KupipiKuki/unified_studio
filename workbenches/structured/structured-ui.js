@@ -53,6 +53,13 @@ const els = {
   xmlAddAttribute: document.getElementById("st-xml-add-attribute"),
   xmlRemoveAttribute: document.getElementById("st-xml-remove-attribute"),
   xmlRemoveNode: document.getElementById("st-xml-remove-node"),
+  htmlValue: document.getElementById("st-html-value"),
+  htmlName: document.getElementById("st-html-name"),
+  htmlSetValue: document.getElementById("st-html-set-value"),
+  htmlRenameNode: document.getElementById("st-html-rename-node"),
+  htmlAddAttribute: document.getElementById("st-html-add-attribute"),
+  htmlRemoveAttribute: document.getElementById("st-html-remove-attribute"),
+  htmlRemoveNode: document.getElementById("st-html-remove-node"),
 };
 
 const state = {
@@ -620,7 +627,7 @@ function treeEditFailure(message) {
 function treeEditPrecheck() {
   if (!state.loaded) return treeEditFailure("No document loaded.");
   if (state.format !== "json") {
-    return treeEditFailure("JSON tree edits are only available for JSON documents; XML uses XML tree edits and HTML remains source-edit only.");
+    return treeEditFailure("JSON tree edits are only available for JSON documents; XML uses XML tree edits and HTML uses HTML tree edits.");
   }
   return null;
 }
@@ -699,7 +706,7 @@ function xmlTreeEditFailure(message) {
 function xmlTreeEditPrecheck() {
   if (!state.loaded) return xmlTreeEditFailure("No document loaded.");
   if (state.format !== "xml") {
-    return xmlTreeEditFailure("XML tree edits are only available for XML documents; JSON uses JSON tree edits and HTML remains source-edit only.");
+    return xmlTreeEditFailure("XML tree edits are only available for XML documents; JSON uses JSON tree edits and HTML uses HTML tree edits.");
   }
   return null;
 }
@@ -761,6 +768,82 @@ function removeXmlAttribute(path) {
 
 function removeXmlNode(path) {
   return executeXmlTreeEdit(core.xmlRemoveNode, [path]);
+}
+
+// ---------- HTML tree editing (inert source-splice, HTML only) ----------
+
+function htmlTreeEditFailure(message) {
+  state.error = { message };
+  els.error.textContent = message;
+  els.status.textContent = "HTML tree edit failed; the previous document is unchanged.";
+  return { ok: false, error: { message } };
+}
+
+function htmlTreeEditPrecheck() {
+  if (!state.loaded) return htmlTreeEditFailure("No document loaded.");
+  if (state.format !== "html") {
+    return htmlTreeEditFailure("HTML tree edits are only available for HTML documents; JSON and XML use their own tree edits.");
+  }
+  return null;
+}
+
+function executeHtmlTreeEdit(coreFunction, args) {
+  const pre = htmlTreeEditPrecheck();
+  if (pre) return pre;
+  let result;
+  try {
+    result = coreFunction.apply(null, [state.source].concat(args));
+  } catch (error) {
+    return htmlTreeEditFailure((error && error.message) || "HTML tree edit failed.");
+  }
+  if (!result || !result.ok) {
+    return htmlTreeEditFailure((result && result.error && result.error.message) || "HTML tree edit failed.");
+  }
+  const parsed = core.parseHtml(result.source);
+  if (!parsed.ok) return htmlTreeEditFailure("Edited source is not valid HTML.");
+  state.loaded = true;
+  state.source = result.source;
+  state.root = parsed.root;
+  state.format = "html";
+  state.nodeCount = parsed.nodeCount;
+  // hadBom and savedSource are preserved: saveBytes keeps writing the BOM the
+  // document was loaded with and dirty compares against the saved baseline.
+  state.selected = null;
+  state.treeMatches = [];
+  state.treeMatchSet = new Set();
+  state.expanded = new Set(["$"]);
+  state.error = null;
+  els.error.textContent = "";
+  els.treeFind.value = "";
+  els.treeFindStatus.textContent = "No filter";
+  els.varFilter.value = "";
+  els.varType.value = "all";
+  state.dirty = result.source !== state.savedSource;
+  els.edit.value = result.source;
+  buildAuxState();
+  renderAll();
+  els.status.textContent = "HTML tree edit applied: " + parsed.nodeCount + " nodes (root " + state.root.kind + ").";
+  return { ok: true };
+}
+
+function setHtmlValue(path, valueText) {
+  return executeHtmlTreeEdit(core.htmlSetValue, [path, valueText]);
+}
+
+function renameHtmlNode(path, newName) {
+  return executeHtmlTreeEdit(core.htmlRenameName, [path, newName]);
+}
+
+function addHtmlAttribute(path, name, valueText) {
+  return executeHtmlTreeEdit(core.htmlAddAttribute, [path, name, valueText]);
+}
+
+function removeHtmlAttribute(path) {
+  return executeHtmlTreeEdit(core.htmlRemoveAttribute, [path]);
+}
+
+function removeHtmlNode(path) {
+  return executeHtmlTreeEdit(core.htmlRemoveNode, [path]);
 }
 
 function saveBytes() {
@@ -879,6 +962,11 @@ const structuredStudio = {
   addXmlAttribute,
   removeXmlAttribute,
   removeXmlNode,
+  setHtmlValue,
+  renameHtmlNode,
+  addHtmlAttribute,
+  removeHtmlAttribute,
+  removeHtmlNode,
   saveBytes,
   markSaved,
   newDocument,
@@ -909,6 +997,11 @@ els.xmlRenameNode.addEventListener("click", () => { renameXmlNode(state.selected
 els.xmlAddAttribute.addEventListener("click", () => { addXmlAttribute(state.selected, els.xmlName.value, els.xmlValue.value); });
 els.xmlRemoveAttribute.addEventListener("click", () => { removeXmlAttribute(state.selected); });
 els.xmlRemoveNode.addEventListener("click", () => { removeXmlNode(state.selected); });
+els.htmlSetValue.addEventListener("click", () => { setHtmlValue(state.selected, els.htmlValue.value); });
+els.htmlRenameNode.addEventListener("click", () => { renameHtmlNode(state.selected, els.htmlName.value); });
+els.htmlAddAttribute.addEventListener("click", () => { addHtmlAttribute(state.selected, els.htmlName.value, els.htmlValue.value); });
+els.htmlRemoveAttribute.addEventListener("click", () => { removeHtmlAttribute(state.selected); });
+els.htmlRemoveNode.addEventListener("click", () => { removeHtmlNode(state.selected); });
 els.treeFind.addEventListener("input", () => { treeFind(els.treeFind.value); });
 els.varFilter.addEventListener("input", applyVariableFilters);
 els.varType.addEventListener("change", applyVariableFilters);
