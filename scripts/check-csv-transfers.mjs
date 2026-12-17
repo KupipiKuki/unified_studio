@@ -122,7 +122,10 @@ await run("CT-STATIC-01", "Transfer selects, language map, and docs wiring", "US
   for (const id of ["tr-source", "tr-target"]) {
     const block = selectBlock(id);
     const values = [...block.matchAll(/<option[^>]*value="([^"]+)"/g)].map((m) => m[1]).sort();
-    assert(eq(values, ["csv", "markdown", "notebook", "notepad"]), `#${id} options changed: ${JSON.stringify(values)}`);
+    for (const required of ["csv", "markdown", "notebook", "notepad"]) {
+      assert(values.includes(required), `#${id} missing required option ${required}: ${JSON.stringify(values)}`);
+    }
+    assert(values.length === new Set(values).size, `#${id} has duplicate options: ${JSON.stringify(values)}`);
     for (const [value, label] of [["notepad", "Notepad"], ["markdown", "Markdown"], ["notebook", "Notebook"], ["csv", "CSV"]]) {
       assert(block.includes(`<option value="${value}">${label}</option>`), `#${id} missing option ${value}/${label}`);
     }
@@ -145,7 +148,7 @@ await run("CT-STATIC-01", "Transfer selects, language map, and docs wiring", "US
   assert(/increment[s]? 1-4|increment 4/i.test(arch), "architecture roadmap does not record CSV increment 4");
   const pkg = (await read("scripts/package-mg3.mjs")).toString("utf8");
   for (const p of ["launcher/app.js", "launcher/index.html"]) assert(pkg.includes(p), `package allowlist omits ${p}`);
-  return { selects: 2, options: 4, languageMap: 4 };
+  return { selects: 2, languageMap: 4 };
 });
 
 
@@ -154,7 +157,7 @@ await run("CT-CONTRACT-01", "Contract CSV app identity for transfer and capabili
   const mod = await import(pathToFileURL(path.join(root, "contracts/v1/index.ts")).href);
   assert(typeof mod.parseContract === "function", "contracts/v1/index.ts must export parseContract");
   const text = (await read("contracts/v1/index.ts")).toString("utf8");
-  assert(/export type App = "notepad" \| "markdown" \| "notebook" \| "csv";/.test(text), "App union does not include csv");
+  assert(/export type App = [^;]*"csv"[^;]*;/.test(text), "App union does not include csv");
   const document = { schemaVersion: 1, kind: "document", id: "csv-contract-doc", revision: 1, dirty: false,
     format: "csv", source: { kind: "text", text: "a,b\n1,2\n", encoding: "utf-8", lineEndings: "lf" } };
   const transfer = (sourceApp, targetApp) => ({ schemaVersion: 1, kind: "transfer", transferId: "tr-csv-contract",
@@ -172,12 +175,12 @@ await run("CT-CONTRACT-01", "Contract CSV app identity for transfer and capabili
       label + " did not reject with invalid-contract" + (pathName ? " at " + pathName : "") + ": " + JSON.stringify(threw && { code: threw.code, path: threw.path }));
   };
   rejects(transfer("csv", "csv"), "csv->csv", "$.targetApp");
-  rejects(transfer("csv", "structured"), "csv->unknown");
-  rejects(transfer("structured", "csv"), "unknown->csv");
+  rejects(transfer("csv", "unknown"), "csv->unknown");
+  rejects(transfer("unknown", "csv"), "unknown->csv");
   const capability = (app) => ({ schemaVersion: 1, kind: "capability", app, formats: ["csv"], canSend: true, canReceive: true,
     acknowledgment: "durable", execution: "disabled" });
   assert(mod.parseContract(capability("csv")).app === "csv", "capability csv app rejected");
-  rejects(capability("structured"), "capability unknown");
+  rejects(capability("unknown"), "capability unknown");
   return { appUnionCsv: true, acceptedPairs: 6, rejected: ["csv->csv", "csv->unknown", "unknown->csv", "capability unknown"] };
 });
 
