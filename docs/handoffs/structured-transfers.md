@@ -81,6 +81,8 @@ Rows that cannot run on a host are recorded `unrun` or `blocked` with the reason
 
 **Deferred items.** CSV execution, reopening the last workspace, Structured tree edits/serializers/format conversion/schema validation/execution, size caps, offline assets, distribution/licensing, installer/auto-update/telemetry, and Pyodide heap cap remain as recorded in the roadmap/release record. The 0.2.0 release record remains a snapshot and will be advanced at the next release gate.
 
+**Post-merge verification.** The phase branch merged fast-forward onto `phase/post-mg7-remediation` at gate commit `d03cd53`. The Architect battery at that merged head (tree `b03781ae`) passed 13 pass / 0 fail / 0 blocked / 0 unrun, report SHA-256 `c488fe81620a983b295796d03a675df85e83c2a8d20b06ff73da49e9e4eb716a` (`C:\Users\jmc53\AppData\Local\Temp\opencode\structured-transfers-post-merge\structured-transfers-report.json`), and the worktree remained clean.
+
 **Rollback.** Revert the phase branch to `544feb44`: restore the four-app-only transfer selects/language map, revert the two additive `App`/journal allowlist structured entries, restore README/architecture wording, remove the new handoff/battery, and revert the seven recorded scope/regression battery amendments. `git diff --name-only 544feb44..HEAD` lists only the authorized paths plus this handoff; `ST-SELF-01` asserts it on every run.
 
 ## Rollback
