@@ -4,10 +4,10 @@
   "note": "Suite-owned US-007 Structured increment record (source editing and launcher persistence). The standalone page is served byte-exact; GET /structured-workbench.html serves these derived bytes (source + exactly one inserted same-origin adapter reference before the structured-ui.js module script). There is no peer pin: Structured Studio is suite-owned. The launcher re-verifies every field at start.",
   "sourceFile": "workbenches/structured/index.html",
   "insertedLine": "<script src=\"/structured-workbench-adapter.js\"></script>",
-  "insertIndex": 9084,
-  "sourceBytes": 9157,
-  "sourceSha256": "aee0068d6ee826a3fe2fbd57a534b5ac89dc4b1c652174338cfadfcf4672134a",
+  "insertIndex": 9703,
+  "sourceBytes": 9776,
+  "sourceSha256": "5c10e86e77f43fc477f8d977e0dfc183da92993b9e154f006b2457ce98f22b31",
   "adapterSha256": "cade094900c943bfa250ebfefee6908ccb1ed62532e108ded2366ebf30c1d439",
-  "derivedBytes": 9214,
-  "derivedSha256": "01f798032c2d98e67f58d9f154a6846f493d512405ad579fd46e02cd969f9ce6"
+  "derivedBytes": 9833,
+  "derivedSha256": "12d35e97255e9309ef7da3baa72e44a8ac721edc416435cc9d672ba0a9bb7295"
 }

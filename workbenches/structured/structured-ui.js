@@ -61,6 +61,11 @@ const els = {
   htmlRemoveAttribute: document.getElementById("st-html-remove-attribute"),
   htmlRemoveNode: document.getElementById("st-html-remove-node"),
   serializeButton: document.getElementById("st-serialize"),
+  schema: document.getElementById("st-schema"),
+  schemaFile: document.getElementById("st-schema-file"),
+  validateButton: document.getElementById("st-validate"),
+  validationStatus: document.getElementById("st-validation-status"),
+  validation: document.getElementById("st-validation"),
 };
 
 const state = {
@@ -80,6 +85,7 @@ const state = {
   parentMap: new Map(), // child path -> parent container path (root -> null)
   dupInfo: new Map(),   // duplicate member path -> { occurrence, total }
   attrCount: new Map(), // XML element path -> attribute count
+  validation: null,     // last successful validation result { valid, issues } or null
 };
 
 const XML_LEAF_KINDS = new Set([
@@ -545,6 +551,7 @@ function loadText(text, options = {}) {
   els.treeFindStatus.textContent = "No filter";
   els.varFilter.value = "";
   els.varType.value = "all";
+  clearValidation();
   els.edit.value = text;
   buildAuxState();
   renderAll();
@@ -606,6 +613,7 @@ function applyEdit(text) {
   els.treeFindStatus.textContent = "No filter";
   els.varFilter.value = "";
   els.varType.value = "all";
+  clearValidation();
   // savedSource stays the clean baseline; dirty compares against it.
   state.dirty = text !== state.savedSource;
   els.edit.value = text;
@@ -662,6 +670,7 @@ function executeTreeEdit(coreFunction, args) {
   els.treeFindStatus.textContent = "No filter";
   els.varFilter.value = "";
   els.varType.value = "all";
+  clearValidation();
   state.dirty = result.source !== state.savedSource;
   els.edit.value = result.source;
   buildAuxState();
@@ -743,6 +752,7 @@ function executeXmlTreeEdit(coreFunction, args) {
   els.treeFindStatus.textContent = "No filter";
   els.varFilter.value = "";
   els.varType.value = "all";
+  clearValidation();
   state.dirty = result.source !== state.savedSource;
   els.edit.value = result.source;
   buildAuxState();
@@ -819,6 +829,7 @@ function executeHtmlTreeEdit(coreFunction, args) {
   els.treeFindStatus.textContent = "No filter";
   els.varFilter.value = "";
   els.varType.value = "all";
+  clearValidation();
   state.dirty = result.source !== state.savedSource;
   els.edit.value = result.source;
   buildAuxState();
@@ -894,12 +905,101 @@ function serializeDocument() {
   els.treeFindStatus.textContent = "No filter";
   els.varFilter.value = "";
   els.varType.value = "all";
+  clearValidation();
   state.dirty = result.text !== state.savedSource;
   els.edit.value = result.text;
   buildAuxState();
   renderAll();
   els.status.textContent = "Document serialized: " + parsed.nodeCount + " nodes (root " + state.root.kind + ").";
   return { ok: true };
+}
+
+// ---------- JSON Schema validation (read-only inspection, JSON only) ----------
+//
+// Validation never modifies, dirties, saves, or sends the document or the
+// schema: it reads the loaded JSON source and the local schema text only.
+// Any document change (load, source edit, tree edit, serialization) and any
+// schema text/file change clears the previous validation result.
+
+function cloneIssue(issue) {
+  return {
+    path: issue.path,
+    line: issue.line,
+    column: issue.column,
+    keyword: issue.keyword,
+    message: issue.message,
+  };
+}
+
+function clearValidation() {
+  state.validation = null;
+  els.validation.textContent = "";
+  els.validationStatus.textContent = "Not validated.";
+}
+
+function validationFailure(message) {
+  state.error = { message };
+  els.error.textContent = message;
+  els.status.textContent = "Schema validation failed; the document is unchanged.";
+  state.validation = null;
+  els.validation.textContent = "";
+  els.validationStatus.textContent = "Validation failed.";
+  return { ok: false, error: { message } };
+}
+
+function renderValidation(issues) {
+  els.validation.textContent = "";
+  for (const issue of issues) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "st-issue";
+    button.dataset.path = issue.path;
+    button.dataset.keyword = issue.keyword;
+    button.textContent = issue.path + " (" + issue.line + ":" + issue.column + ") " +
+      issue.keyword + ": " + issue.message;
+    button.addEventListener("click", () => { selectNode(issue.path); });
+    els.validation.appendChild(button);
+  }
+}
+
+function validateJsonSchema(schemaText) {
+  const schema = schemaText === undefined ? els.schema.value : schemaText;
+  if (!state.loaded) return validationFailure("No document loaded.");
+  if (state.format !== "json") {
+    return validationFailure(
+      "JSON Schema validation is only available for JSON documents; XML and HTML are not validated.");
+  }
+  let result = null;
+  try {
+    result = core.validateJsonSchema(state.source, schema);
+  } catch (error) {
+    return validationFailure((error && error.message) || "Schema validation failed.");
+  }
+  if (!result || !result.ok) {
+    return validationFailure(
+      (result && result.error && result.error.message) || "Schema validation failed.");
+  }
+  const issues = result.issues.map(cloneIssue);
+  state.error = null;
+  els.error.textContent = "";
+  state.validation = { valid: result.valid, issues };
+  renderValidation(issues);
+  const count = issues.length;
+  els.validationStatus.textContent = result.valid
+    ? "Valid."
+    : "Invalid: " + count + (count === 1 ? " issue." : " issues.");
+  els.status.textContent = result.valid
+    ? "Schema validation passed: 0 issues."
+    : "Schema validation found " + count + (count === 1 ? " issue." : " issues.");
+  return { ok: true, valid: result.valid, issues: issues.map(cloneIssue) };
+}
+
+function getValidation() {
+  if (!state.validation) return null;
+  return {
+    valid: state.validation.valid,
+    issues: state.validation.issues.map(cloneIssue),
+  };
 }
 
 function saveBytes() {
@@ -1024,6 +1124,8 @@ const structuredStudio = {
   removeHtmlAttribute,
   removeHtmlNode,
   serializeDocument,
+  validateJsonSchema,
+  getValidation,
   saveBytes,
   markSaved,
   newDocument,
@@ -1060,6 +1162,22 @@ els.htmlAddAttribute.addEventListener("click", () => { addHtmlAttribute(state.se
 els.htmlRemoveAttribute.addEventListener("click", () => { removeHtmlAttribute(state.selected); });
 els.htmlRemoveNode.addEventListener("click", () => { removeHtmlNode(state.selected); });
 els.serializeButton.addEventListener("click", () => { serializeDocument(); });
+els.validateButton.addEventListener("click", () => { validateJsonSchema(els.schema.value); });
+els.schema.addEventListener("input", () => { clearValidation(); });
+els.schemaFile.addEventListener("change", async () => {
+  const file = els.schemaFile.files && els.schemaFile.files[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    els.schema.value = text;
+    clearValidation();
+    els.error.textContent = "";
+    els.status.textContent = "Schema loaded from " + file.name + ".";
+  } catch (error) {
+    els.error.textContent = "Could not read schema file.";
+    els.status.textContent = "Schema file load failed.";
+  }
+});
 els.treeFind.addEventListener("input", () => { treeFind(els.treeFind.value); });
 els.varFilter.addEventListener("input", applyVariableFilters);
 els.varType.addEventListener("change", applyVariableFilters);

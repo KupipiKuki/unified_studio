@@ -112,6 +112,14 @@
         <button id="st-html-remove-node" type="button">Remove node</button>
         <h2>Serialize</h2>
         <button id="st-serialize" type="button">Serialize / pretty-print document</button>
+        <h2>JSON Schema validation (JSON only, local and read-only)</h2>
+        <label for="st-schema">JSON Schema local text</label>
+        <textarea id="st-schema" rows="4" spellcheck="false" aria-label="JSON Schema local text"></textarea>
+        <label for="st-schema-file">Local schema file</label>
+        <input type="file" id="st-schema-file" accept=".json,application/json,application/schema+json">
+        <button id="st-validate" type="button">Validate JSON document</button>
+        <div id="st-validation-status" aria-live="polite">Not validated.</div>
+        <div id="st-validation" role="list"></div>
       </div>
       <div class="panel">
         <h2>Variables</h2>

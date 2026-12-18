@@ -3299,3 +3299,498 @@ export function serializeHtml(source) {
   if (!parsed.ok) return { ok: false, error: { message: "Document is not valid HTML." } };
   return { ok: true, text: parsed.root.children.map((c) => serializeHtmlNode(c, 0, false)).join("\n") + "\n" };
 }
+
+// ---------- JSON Schema validation (local subset, read-only inspection) ----------
+//
+// validateJsonSchema inspects a parsed JSON instance against a local JSON
+// Schema text restricted to a defined subset. It is pure: no DOM, no
+// imports, no network, no storage, and no mutation of the instance or the
+// schema. The schema is prechecked (compiled) in full first — including
+// absent branches, definitions, and reference targets — so unsupported
+// keywords, malformed keyword values, invalid patterns, and remote,
+// unresolved, or recursive local references fail closed before any
+// instance validation runs. Only local `#` / `#/...` JSON Pointer
+// references are supported and recursive reference cycles are rejected.
+
+const SCHEMA_ANNOTATION_KEYWORDS = new Set([
+  "$schema", "$id", "$comment", "title", "description", "default", "examples",
+  "readOnly", "writeOnly", "deprecated",
+]);
+const SCHEMA_DEFINITIONS_KEYWORDS = new Set(["$defs", "definitions"]);
+const SCHEMA_CONSTRAINT_KEYWORDS = new Set([
+  "$ref", "type", "const", "enum", "minimum", "maximum", "exclusiveMinimum",
+  "exclusiveMaximum", "minLength", "maxLength", "pattern", "items", "minItems",
+  "maxItems", "properties", "required", "additionalProperties", "allOf",
+  "anyOf", "oneOf", "not",
+]);
+const SCHEMA_TYPE_NAMES = new Set([
+  "null", "boolean", "number", "integer", "string", "array", "object",
+]);
+
+function schemaFailure(message) {
+  return { ok: false, error: { message } };
+}
+
+function isPlainJsonObject(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isBooleanOrSchema(value) {
+  return value === true || value === false || isPlainJsonObject(value);
+}
+
+function hasOwnKey(object, key) {
+  return Object.prototype.hasOwnProperty.call(object, key);
+}
+
+// Marker for instance objects with duplicate member keys: they can never be
+// deeply equal to any schema const/enum value, which is a plain JSON value.
+class SchemaDuplicateKeyObject {}
+
+// Build the plain JSON value of an instance node for const/enum deep
+// equality. Numbers convert with Number(raw) (double precision); objects
+// with duplicate member keys become a marker that never compares equal.
+function schemaInstanceValue(node) {
+  if (node.kind === "object") {
+    const out = {};
+    let duplicated = false;
+    for (const member of node.members) {
+      if (hasOwnKey(out, member.key)) duplicated = true;
+      out[member.key] = schemaInstanceValue(member);
+    }
+    if (duplicated) return new SchemaDuplicateKeyObject();
+    return out;
+  }
+  if (node.kind === "array") return node.items.map(schemaInstanceValue);
+  if (node.kind === "string") return node.value;
+  if (node.kind === "number") return Number(node.raw);
+  if (node.kind === "boolean") return node.value === "true";
+  return null;
+}
+
+// Deep JSON equality: null/boolean/number/string by strict identity after
+// conversion, arrays element-wise, plain objects by key count and members.
+function schemaDeepEqual(a, b) {
+  if (a instanceof SchemaDuplicateKeyObject || b instanceof SchemaDuplicateKeyObject) return false;
+  if (a === b) return true;
+  if (a === null || b === null || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a)) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (!schemaDeepEqual(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  for (const key of keysA) {
+    if (!hasOwnKey(b, key) || !schemaDeepEqual(a[key], b[key])) return false;
+  }
+  return true;
+}
+
+// Decode one JSON Pointer reference token: "~1" escapes "/" and "~0" "~".
+function schemaDecodePointerToken(token) {
+  return token.split("~1").join("/").split("~0").join("~");
+}
+
+// Resolve a local pointer ("", or "/a/b" with tokens decoded) against the
+// schema root; traversal goes through plain objects only and the final
+// target must be a boolean or plain object (a schema).
+function resolveSchemaPointer(root, pointer) {
+  let target = root;
+  if (pointer !== "") {
+    const tokens = pointer.slice(1).split("/");
+    for (const token of tokens) {
+      if (!isPlainJsonObject(target)) return { ok: false };
+      const key = schemaDecodePointerToken(token);
+      if (!hasOwnKey(target, key)) return { ok: false };
+      target = target[key];
+    }
+  }
+  if (!isBooleanOrSchema(target)) return { ok: false };
+  return { ok: true, target };
+}
+
+// Precheck (compile) one schema value. `chain` holds the pointers of the
+// schemas currently entered through `$ref` resolution, so a reference that
+// resolves to an active pointer is a rejected cycle. Every reachable
+// subschema is compiled, including definitions and absent branches.
+function compileSchema(schema, chain, root) {
+  for (const key of Object.keys(schema)) {
+    const value = schema[key];
+    if (!SCHEMA_ANNOTATION_KEYWORDS.has(key) &&
+        !SCHEMA_DEFINITIONS_KEYWORDS.has(key) &&
+        !SCHEMA_CONSTRAINT_KEYWORDS.has(key)) {
+      return schemaFailure("Unsupported schema keyword: " + key + ".");
+    }
+    if (SCHEMA_ANNOTATION_KEYWORDS.has(key)) continue;
+    if (key === "$defs" || key === "definitions") {
+      if (!isPlainJsonObject(value)) return schemaFailure("Invalid schema keyword: " + key + ".");
+      for (const name of Object.keys(value)) {
+        const definition = value[name];
+        if (!isBooleanOrSchema(definition)) {
+          return schemaFailure("Invalid schema keyword: " + key + ".");
+        }
+        const result = compileSchema(definition, chain, root);
+        if (!result.ok) return result;
+      }
+      continue;
+    }
+    if (key === "$ref") {
+      if (typeof value !== "string") return schemaFailure("Invalid schema keyword: $ref.");
+      if (value !== "#" && !value.startsWith("#/")) {
+        return schemaFailure("Only local #/ schema references are supported.");
+      }
+      const pointer = value === "#" ? "" : value.slice(1);
+      if (chain.indexOf(pointer) !== -1) {
+        return schemaFailure("Recursive schema references are not supported.");
+      }
+      const resolved = resolveSchemaPointer(root, pointer);
+      if (!resolved.ok) return schemaFailure("Unresolved schema reference: " + value + ".");
+      const result = compileSchema(resolved.target, chain.concat([pointer]), root);
+      if (!result.ok) return result;
+      continue;
+    }
+    if (key === "type") {
+      if (typeof value === "string") {
+        if (!SCHEMA_TYPE_NAMES.has(value)) {
+          return schemaFailure("Unsupported schema type: " + value + ".");
+        }
+      } else if (Array.isArray(value)) {
+        if (value.length === 0) return schemaFailure("Invalid schema keyword: type.");
+        for (const name of value) {
+          if (typeof name !== "string") return schemaFailure("Invalid schema keyword: type.");
+          if (!SCHEMA_TYPE_NAMES.has(name)) {
+            return schemaFailure("Unsupported schema type: " + name + ".");
+          }
+        }
+      } else {
+        return schemaFailure("Invalid schema keyword: type.");
+      }
+      continue;
+    }
+    if (key === "enum") {
+      if (!Array.isArray(value) || value.length === 0) {
+        return schemaFailure("Invalid schema keyword: enum.");
+      }
+      continue;
+    }
+    if (key === "minimum" || key === "maximum" || key === "exclusiveMinimum" ||
+        key === "exclusiveMaximum") {
+      if (typeof value !== "number" || !Number.isFinite(value)) {
+        return schemaFailure("Invalid schema keyword: " + key + ".");
+      }
+      continue;
+    }
+    if (key === "minLength" || key === "maxLength" || key === "minItems" ||
+        key === "maxItems") {
+      if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
+        return schemaFailure("Invalid schema keyword: " + key + ".");
+      }
+      continue;
+    }
+    if (key === "pattern") {
+      if (typeof value !== "string") return schemaFailure("Invalid schema keyword: pattern.");
+      try {
+        new RegExp(value);
+      } catch (error) {
+        return schemaFailure("Invalid schema pattern: " + value + ".");
+      }
+      continue;
+    }
+    if (key === "items") {
+      if (!isBooleanOrSchema(value)) return schemaFailure("Invalid schema keyword: items.");
+      if (isPlainJsonObject(value)) {
+        const result = compileSchema(value, chain, root);
+        if (!result.ok) return result;
+      }
+      continue;
+    }
+    if (key === "properties") {
+      if (!isPlainJsonObject(value)) return schemaFailure("Invalid schema keyword: properties.");
+      for (const name of Object.keys(value)) {
+        const property = value[name];
+        if (!isBooleanOrSchema(property)) {
+          return schemaFailure("Invalid schema keyword: properties.");
+        }
+        const result = compileSchema(property, chain, root);
+        if (!result.ok) return result;
+      }
+      continue;
+    }
+    if (key === "required") {
+      if (!Array.isArray(value)) return schemaFailure("Invalid schema keyword: required.");
+      for (const name of value) {
+        if (typeof name !== "string") return schemaFailure("Invalid schema keyword: required.");
+      }
+      continue;
+    }
+    if (key === "additionalProperties") {
+      if (!isBooleanOrSchema(value)) {
+        return schemaFailure("Invalid schema keyword: additionalProperties.");
+      }
+      if (isPlainJsonObject(value)) {
+        const result = compileSchema(value, chain, root);
+        if (!result.ok) return result;
+      }
+      continue;
+    }
+    if (key === "allOf" || key === "anyOf" || key === "oneOf") {
+      if (!Array.isArray(value) || value.length === 0) {
+        return schemaFailure("Invalid schema keyword: " + key + ".");
+      }
+      for (const sub of value) {
+        if (!isBooleanOrSchema(sub)) return schemaFailure("Invalid schema keyword: " + key + ".");
+        const result = compileSchema(sub, chain, root);
+        if (!result.ok) return result;
+      }
+      continue;
+    }
+    if (key === "not") {
+      if (!isBooleanOrSchema(value)) return schemaFailure("Invalid schema keyword: not.");
+      const result = compileSchema(value, chain, root);
+      if (!result.ok) return result;
+      continue;
+    }
+  }
+  return { ok: true };
+}
+
+function schemaAddIssue(issues, node, keyword, message) {
+  issues.push({
+    path: node.path,
+    line: node.line,
+    column: node.column,
+    keyword,
+    message,
+  });
+}
+
+function schemaTypeMatches(node, typeName) {
+  if (typeName === "integer") {
+    return node.kind === "number" && Number.isInteger(Number(node.raw));
+  }
+  if (typeName === "number") return node.kind === "number";
+  return node.kind === typeName;
+}
+
+// Apply one `type` keyword to an instance node, appending issues and
+// returning whether the node satisfies the type. A type that excludes a
+// container constrains the container's member values instead: every
+// descendant value matching no listed type is reported at its own node
+// (the container itself is not reported), so `{"type":"integer"}` accepts
+// `{"a":1.0}` and reports `{"a":"x"}` at `$.a`.
+function schemaApplyType(issues, node, expected) {
+  const list = Array.isArray(expected) ? expected : [expected];
+  if (list.some((name) => schemaTypeMatches(node, name))) return true;
+  if (node.kind === "object" || node.kind === "array") {
+    const kids = node.kind === "object" ? node.members : node.items;
+    let allMatched = true;
+    for (const kid of kids) {
+      if (!schemaApplyType(issues, kid, expected)) allMatched = false;
+    }
+    return allMatched;
+  }
+  const expectedText = Array.isArray(expected) ? expected.join(" | ") : expected;
+  schemaAddIssue(issues, node, "type",
+    "Expected type " + expectedText + " but found " + node.kind + ".");
+  return false;
+}
+
+// Validate one instance node against one schema, appending issues in the
+// documented deterministic order. A `type` mismatch stops evaluation of
+// this schema for this node (no cascading issues); a `$ref` applies only
+// the referenced schema (siblings stay syntax-checked but ignored).
+function schemaValidateNode(node, schema, issues, root) {
+  if (schema === true) return;
+  if (schema === false) {
+    schemaAddIssue(issues, node, "false", "Value is rejected by the false schema.");
+    return;
+  }
+  if (hasOwnKey(schema, "$ref")) {
+    const pointer = schema.$ref === "#" ? "" : schema.$ref.slice(1);
+    const resolved = resolveSchemaPointer(root, pointer);
+    if (resolved.ok) schemaValidateNode(node, resolved.target, issues, root);
+    return;
+  }
+  if (hasOwnKey(schema, "type")) {
+    if (!schemaApplyType(issues, node, schema.type)) return;
+  }
+  if (hasOwnKey(schema, "const") && !schemaDeepEqual(schemaInstanceValue(node), schema.const)) {
+    schemaAddIssue(issues, node, "const", "Value does not equal the const value.");
+  }
+  if (hasOwnKey(schema, "enum")) {
+    const instanceValue = schemaInstanceValue(node);
+    let matched = false;
+    for (const candidate of schema.enum) {
+      if (schemaDeepEqual(instanceValue, candidate)) {
+        matched = true;
+        break;
+      }
+    }
+    if (!matched) {
+      schemaAddIssue(issues, node, "enum", "Value is not one of the allowed enum values.");
+    }
+  }
+  if (node.kind === "number") {
+    const number = Number(node.raw);
+    if (hasOwnKey(schema, "minimum") && !(number >= schema.minimum)) {
+      schemaAddIssue(issues, node, "minimum", "Value must be >= " + schema.minimum + ".");
+    }
+    if (hasOwnKey(schema, "maximum") && !(number <= schema.maximum)) {
+      schemaAddIssue(issues, node, "maximum", "Value must be <= " + schema.maximum + ".");
+    }
+    if (hasOwnKey(schema, "exclusiveMinimum") && !(number > schema.exclusiveMinimum)) {
+      schemaAddIssue(issues, node, "exclusiveMinimum",
+        "Value must be > " + schema.exclusiveMinimum + ".");
+    }
+    if (hasOwnKey(schema, "exclusiveMaximum") && !(number < schema.exclusiveMaximum)) {
+      schemaAddIssue(issues, node, "exclusiveMaximum",
+        "Value must be < " + schema.exclusiveMaximum + ".");
+    }
+  }
+  if (node.kind === "string") {
+    const length = Array.from(node.value).length;
+    if (hasOwnKey(schema, "minLength") && length < schema.minLength) {
+      schemaAddIssue(issues, node, "minLength",
+        "String length must be >= " + schema.minLength + ".");
+    }
+    if (hasOwnKey(schema, "maxLength") && length > schema.maxLength) {
+      schemaAddIssue(issues, node, "maxLength",
+        "String length must be <= " + schema.maxLength + ".");
+    }
+    if (hasOwnKey(schema, "pattern")) {
+      let regex = null;
+      try {
+        regex = new RegExp(schema.pattern);
+      } catch (error) {
+        regex = null;
+      }
+      if (regex !== null && !regex.test(node.value)) {
+        schemaAddIssue(issues, node, "pattern",
+          "String does not match pattern \"" + schema.pattern + "\".");
+      }
+    }
+  }
+  if (node.kind === "array") {
+    if (hasOwnKey(schema, "minItems") && node.items.length < schema.minItems) {
+      schemaAddIssue(issues, node, "minItems",
+        "Array must contain at least " + schema.minItems + " items.");
+    }
+    if (hasOwnKey(schema, "maxItems") && node.items.length > schema.maxItems) {
+      schemaAddIssue(issues, node, "maxItems",
+        "Array must contain at most " + schema.maxItems + " items.");
+    }
+    if (hasOwnKey(schema, "items")) {
+      for (const item of node.items) {
+        schemaValidateNode(item, schema.items, issues, root);
+      }
+    }
+  }
+  if (node.kind === "object") {
+    const hasProperties = hasOwnKey(schema, "properties");
+    const hasAdditional = hasOwnKey(schema, "additionalProperties");
+    for (const member of node.members) {
+      if (hasProperties && hasOwnKey(schema.properties, member.key)) {
+        schemaValidateNode(member, schema.properties[member.key], issues, root);
+      } else if (hasAdditional && schema.additionalProperties === false) {
+        schemaAddIssue(issues, member, "additionalProperties",
+          "Additional property \"" + member.key + "\" is not allowed.");
+      } else if (hasAdditional && schema.additionalProperties !== true) {
+        schemaValidateNode(member, schema.additionalProperties, issues, root);
+      }
+    }
+    if (hasOwnKey(schema, "required")) {
+      for (const name of schema.required) {
+        let present = false;
+        for (const member of node.members) {
+          if (member.key === name) {
+            present = true;
+            break;
+          }
+        }
+        if (!present) {
+          schemaAddIssue(issues, node, "required",
+            "Missing required property \"" + name + "\".");
+        }
+      }
+    }
+  }
+  if (hasOwnKey(schema, "allOf")) {
+    for (const sub of schema.allOf) schemaValidateNode(node, sub, issues, root);
+  }
+  if (hasOwnKey(schema, "anyOf")) {
+    let matched = false;
+    for (const sub of schema.anyOf) {
+      const subIssues = [];
+      schemaValidateNode(node, sub, subIssues, root);
+      if (subIssues.length === 0) {
+        matched = true;
+        break;
+      }
+    }
+    if (!matched) {
+      schemaAddIssue(issues, node, "anyOf", "Value does not match any schema in anyOf.");
+    }
+  }
+  if (hasOwnKey(schema, "oneOf")) {
+    let matches = 0;
+    for (const sub of schema.oneOf) {
+      const subIssues = [];
+      schemaValidateNode(node, sub, subIssues, root);
+      if (subIssues.length === 0) matches++;
+    }
+    if (matches !== 1) {
+      schemaAddIssue(issues, node, "oneOf", "Value must match exactly one schema in oneOf.");
+    }
+  }
+  if (hasOwnKey(schema, "not")) {
+    const subIssues = [];
+    schemaValidateNode(node, schema.not, subIssues, root);
+    if (subIssues.length === 0) {
+      schemaAddIssue(issues, node, "not", "Value must not match the not schema.");
+    }
+  }
+}
+
+/**
+ * Validate a JSON document against a local JSON Schema (restricted subset).
+ *
+ * Pure inspection: nothing is fetched, executed, stored, or mutated. The
+ * schema must be local JSON text; only `#` / `#/...` JSON Pointer `$ref`
+ * references are supported and reference cycles are rejected. On success
+ * the result carries `valid` and the deterministic issue list, where every
+ * issue is `{ path, line, column, keyword, message }` taken from the parsed
+ * instance node (for `required`, the containing object node; otherwise the
+ * offending value node).
+ *
+ * @param {string} source Exact JSON document text.
+ * @param {string} schemaText Exact JSON Schema text.
+ * @returns {{ ok: true, valid: boolean, issues: Array } |
+ *   { ok: false, error: { message: string } }}
+ */
+export function validateJsonSchema(source, schemaText) {
+  if (typeof source !== "string") return schemaFailure("Input must be a string.");
+  if (typeof schemaText !== "string") return schemaFailure("Schema must be a string.");
+  const parsed = parseJson(source);
+  if (!parsed.ok) return schemaFailure("Document is not valid JSON.");
+  const schemaCheck = parseJson(schemaText);
+  if (!schemaCheck.ok) return schemaFailure("Schema is not valid JSON.");
+  let root;
+  try {
+    root = JSON.parse(schemaText);
+  } catch (error) {
+    return schemaFailure("Schema is not valid JSON.");
+  }
+  if (!isBooleanOrSchema(root)) {
+    return schemaFailure("Schema must be a JSON object or boolean.");
+  }
+  const compiled = compileSchema(root, [], root);
+  if (!compiled.ok) return compiled;
+  const issues = [];
+  schemaValidateNode(parsed.root, root, issues, root);
+  return { ok: true, valid: issues.length === 0, issues };
+}
