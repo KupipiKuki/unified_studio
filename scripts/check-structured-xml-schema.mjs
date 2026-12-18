@@ -444,8 +444,9 @@ await run("SXS-CORE-01", "Pure XML Schema validator exact semantics, issues, nam
   ], "complex type rejects non-whitespace text nodes");
   expectValid('<root>\n  <child>x</child>\n</root>', textSchema, "complex type ignores whitespace text");
   expectIssues('<root><![CDATA[bad]]></root>', textSchema, [
+    ["$/root", "minOccurs", "Missing required element child."],
     ["$/root/cdata()", "text", "Unexpected text content."],
-  ], "complex type rejects non-whitespace CDATA as text");
+  ], "complex type rejects non-whitespace CDATA and reports required child");
   expectIssues('<n>a<b/>c</n>', strSchema, [
     ["$/n/b", "element", "Unexpected child element b."],
   ], "simple type rejects child element and skips facets");
