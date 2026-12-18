@@ -37,6 +37,7 @@ const AUTHORIZED = new Set([
   "workbenches/structured/structured-core.js", "adapters/structured/workbench-derivation.json",
   "README.md", "docs/architecture.md", "docs/handoffs/structured-json-schema.md",
   "scripts/check-structured-json-schema.mjs",
+  "docs/handoffs/structured-xml-schema.md", "scripts/check-structured-xml-schema.mjs",
   "scripts/check-structured-launcher.mjs", "scripts/check-structured-editing.mjs",
   "scripts/check-structured-xml.mjs", "scripts/check-structured-html.mjs",
   "scripts/check-structured-xml-tree-edit.mjs", "scripts/check-structured-html-tree-edit.mjs",

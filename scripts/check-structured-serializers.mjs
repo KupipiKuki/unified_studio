@@ -35,8 +35,8 @@ const RELEASE_COMMIT = "8ce4016896d97a9e2cbcd24510f9736275d2060c";
 const AUTHORIZED = new Set([
   "workbenches/structured/index.html", "workbenches/structured/structured-ui.js",
   "workbenches/structured/structured-core.js", "adapters/structured/workbench-derivation.json",
-  "README.md", "docs/architecture.md", "docs/handoffs/structured-serializers.md", "docs/handoffs/structured-json-schema.md",
-  "scripts/check-structured-serializers.mjs", "scripts/check-structured-json-schema.mjs",
+  "README.md", "docs/architecture.md", "docs/handoffs/structured-serializers.md", "docs/handoffs/structured-json-schema.md", "docs/handoffs/structured-xml-schema.md",
+  "scripts/check-structured-serializers.mjs", "scripts/check-structured-json-schema.mjs", "scripts/check-structured-xml-schema.mjs",
   "scripts/check-structured-launcher.mjs", "scripts/check-structured-editing.mjs",
   "scripts/check-structured-xml.mjs", "scripts/check-structured-html.mjs",
   "scripts/check-structured-xml-tree-edit.mjs", "scripts/check-structured-html-tree-edit.mjs",

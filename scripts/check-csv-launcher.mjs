@@ -111,7 +111,7 @@ await run("CSV-LAUNCH-01", "Frozen identity, clean tree, scope and API route bou
   // this battery's base; allow exactly that family, nothing else.
   const structuredPath = (p) => p.startsWith("workbenches/structured/") || p.startsWith("scripts/fixtures/structured") ||
     p === "scripts/check-structured.mjs" || p === "scripts/check-structured-xml.mjs" ||
-    p === "scripts/check-structured-html.mjs" || p === "scripts/check-structured-launcher.mjs" || p === "scripts/check-structured-editing.mjs" || p === "scripts/check-structured-transfers.mjs" || p === "scripts/check-structured-tree-edit.mjs" || p === "scripts/check-structured-xml-tree-edit.mjs" || p === "scripts/check-structured-html-tree-edit.mjs" || p === "scripts/check-structured-serializers.mjs" || p === "scripts/check-structured-json-schema.mjs" ||
+    p === "scripts/check-structured-html.mjs" || p === "scripts/check-structured-launcher.mjs" || p === "scripts/check-structured-editing.mjs" || p === "scripts/check-structured-transfers.mjs" || p === "scripts/check-structured-tree-edit.mjs" || p === "scripts/check-structured-xml-tree-edit.mjs" || p === "scripts/check-structured-html-tree-edit.mjs" || p === "scripts/check-structured-serializers.mjs" || p === "scripts/check-structured-json-schema.mjs" || p === "scripts/check-structured-xml-schema.mjs" ||
     p === "scripts/check-release-0.2.0.mjs" || p === "scripts/check-release-0.3.0.mjs" || p === "scripts/check-mg7.mjs" || p === "scripts/check-mg7-remediation.mjs" ||
     p === "opencode.json" || p.startsWith("adapters/structured/");
   const outside = changed.filter((p) => !AUTHORIZED.has(p) && !p.startsWith("docs/") && !structuredPath(p));
