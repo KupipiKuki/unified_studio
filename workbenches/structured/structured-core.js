@@ -3577,24 +3577,15 @@ function schemaTypeMatches(node, typeName) {
   return node.kind === typeName;
 }
 
-// Apply one `type` keyword to an instance node, appending issues and
-// returning whether the node satisfies the type. A type that excludes a
-// container constrains the container's member values instead: every
-// descendant value matching no listed type is reported at its own node
-// (the container itself is not reported), so `{"type":"integer"}` accepts
-// `{"a":1.0}` and reports `{"a":"x"}` at `$.a`.
+// Apply one `type` keyword to the instance node itself: when no listed
+// type matches, add exactly one `type` issue at this node (the message
+// lists the expected types joined by " | " and the node's kind) and stop
+// evaluating this schema for this node. Container children are never
+// inspected here; `properties`/`items` handle them.
 function schemaApplyType(issues, node, expected) {
   const list = Array.isArray(expected) ? expected : [expected];
   if (list.some((name) => schemaTypeMatches(node, name))) return true;
-  if (node.kind === "object" || node.kind === "array") {
-    const kids = node.kind === "object" ? node.members : node.items;
-    let allMatched = true;
-    for (const kid of kids) {
-      if (!schemaApplyType(issues, kid, expected)) allMatched = false;
-    }
-    return allMatched;
-  }
-  const expectedText = Array.isArray(expected) ? expected.join(" | ") : expected;
+  const expectedText = list.join(" | ");
   schemaAddIssue(issues, node, "type",
     "Expected type " + expectedText + " but found " + node.kind + ".");
   return false;
