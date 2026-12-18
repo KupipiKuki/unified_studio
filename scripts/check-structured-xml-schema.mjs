@@ -1136,7 +1136,8 @@ await run("SXS-REG-01", "Accepted structured HTML/XML/JSON battery and JSON Sche
   ]) {
     const target = path.join(out, `reg-${label}`);
     await rm(target, { recursive: true, force: true });
-    const args = [path.join(root, script), target, "--peer-root", peerRoot];
+    const args = [path.join(root, script), target];
+    if (label !== "structured-html") args.push("--peer-root", peerRoot);
     if (opt.browser) args.push("--browser", "--playwright-module", path.resolve(opt["playwright-module"]));
     const r = spawnSync(process.execPath, args, { cwd: root, encoding: "utf8", timeout: 1800000 });
     const reportPath = path.join(target, reportName);
