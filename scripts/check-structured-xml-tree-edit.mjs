@@ -34,13 +34,13 @@ const RELEASE_COMMIT = "8ce4016896d97a9e2cbcd24510f9736275d2060c";
 const AUTHORIZED = new Set([
   "workbenches/structured/index.html", "workbenches/structured/structured-ui.js",
   "workbenches/structured/structured-core.js", "adapters/structured/workbench-derivation.json",
-  "README.md", "docs/architecture.md", "docs/handoffs/structured-xml-tree-edit.md", "docs/handoffs/structured-html-tree-edit.md", "docs/handoffs/structured-serializers.md",
-  "scripts/check-structured-xml-tree-edit.mjs", "scripts/check-structured-html-tree-edit.mjs", "scripts/check-structured-serializers.mjs",
+  "README.md", "docs/architecture.md", "docs/handoffs/structured-xml-tree-edit.md", "docs/handoffs/structured-html-tree-edit.md", "docs/handoffs/structured-serializers.md", "docs/handoffs/structured-json-schema.md",
+  "scripts/check-structured-xml-tree-edit.mjs", "scripts/check-structured-html-tree-edit.mjs", "scripts/check-structured-serializers.mjs", "scripts/check-structured-json-schema.mjs",
   "scripts/check-structured-launcher.mjs", "scripts/check-structured-editing.mjs",
   "scripts/check-structured-xml.mjs", "scripts/check-structured-html.mjs",
   "scripts/check-csv-launcher.mjs", "scripts/check-csv-transfers.mjs",
   "scripts/check-structured-transfers.mjs", "scripts/check-structured-tree-edit.mjs",
-  "scripts/check-release-0.2.0.mjs",
+  "scripts/check-release-0.2.0.mjs", "scripts/check-release-0.3.0.mjs",
 ]);
 const FROZEN = [
   "launcher", "contracts", "model", "scripts/fixtures",

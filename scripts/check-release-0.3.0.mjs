@@ -48,9 +48,18 @@ const RUNTIME_INPUTS = [
 const AUTHORIZED = new Set([
   "VERSION", "README.md", "docs/release.md", "docs/architecture.md", "docs/handoffs/release-0.3.0.md",
   "scripts/check-release-0.3.0.mjs", "scripts/check-mg7.mjs", "scripts/check-mg7-remediation.mjs",
+  "workbenches/structured/index.html", "workbenches/structured/structured-ui.js", "workbenches/structured/structured-core.js",
+  "adapters/structured/workbench-derivation.json", "docs/handoffs/structured-json-schema.md", "scripts/check-structured-json-schema.mjs",
+  "scripts/check-csv-launcher.mjs", "scripts/check-csv-transfers.mjs", "scripts/check-release-0.2.0.mjs",
+  "scripts/check-structured-editing.mjs", "scripts/check-structured-launcher.mjs", "scripts/check-structured-transfers.mjs",
+  "scripts/check-structured-tree-edit.mjs", "scripts/check-structured-xml.mjs", "scripts/check-structured-html.mjs",
+  "scripts/check-structured-xml-tree-edit.mjs", "scripts/check-structured-html-tree-edit.mjs", "scripts/check-structured-serializers.mjs",
 ]);
 const FROZEN = [
-  "launcher", "contracts", "model", "scripts/fixtures", "adapters", "workbenches",
+  "launcher", "contracts", "model", "scripts/fixtures",
+  "adapters/csv", "adapters/notepad", "adapters/markdown", "adapters/notebook",
+  "adapters/structured/structured-workbench-adapter.js", "adapters/structured/derive.mjs",
+  "workbenches/csv",
   "scripts/package-mg3.mjs", "scripts/verify-pins.mjs", "scripts/release-rehearse.mjs",
 ];
 
