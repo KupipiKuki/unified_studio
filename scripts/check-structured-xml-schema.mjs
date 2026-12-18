@@ -379,6 +379,23 @@ await run("SXS-CORE-01", "Pure XML Schema validator exact semantics, issues, nam
     ["$/root/code[4]", "element", "Unexpected element code."],
   ], "maxOccurs extra element unexpected");
 
+  // Empty parent with a required sequence child must still report minOccurs.
+  const sequenceRequiredSchema = xsd(`<xs:element name="root"><xs:complexType><xs:sequence>
+    <xs:element name="x" type="xs:string"/>
+  </xs:sequence></xs:complexType></xs:element>`);
+  expectValid('<root><x>ok</x></root>', sequenceRequiredSchema, "sequence required child present");
+  expectIssues('<root/>', sequenceRequiredSchema, [
+    ["$/root", "minOccurs", "Missing required element x."],
+  ], "sequence required child missing on empty parent");
+  expectIssues('<root><y/></root>', sequenceRequiredSchema, [
+    ["$/root", "minOccurs", "Missing required element x."],
+    ["$/root/y", "element", "Unexpected element y."],
+  ], "sequence required child missing with unexpected child");
+  const sequenceOptionalSchema = xsd(`<xs:element name="root"><xs:complexType><xs:sequence>
+    <xs:element name="x" type="xs:string" minOccurs="0"/>
+  </xs:sequence></xs:complexType></xs:element>`);
+  expectValid('<root/>', sequenceOptionalSchema, "optional sequence child empty parent valid");
+
   // Choice.
   const choiceSchema = xsd(`<xs:element name="root"><xs:complexType><xs:choice>
     <xs:element name="a" type="xs:integer"/><xs:element name="b" type="xs:string"/>
