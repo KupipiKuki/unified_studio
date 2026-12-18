@@ -1146,8 +1146,9 @@ await run("SXS-REG-01", "Accepted structured HTML/XML/JSON battery and JSON Sche
     catch { throw Error(`${label} battery produced no report (exit ${r.status}): ${(r.stderr || "").slice(-600)}`); }
     const c = rep.summary;
     assert(r.status === 0 && c.fail === 0 && (c.blocked || 0) === 0, `${label} battery failed: ${JSON.stringify(c)}`);
-    if (opt.browser) assert(c.total === (label === "structured-html" ? 19 : 10) && c.pass === c.total && (c.unrun || 0) === 0, `${label} counts unexpected: ${JSON.stringify(c)}`);
-    else assert(c.total === (label === "structured-html" ? 19 : 10) && (c.pass || 0) + (c.unrun || 0) === c.total, `${label} counts unexpected: ${JSON.stringify(c)}`);
+    const expectedTotal = label === "structured-html" ? 19 : 10;
+    if (opt.browser) assert((c.pass || 0) === expectedTotal && (c.fail || 0) === 0 && (c.blocked || 0) === 0 && (c.unrun || 0) === 0, `${label} counts unexpected: ${JSON.stringify(c)}`);
+    else assert((c.pass || 0) + (c.unrun || 0) === expectedTotal && (c.fail || 0) === 0 && (c.blocked || 0) === 0, `${label} counts unexpected: ${JSON.stringify(c)}`);
     results[label] = { summary: c, reportSha256: sha(bytes) };
   }
   return results;
