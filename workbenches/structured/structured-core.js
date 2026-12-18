@@ -4617,7 +4617,7 @@ function xsdValidateElementNode(node, type, issues) {
         index++;
         consumed++;
       }
-      if (childElements.length > 0 && consumed < declaration.minOccurs) {
+      if (consumed < declaration.minOccurs) {
         xsdAddIssue(issues, node, "minOccurs", "Missing required element " + declaration.name + ".");
       }
     }
