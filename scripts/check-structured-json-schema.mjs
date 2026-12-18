@@ -193,18 +193,22 @@ await run("SJ-CORE-01", "Pure JSON Schema validator exact semantics, issues, loc
     ["$", "required", 'Missing required property "d".'],
   ], "properties/additionalProperties schema/required order");
 
-  expectIssues('{"a":"x"}', '{"type":"integer"}', [
-    ["$.a", "type", "Expected type integer but found string."],
+  expectIssues('"x"', '{"type":"integer"}', [
+    ["$", "type", "Expected type integer but found string."],
   ], "type failure single");
   expectIssues('{"a":1}', '{"type":["string","null"]}', [
-    ["$.a", "type", "Expected type string | null but found number."],
+    ["$", "type", "Expected type string | null but found object."],
   ], "type failure union");
   expectIssues('1', '{"type":"string","minLength":5}', [
     ["$", "type", "Expected type string but found number."],
   ], "type failure stops further schema evaluation");
-  expectValid('{"a":1.0}', '{"type":"integer"}', "integer accepts integral 1.0");
-  expectIssues('{"a":1.5}', '{"type":"integer"}', [
-    ["$.a", "type", "Expected type integer but found number."],
+  expectIssues('{"a":1}', '{"type":"array","properties":{"a":{"type":"string"}}}', [
+    ["$", "type", "Expected type array but found object."],
+  ], "type failure on container stops further schema evaluation without cascading");
+  expectValid('1.0', '{"type":"integer"}', "integer accepts integral 1.0");
+  expectValid('{"a":1.0}', '{"type":"object","properties":{"a":{"type":"integer"}}}', "integer property accepts integral 1.0");
+  expectIssues('1.5', '{"type":"integer"}', [
+    ["$", "type", "Expected type integer but found number."],
   ], "integer rejects fractional 1.5");
 
   expectValid('{"b":[true,null],"a":1}', '{"const":{"a":1,"b":[true,null]}}', "const deep equality order-insensitive");
