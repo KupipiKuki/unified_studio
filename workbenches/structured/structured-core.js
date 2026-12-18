@@ -3785,3 +3785,910 @@ export function validateJsonSchema(source, schemaText) {
   schemaValidateNode(parsed.root, root, issues, root);
   return { ok: true, valid: issues.length === 0, issues };
 }
+
+// ---------- XML Schema (XSD) validation (local subset, read-only inspection) ----------
+//
+// validateXmlSchema inspects a parsed XML instance against a local XML
+// Schema (XSD) subset. It is pure: no DOM, no imports, no network, no
+// storage, and no mutation of the instance or the schema. The schema is
+// prechecked (compiled) in full first — structure, attributes, duplicates,
+// named types including unused ones, type resolution, reference cycles and
+// facets — so any unsupported or malformed construct fails closed with a
+// schema error before instance validation runs. The supported subset:
+// xs:schema with targetNamespace/elementFormDefault/attributeFormDefault,
+// global and local element declarations, named and inline simple/complex
+// types, sequence/choice particles with minOccurs/maxOccurs, attribute use
+// optional/required/prohibited, the string/integer/decimal/boolean builtin
+// lexical types, and length/minLength/maxLength/pattern/enumeration plus
+// numeric bound facets over derived restriction chains. No DTD, no remote
+// imports or includes, no fetches; schema element names are resolved with
+// the schema document's own namespace declarations.
+
+const XMLSCHEMA_NAMESPACE_URI = "http://www.w3.org/2001/XMLSchema";
+const XSD_BUILTIN_NAMES = new Set(["string", "integer", "decimal", "boolean"]);
+const XSD_FACET_NAMES = new Set([
+  "length", "minLength", "maxLength", "pattern", "enumeration",
+  "minInclusive", "maxInclusive", "minExclusive", "maxExclusive",
+]);
+const XSD_FACET_EVALUATION_ORDER = [
+  "length", "minLength", "maxLength", "pattern", "enumeration",
+  "minInclusive", "maxInclusive", "minExclusive", "maxExclusive",
+];
+const XSD_NON_WHITESPACE_RE = /[^ \t\r\n]/;
+const XSD_WHITESPACE_ONLY_RE = /^[ \t\r\n]*$/;
+const XSD_NON_NEGATIVE_INTEGER_RE = /^\d+$/;
+const XSD_INTEGER_LEXICAL_RE = /^[+-]?\d+$/;
+const XSD_DECIMAL_LEXICAL_RE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
+const XSD_BOOLEAN_LEXICAL_RE = /^(?:true|false|1|0)$/;
+
+const XSD_BUILTIN_TYPES = {
+  string: { simple: true, primitive: "string", chain: [] },
+  integer: { simple: true, primitive: "integer", chain: [] },
+  decimal: { simple: true, primitive: "decimal", chain: [] },
+  boolean: { simple: true, primitive: "boolean", chain: [] },
+};
+
+class XsdSchemaError extends Error {}
+
+function xsdFailure(message) {
+  return { ok: false, error: { message } };
+}
+
+function xsdFail(message) {
+  throw new XsdSchemaError(message);
+}
+
+function xsdElementKids(node) {
+  return node.children.filter((kid) => kid.kind === "element");
+}
+
+// Non-whitespace text or CDATA content is never allowed inside a schema
+// element; comments and processing instructions are ignored.
+function xsdCheckNoText(node) {
+  for (const kid of node.children) {
+    if ((kid.kind === "text" || kid.kind === "cdata") && !XSD_WHITESPACE_ONLY_RE.test(kid.value)) {
+      xsdFail("Invalid schema text.");
+    }
+  }
+}
+
+// Schema attributes are unprefixed only; xmlns declarations are ignored and
+// any other prefixed attribute is unsupported.
+function xsdCheckAttributeNamespace(attribute) {
+  if (attribute.prefix !== null) {
+    xsdFail("Unsupported schema attribute: " + attribute.key + ".");
+  }
+}
+
+// One schema element's namespace declarations over the enclosing scope.
+// Only prefixed declarations matter: attribute-value QNames never take the
+// default namespace, and unprefixed names are builtin or local references.
+function xsdChildScope(parent, node) {
+  let declares = false;
+  for (const attribute of node.attributes) {
+    if (attribute.prefix === "xmlns") {
+      declares = true;
+      break;
+    }
+  }
+  if (!declares) return parent;
+  const scope = new Map(parent);
+  for (const attribute of node.attributes) {
+    if (attribute.prefix === "xmlns") scope.set(attribute.localName, attribute.value);
+  }
+  return scope;
+}
+
+// Classify one type reference value: a builtin written unprefixed or with a
+// prefix bound to the XSD namespace, or an unprefixed named-type reference.
+// Any other shape (unknown prefix, other XSD names) is unsupported.
+function xsdTypeReference(value, scope) {
+  const colon = value.indexOf(":");
+  if (colon === -1) {
+    if (XSD_BUILTIN_NAMES.has(value)) return { builtin: value };
+    return { named: value };
+  }
+  const local = value.slice(colon + 1);
+  if (scope.get(value.slice(0, colon)) === XMLSCHEMA_NAMESPACE_URI && XSD_BUILTIN_NAMES.has(local)) {
+    return { builtin: local };
+  }
+  return null;
+}
+
+// Resolve one type/base attribute value: empty values are malformed
+// attribute values, unsupported shapes are unsupported types, builtins
+// resolve immediately, and named references defer to the resolution pass.
+function xsdTypeRefFromAttribute(value, scope, attributeName) {
+  if (value === "") xsdFail("Invalid schema attribute: " + attributeName + ".");
+  const reference = xsdTypeReference(value, scope);
+  if (reference === null) xsdFail("Unsupported schema type: " + value + ".");
+  if (reference.builtin !== undefined) return XSD_BUILTIN_TYPES[reference.builtin];
+  return { named: reference.named };
+}
+
+// NCName-shaped attribute value: XML name characters with no colon.
+function xsdIsName(value) {
+  if (typeof value !== "string" || value.length === 0) return false;
+  if (!isXmlNameStartCode(value.charCodeAt(0))) return false;
+  for (let i = 1; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (!isXmlNameCode(code)) return false;
+    if (code === 0x3a) return false;
+  }
+  return true;
+}
+
+// Shared element tail: no text, only an inline simpleType/complexType child,
+// and exactly one of a type attribute or an inline type. Returns the type
+// reference (builtin and inline types resolved, named ones deferred).
+function xsdCompileElementType(node, parentScope, compiled, hasType, typeRef) {
+  xsdCheckNoText(node);
+  const kids = xsdElementKids(node);
+  for (const kid of kids) {
+    if (kid.namespaceUri !== XMLSCHEMA_NAMESPACE_URI ||
+        (kid.localName !== "simpleType" && kid.localName !== "complexType")) {
+      xsdFail("Unsupported schema element: " + kid.localName + ".");
+    }
+  }
+  if (kids.length > 1 || (kids.length === 1 && hasType)) {
+    xsdFail("Invalid schema element: element.");
+  }
+  if (kids.length === 1) {
+    return kids[0].localName === "simpleType"
+      ? xsdCompileInlineSimpleType(kids[0], parentScope, compiled)
+      : xsdCompileInlineComplexType(kids[0], parentScope, compiled);
+  }
+  if (!hasType) xsdFail("Invalid schema element: element.");
+  return typeRef;
+}
+
+function xsdCompileGlobalElement(node, parentScope, compiled) {
+  const scope = xsdChildScope(parentScope, node);
+  let name = null;
+  let hasType = false;
+  let typeRef = null;
+  for (const attribute of node.attributes) {
+    if (attribute.isNamespaceDeclaration) continue;
+    xsdCheckAttributeNamespace(attribute);
+    if (attribute.localName === "name") {
+      if (!xsdIsName(attribute.value)) xsdFail("Invalid schema attribute: name.");
+      name = attribute.value;
+    } else if (attribute.localName === "type") {
+      typeRef = xsdTypeRefFromAttribute(attribute.value, scope, "type");
+      hasType = true;
+    } else {
+      xsdFail("Unsupported schema attribute: " + attribute.key + ".");
+    }
+  }
+  if (name === null) xsdFail("Invalid schema element: element.");
+  if (compiled.elementNames.has(name)) xsdFail("Duplicate schema element: " + name + ".");
+  compiled.elementNames.add(name);
+  const type = xsdCompileElementType(node, scope, compiled, hasType, typeRef);
+  const compiledElement = {
+    name,
+    namespace: compiled.settings.targetNamespace,
+    type,
+  };
+  if (type !== null && type.named !== undefined) {
+    compiled.refTasks.push({ kind: "element-type", holder: compiledElement, property: "type", name: type.named });
+  }
+  compiled.globalElements.push(compiledElement);
+  return compiledElement;
+}
+
+function xsdCompileLocalElement(node, parentScope, compiled, particleKind) {
+  const scope = xsdChildScope(parentScope, node);
+  let name = null;
+  let hasType = false;
+  let typeRef = null;
+  let minOccurs = 1;
+  let maxOccurs = 1;
+  for (const attribute of node.attributes) {
+    if (attribute.isNamespaceDeclaration) continue;
+    xsdCheckAttributeNamespace(attribute);
+    if (attribute.localName === "name") {
+      if (!xsdIsName(attribute.value)) xsdFail("Invalid schema attribute: name.");
+      name = attribute.value;
+    } else if (attribute.localName === "type") {
+      typeRef = xsdTypeRefFromAttribute(attribute.value, scope, "type");
+      hasType = true;
+    } else if (attribute.localName === "minOccurs" || attribute.localName === "maxOccurs") {
+      if (particleKind !== "sequence") {
+        xsdFail("Unsupported schema attribute: " + attribute.key + ".");
+      }
+      if (attribute.localName === "minOccurs") {
+        if (!XSD_NON_NEGATIVE_INTEGER_RE.test(attribute.value)) {
+          xsdFail("Invalid schema attribute: minOccurs.");
+        }
+        minOccurs = Number(attribute.value);
+      } else if (attribute.value === "unbounded") {
+        maxOccurs = "unbounded";
+      } else if (XSD_NON_NEGATIVE_INTEGER_RE.test(attribute.value)) {
+        maxOccurs = Number(attribute.value);
+      } else {
+        xsdFail("Invalid schema attribute: maxOccurs.");
+      }
+    } else {
+      xsdFail("Unsupported schema attribute: " + attribute.key + ".");
+    }
+  }
+  if (name === null) xsdFail("Invalid schema element: element.");
+  if (maxOccurs !== "unbounded" && minOccurs > maxOccurs) {
+    xsdFail("Invalid schema attribute: minOccurs.");
+  }
+  const type = xsdCompileElementType(node, scope, compiled, hasType, typeRef);
+  const compiledElement = {
+    name,
+    namespace: compiled.settings.elementFormDefault === "qualified"
+      ? compiled.settings.targetNamespace
+      : null,
+    minOccurs,
+    maxOccurs,
+    type,
+  };
+  if (type !== null && type.named !== undefined) {
+    compiled.refTasks.push({ kind: "element-type", holder: compiledElement, property: "type", name: type.named });
+  }
+  return compiledElement;
+}
+
+// Inline simple/complex types carry no attributes: a name is a malformed
+// attribute in that position and anything else is unsupported.
+function xsdCheckInlineTypeAttributes(node) {
+  for (const attribute of node.attributes) {
+    if (attribute.isNamespaceDeclaration) continue;
+    xsdCheckAttributeNamespace(attribute);
+    if (attribute.localName === "name") xsdFail("Invalid schema attribute: name.");
+    xsdFail("Unsupported schema attribute: " + attribute.key + ".");
+  }
+}
+
+function xsdCompileInlineSimpleType(node, parentScope, compiled) {
+  xsdCheckInlineTypeAttributes(node);
+  const scope = xsdChildScope(parentScope, node);
+  xsdCheckNoText(node);
+  const kids = xsdElementKids(node);
+  for (const kid of kids) {
+    if (kid.namespaceUri !== XMLSCHEMA_NAMESPACE_URI || kid.localName !== "restriction") {
+      xsdFail("Unsupported schema element: " + kid.localName + ".");
+    }
+  }
+  if (kids.length !== 1) xsdFail("Invalid schema element: simpleType.");
+  const compiledType = { simple: true, primitive: null, chain: null, restriction: null };
+  compiledType.restriction = xsdCompileRestriction(kids[0], scope, compiled);
+  compiled.simpleTypes.push(compiledType);
+  return compiledType;
+}
+
+function xsdCompileNamedSimpleType(node, parentScope, compiled) {
+  let name = null;
+  for (const attribute of node.attributes) {
+    if (attribute.isNamespaceDeclaration) continue;
+    xsdCheckAttributeNamespace(attribute);
+    if (attribute.localName === "name") {
+      if (!xsdIsName(attribute.value) || XSD_BUILTIN_NAMES.has(attribute.value)) {
+        xsdFail("Invalid schema attribute: name.");
+      }
+      name = attribute.value;
+    } else {
+      xsdFail("Unsupported schema attribute: " + attribute.key + ".");
+    }
+  }
+  if (name === null) xsdFail("Invalid schema element: simpleType.");
+  if (compiled.namedTypes.has(name)) xsdFail("Duplicate schema type: " + name + ".");
+  xsdCheckNoText(node);
+  const kids = xsdElementKids(node);
+  for (const kid of kids) {
+    if (kid.namespaceUri !== XMLSCHEMA_NAMESPACE_URI || kid.localName !== "restriction") {
+      xsdFail("Unsupported schema element: " + kid.localName + ".");
+    }
+  }
+  if (kids.length !== 1) xsdFail("Invalid schema element: simpleType.");
+  const compiledType = { simple: true, primitive: null, chain: null, restriction: null };
+  compiledType.restriction = xsdCompileRestriction(kids[0], xsdChildScope(parentScope, node), compiled);
+  compiledType.name = name;
+  compiled.namedTypes.set(name, { kind: "simple", compiled: compiledType });
+  compiled.simpleTypes.push(compiledType);
+  return compiledType;
+}
+
+function xsdCompileInlineComplexType(node, parentScope, compiled) {
+  xsdCheckInlineTypeAttributes(node);
+  return xsdCompileComplexTypeBody(node, parentScope, compiled);
+}
+
+function xsdCompileNamedComplexType(node, parentScope, compiled) {
+  let name = null;
+  for (const attribute of node.attributes) {
+    if (attribute.isNamespaceDeclaration) continue;
+    xsdCheckAttributeNamespace(attribute);
+    if (attribute.localName === "name") {
+      if (!xsdIsName(attribute.value)) xsdFail("Invalid schema attribute: name.");
+      name = attribute.value;
+    } else {
+      xsdFail("Unsupported schema attribute: " + attribute.key + ".");
+    }
+  }
+  if (name === null) xsdFail("Invalid schema element: complexType.");
+  if (compiled.namedTypes.has(name)) xsdFail("Duplicate schema type: " + name + ".");
+  const compiledType = xsdCompileComplexTypeBody(node, parentScope, compiled);
+  compiledType.name = name;
+  compiled.namedTypes.set(name, { kind: "complex", compiled: compiledType });
+  return compiledType;
+}
+
+function xsdCompileComplexTypeBody(node, parentScope, compiled) {
+  const scope = xsdChildScope(parentScope, node);
+  xsdCheckNoText(node);
+  const attributes = [];
+  const attributeNames = new Set();
+  let particle = null;
+  for (const kid of xsdElementKids(node)) {
+    if (kid.namespaceUri !== XMLSCHEMA_NAMESPACE_URI) {
+      xsdFail("Unsupported schema element: " + kid.localName + ".");
+    }
+    if (kid.localName === "attribute") {
+      const attribute = xsdCompileAttribute(kid, scope, compiled);
+      if (attributeNames.has(attribute.name)) {
+        xsdFail("Duplicate schema attribute: " + attribute.name + ".");
+      }
+      attributeNames.add(attribute.name);
+      attributes.push(attribute);
+    } else if (kid.localName === "sequence" || kid.localName === "choice") {
+      if (particle !== null) xsdFail("Invalid schema element: complexType.");
+      particle = { kind: kid.localName, elements: xsdCompileParticle(kid, scope, compiled) };
+    } else {
+      xsdFail("Unsupported schema element: " + kid.localName + ".");
+    }
+  }
+  return { complex: true, attributes, particle };
+}
+
+function xsdCompileParticle(node, parentScope, compiled) {
+  const scope = xsdChildScope(parentScope, node);
+  for (const attribute of node.attributes) {
+    if (attribute.isNamespaceDeclaration) continue;
+    xsdFail("Unsupported schema attribute: " + attribute.key + ".");
+  }
+  xsdCheckNoText(node);
+  const kids = xsdElementKids(node);
+  if (kids.length === 0) xsdFail("Invalid schema element: " + node.localName + ".");
+  const elements = [];
+  const names = new Set();
+  for (const kid of kids) {
+    if (kid.namespaceUri !== XMLSCHEMA_NAMESPACE_URI || kid.localName !== "element") {
+      xsdFail("Unsupported schema element: " + kid.localName + ".");
+    }
+    const element = xsdCompileLocalElement(kid, scope, compiled, node.localName);
+    const key = (element.namespace === null ? "" : element.namespace) + "|" + element.name;
+    if (names.has(key)) xsdFail("Duplicate schema element: " + element.name + ".");
+    names.add(key);
+    elements.push(element);
+  }
+  return elements;
+}
+
+function xsdCompileAttribute(node, parentScope, compiled) {
+  const scope = xsdChildScope(parentScope, node);
+  let name = null;
+  let hasType = false;
+  let typeRef = null;
+  let use = "optional";
+  for (const attribute of node.attributes) {
+    if (attribute.isNamespaceDeclaration) continue;
+    xsdCheckAttributeNamespace(attribute);
+    if (attribute.localName === "name") {
+      if (!xsdIsName(attribute.value)) xsdFail("Invalid schema attribute: name.");
+      name = attribute.value;
+    } else if (attribute.localName === "type") {
+      typeRef = xsdTypeRefFromAttribute(attribute.value, scope, "type");
+      hasType = true;
+    } else if (attribute.localName === "use") {
+      if (attribute.value !== "optional" && attribute.value !== "required" && attribute.value !== "prohibited") {
+        xsdFail("Invalid schema attribute: use.");
+      }
+      use = attribute.value;
+    } else {
+      xsdFail("Unsupported schema attribute: " + attribute.key + ".");
+    }
+  }
+  if (name === null) xsdFail("Invalid schema element: attribute.");
+  xsdCheckNoText(node);
+  const kids = xsdElementKids(node);
+  for (const kid of kids) {
+    if (kid.namespaceUri !== XMLSCHEMA_NAMESPACE_URI || kid.localName !== "simpleType") {
+      xsdFail("Unsupported schema element: " + kid.localName + ".");
+    }
+  }
+  if (kids.length + (hasType ? 1 : 0) !== 1) xsdFail("Invalid schema element: attribute.");
+  const type = kids.length === 1
+    ? xsdCompileInlineSimpleType(kids[0], scope, compiled)
+    : typeRef;
+  const compiledAttribute = {
+    name,
+    namespace: compiled.settings.attributeFormDefault === "qualified"
+      ? compiled.settings.targetNamespace
+      : null,
+    use,
+    type,
+  };
+  if (type !== null && type.named !== undefined) {
+    compiled.refTasks.push({ kind: "attribute-type", holder: compiledAttribute, property: "type", name: type.named });
+  }
+  return compiledAttribute;
+}
+
+function xsdCompileRestriction(node, parentScope, compiled) {
+  const scope = xsdChildScope(parentScope, node);
+  let base = null;
+  for (const attribute of node.attributes) {
+    if (attribute.isNamespaceDeclaration) continue;
+    xsdCheckAttributeNamespace(attribute);
+    if (attribute.localName === "base") {
+      base = xsdTypeRefFromAttribute(attribute.value, scope, "base");
+    } else {
+      xsdFail("Unsupported schema attribute: " + attribute.key + ".");
+    }
+  }
+  if (base === null) xsdFail("Invalid schema element: restriction.");
+  xsdCheckNoText(node);
+  const restriction = { base, facetList: [], enumerations: [], parsed: null };
+  const seen = new Set();
+  for (const kid of xsdElementKids(node)) {
+    if (kid.namespaceUri !== XMLSCHEMA_NAMESPACE_URI) {
+      xsdFail("Unsupported schema element: " + kid.localName + ".");
+    }
+    if (!XSD_FACET_NAMES.has(kid.localName)) {
+      xsdFail("Unsupported schema facet: " + kid.localName + ".");
+    }
+    const name = kid.localName;
+    let value = null;
+    let hasValue = false;
+    for (const attribute of kid.attributes) {
+      if (attribute.isNamespaceDeclaration) continue;
+      xsdCheckAttributeNamespace(attribute);
+      if (attribute.localName === "value") {
+        hasValue = true;
+        value = attribute.value;
+      } else {
+        xsdFail("Unsupported schema attribute: " + attribute.key + ".");
+      }
+    }
+    if (!hasValue) xsdFail("Invalid schema facet: " + name + ".");
+    if (name === "enumeration") {
+      restriction.enumerations.push(value);
+    } else {
+      if (seen.has(name)) xsdFail("Duplicate schema facet: " + name + ".");
+      seen.add(name);
+      restriction.facetList.push({ name, value });
+    }
+    for (const grandKid of xsdElementKids(kid)) {
+      xsdFail("Unsupported schema element: " + grandKid.localName + ".");
+    }
+    xsdCheckNoText(kid);
+  }
+  if (base.named !== undefined) {
+    compiled.refTasks.push({ kind: "restriction-base", holder: restriction, property: "base", name: base.named });
+  }
+  return restriction;
+}
+
+function xsdCompileSchemaElement(schemaElement) {
+  const settings = {
+    targetNamespace: null,
+    elementFormDefault: "unqualified",
+    attributeFormDefault: "unqualified",
+  };
+  for (const attribute of schemaElement.attributes) {
+    if (attribute.isNamespaceDeclaration) continue;
+    xsdCheckAttributeNamespace(attribute);
+    if (attribute.localName === "targetNamespace") {
+      if (attribute.value === "") xsdFail("Invalid schema attribute: targetNamespace.");
+      settings.targetNamespace = attribute.value;
+    } else if (attribute.localName === "elementFormDefault") {
+      if (attribute.value !== "qualified" && attribute.value !== "unqualified") {
+        xsdFail("Invalid schema attribute: elementFormDefault.");
+      }
+      settings.elementFormDefault = attribute.value;
+    } else if (attribute.localName === "attributeFormDefault") {
+      if (attribute.value !== "qualified" && attribute.value !== "unqualified") {
+        xsdFail("Invalid schema attribute: attributeFormDefault.");
+      }
+      settings.attributeFormDefault = attribute.value;
+    } else {
+      xsdFail("Unsupported schema attribute: " + attribute.key + ".");
+    }
+  }
+  const compiled = {
+    settings,
+    globalElements: [],
+    elementNames: new Set(),
+    namedTypes: new Map(),
+    simpleTypes: [],
+    refTasks: [],
+  };
+  const kids = xsdElementKids(schemaElement);
+  let hasGlobalElement = false;
+  for (const kid of kids) {
+    if (kid.namespaceUri === XMLSCHEMA_NAMESPACE_URI && kid.localName === "element") {
+      hasGlobalElement = true;
+      break;
+    }
+  }
+  if (!hasGlobalElement) xsdFail("Schema must declare at least one global element.");
+  xsdCheckNoText(schemaElement);
+  const scope = xsdChildScope(null, schemaElement);
+  for (const kid of kids) {
+    if (kid.namespaceUri !== XMLSCHEMA_NAMESPACE_URI) {
+      xsdFail("Unsupported schema element: " + kid.localName + ".");
+    }
+    if (kid.localName === "element") {
+      compiled.globalElements.push(xsdCompileGlobalElement(kid, scope, compiled));
+    } else if (kid.localName === "simpleType") {
+      xsdCompileNamedSimpleType(kid, scope, compiled);
+    } else if (kid.localName === "complexType") {
+      xsdCompileNamedComplexType(kid, scope, compiled);
+    } else {
+      xsdFail("Unsupported schema element: " + kid.localName + ".");
+    }
+  }
+  xsdResolveTypeReferences(compiled);
+  xsdRejectTypeCycles(compiled);
+  for (const compiledType of compiled.simpleTypes) {
+    xsdCompileSimpleChain(compiledType);
+    xsdValidateRestrictionFacets(compiledType);
+  }
+  return compiled;
+}
+
+function xsdCompileSchemaDocument(schemaText) {
+  const parsed = parseXml(schemaText);
+  if (!parsed.ok) return xsdFailure("Schema is not valid XML.");
+  if (/<!doctype/i.test(schemaText) ||
+      parsed.root.children.some((child) => child.kind === "doctype")) {
+    return xsdFailure("DTD declarations are not supported in schemas.");
+  }
+  const schemaElement = parsed.root.children.find((child) => child.kind === "element");
+  if (!schemaElement || schemaElement.localName !== "schema" ||
+      schemaElement.namespaceUri !== XMLSCHEMA_NAMESPACE_URI) {
+    return xsdFailure("Schema root must be an xs:schema element.");
+  }
+  try {
+    return { ok: true, compiled: xsdCompileSchemaElement(schemaElement) };
+  } catch (error) {
+    if (error instanceof XsdSchemaError) return xsdFailure(error.message);
+    throw error;
+  }
+}
+
+// Resolve every named type reference in document order: element types may
+// name simple or complex types, attribute types and restriction bases must
+// name simple types.
+function xsdResolveTypeReferences(compiled) {
+  for (const task of compiled.refTasks) {
+    const named = compiled.namedTypes.get(task.name);
+    if (!named) xsdFail("Unresolved schema type: " + task.name + ".");
+    if (task.kind === "attribute-type" && named.kind !== "simple") {
+      xsdFail("Invalid schema attribute type: " + task.name + ".");
+    }
+    if (task.kind === "restriction-base" && named.kind !== "simple") {
+      xsdFail("Invalid schema attribute: base.");
+    }
+    task.holder[task.property] = named.compiled;
+  }
+}
+
+function xsdCollectTypeRefs(type, out) {
+  if (type.simple) {
+    if (type.restriction) out.push(type.restriction.base);
+  } else {
+    for (const attribute of type.attributes) out.push(attribute.type);
+    if (type.particle) {
+      for (const element of type.particle.elements) out.push(element.type);
+    }
+  }
+}
+
+// Named-type dependency cycles (through element/attribute type references
+// and restriction bases) are rejected; builtin and inline types terminate
+// every path, so every cycle passes through a named type.
+function xsdRejectTypeCycles(compiled) {
+  const marks = new Map();
+  const visit = (type) => {
+    const mark = marks.get(type);
+    if (mark === 1) xsdFail("Recursive schema type references are not supported.");
+    if (mark === 2) return;
+    marks.set(type, 1);
+    const refs = [];
+    xsdCollectTypeRefs(type, refs);
+    for (const ref of refs) visit(ref);
+    marks.set(type, 2);
+  };
+  for (const entry of compiled.namedTypes.values()) visit(entry.compiled);
+}
+
+// Derive the restriction chain (base-most first) and the primitive of the
+// chain's base-most builtin; cycles are already excluded.
+function xsdCompileSimpleChain(compiledType) {
+  if (compiledType.chain !== null) return;
+  const base = compiledType.restriction.base;
+  if (base.chain === null) xsdCompileSimpleChain(base);
+  compiledType.primitive = base.primitive;
+  compiledType.chain = base.chain.concat([compiledType.restriction]);
+}
+
+// Validate one restriction's facets against its primitive and precompute
+// the parsed values used at instance-validation time.
+function xsdValidateRestrictionFacets(compiledType) {
+  const primitive = compiledType.primitive;
+  const restriction = compiledType.restriction;
+  const parsed = { enumerations: restriction.enumerations.slice() };
+  for (const facet of restriction.facetList) {
+    const name = facet.name;
+    const value = facet.value;
+    if (name === "length" || name === "minLength" || name === "maxLength") {
+      if (primitive !== "string" || !XSD_NON_NEGATIVE_INTEGER_RE.test(value)) {
+        xsdFail("Invalid schema facet: " + name + ".");
+      }
+      parsed[name] = Number(value);
+    } else if (name === "pattern") {
+      if (primitive !== "string") xsdFail("Invalid schema facet: pattern.");
+      let regex = null;
+      try {
+        regex = new RegExp(value);
+      } catch (error) {
+        xsdFail("Invalid schema pattern: " + value + ".");
+      }
+      parsed.pattern = { text: value, regex };
+    } else if (name === "enumeration") {
+      // Values were collected in document order; validated below.
+    } else {
+      if (primitive !== "integer" && primitive !== "decimal") {
+        xsdFail("Invalid schema facet: " + name + ".");
+      }
+      const valid = primitive === "integer"
+        ? XSD_INTEGER_LEXICAL_RE.test(value)
+        : XSD_DECIMAL_LEXICAL_RE.test(value);
+      if (!valid) xsdFail("Invalid schema facet: " + name + ".");
+      parsed[name] = { text: value, value: Number(value) };
+    }
+  }
+  for (const value of parsed.enumerations) {
+    const valid = primitive === "string" ||
+      (primitive === "integer" && XSD_INTEGER_LEXICAL_RE.test(value)) ||
+      (primitive === "decimal" && XSD_DECIMAL_LEXICAL_RE.test(value)) ||
+      (primitive === "boolean" && XSD_BOOLEAN_LEXICAL_RE.test(value));
+    if (!valid) xsdFail("Invalid schema facet: enumeration.");
+  }
+  restriction.parsed = parsed;
+}
+
+function xsdAddIssue(issues, node, keyword, message) {
+  issues.push({ path: node.path, line: node.line, column: node.column, keyword, message });
+}
+
+function xsdTrimXmlWhitespace(value) {
+  return value.replace(/^[ \t\r\n]+/, "").replace(/[ \t\r\n]+$/, "");
+}
+
+function xsdEnumerationMatches(raw, candidate, primitive) {
+  if (primitive === "string") return raw === candidate;
+  if (primitive === "boolean") {
+    const left = xsdTrimXmlWhitespace(raw);
+    const right = xsdTrimXmlWhitespace(candidate);
+    return (left === "true" || left === "1") === (right === "true" || right === "1");
+  }
+  return Number(raw) === Number(candidate);
+}
+
+// Validate one value against a simple type: the primitive lexical check
+// first (one `type` issue and stop on failure), then every restriction of
+// the chain from the base-most to the most derived, each in the fixed
+// facet order, reporting every failure.
+function xsdValidateSimpleValue(raw, type, node, issues) {
+  const primitive = type.primitive;
+  const trimmed = xsdTrimXmlWhitespace(raw);
+  let lexicalOk = true;
+  if (primitive === "integer") lexicalOk = XSD_INTEGER_LEXICAL_RE.test(trimmed);
+  else if (primitive === "decimal") lexicalOk = XSD_DECIMAL_LEXICAL_RE.test(trimmed);
+  else if (primitive === "boolean") lexicalOk = XSD_BOOLEAN_LEXICAL_RE.test(trimmed);
+  if (!lexicalOk) {
+    xsdAddIssue(issues, node, "type",
+      "Value " + JSON.stringify(raw) + " is not a valid " + primitive + ".");
+    return;
+  }
+  for (const restriction of type.chain) {
+    const parsed = restriction.parsed;
+    for (const name of XSD_FACET_EVALUATION_ORDER) {
+      if (name === "enumeration") {
+        if (parsed.enumerations.length === 0) continue;
+        let matched = false;
+        for (const candidate of parsed.enumerations) {
+          if (xsdEnumerationMatches(raw, candidate, primitive)) {
+            matched = true;
+            break;
+          }
+        }
+        if (!matched) {
+          xsdAddIssue(issues, node, "enumeration",
+            "Value is not one of the allowed enumeration values.");
+        }
+        continue;
+      }
+      const value = parsed[name];
+      if (value === undefined) continue;
+      if (name === "length") {
+        if (Array.from(raw).length !== value) {
+          xsdAddIssue(issues, node, "length", "Value length must equal " + value + ".");
+        }
+      } else if (name === "minLength") {
+        if (Array.from(raw).length < value) {
+          xsdAddIssue(issues, node, "minLength", "String length must be >= " + value + ".");
+        }
+      } else if (name === "maxLength") {
+        if (Array.from(raw).length > value) {
+          xsdAddIssue(issues, node, "maxLength", "String length must be <= " + value + ".");
+        }
+      } else if (name === "pattern") {
+        if (!value.regex.test(raw)) {
+          xsdAddIssue(issues, node, "pattern",
+            "String does not match pattern \"" + value.text + "\".");
+        }
+      } else if (name === "minInclusive") {
+        if (!(Number(raw) >= value.value)) {
+          xsdAddIssue(issues, node, "minInclusive", "Value must be >= " + value.text + ".");
+        }
+      } else if (name === "maxInclusive") {
+        if (!(Number(raw) <= value.value)) {
+          xsdAddIssue(issues, node, "maxInclusive", "Value must be <= " + value.text + ".");
+        }
+      } else if (name === "minExclusive") {
+        if (!(Number(raw) > value.value)) {
+          xsdAddIssue(issues, node, "minExclusive", "Value must be > " + value.text + ".");
+        }
+      } else if (name === "maxExclusive") {
+        if (!(Number(raw) < value.value)) {
+          xsdAddIssue(issues, node, "maxExclusive", "Value must be < " + value.text + ".");
+        }
+      }
+    }
+  }
+}
+
+function xsdMatchesDeclaration(element, declaration) {
+  return element.localName === declaration.name &&
+    element.namespaceUri === declaration.namespace;
+}
+
+function xsdValidateElementNode(node, type, issues) {
+  if (type.simple) {
+    const childElements = xsdElementKids(node);
+    if (childElements.length > 0) {
+      for (const child of childElements) {
+        xsdAddIssue(issues, child, "element", "Unexpected child element " + child.name + ".");
+      }
+      return;
+    }
+    let raw = "";
+    for (const child of node.children) {
+      if (child.kind === "text" || child.kind === "cdata") raw += child.value;
+    }
+    xsdValidateSimpleValue(raw, type, node, issues);
+    return;
+  }
+  // Attributes in document order; namespace declarations are ignored.
+  for (const attribute of node.attributes) {
+    if (attribute.isNamespaceDeclaration) continue;
+    const declaration = type.attributes.find((candidate) =>
+      candidate.name === attribute.localName && candidate.namespace === attribute.namespaceUri);
+    if (declaration === undefined) {
+      xsdAddIssue(issues, attribute, "attribute", "Unexpected attribute " + attribute.key + ".");
+    } else if (declaration.use === "prohibited") {
+      xsdAddIssue(issues, attribute, "prohibited",
+        "Attribute " + declaration.name + " is prohibited.");
+    } else {
+      xsdValidateSimpleValue(attribute.value, declaration.type, attribute, issues);
+    }
+  }
+  // Required attribute declarations in schema order.
+  for (const declaration of type.attributes) {
+    if (declaration.use !== "required") continue;
+    const present = node.attributes.some((attribute) =>
+      !attribute.isNamespaceDeclaration &&
+      attribute.localName === declaration.name &&
+      attribute.namespaceUri === declaration.namespace);
+    if (!present) {
+      xsdAddIssue(issues, node, "required", "Missing required attribute " + declaration.name + ".");
+    }
+  }
+  const childElements = xsdElementKids(node);
+  if (type.particle === null) {
+    for (const child of childElements) {
+      xsdAddIssue(issues, child, "element", "Unexpected element " + child.name + ".");
+    }
+  } else if (type.particle.kind === "sequence") {
+    let index = 0;
+    for (const declaration of type.particle.elements) {
+      let consumed = 0;
+      while (index < childElements.length &&
+          (declaration.maxOccurs === "unbounded" || consumed < declaration.maxOccurs) &&
+          xsdMatchesDeclaration(childElements[index], declaration)) {
+        xsdValidateElementNode(childElements[index], declaration.type, issues);
+        index++;
+        consumed++;
+      }
+      if (childElements.length > 0 && consumed < declaration.minOccurs) {
+        xsdAddIssue(issues, node, "minOccurs", "Missing required element " + declaration.name + ".");
+      }
+    }
+    for (; index < childElements.length; index++) {
+      xsdAddIssue(issues, childElements[index], "element",
+        "Unexpected element " + childElements[index].name + ".");
+    }
+  } else {
+    if (childElements.length === 0) {
+      xsdAddIssue(issues, node, "choice", "Missing required choice element.");
+    } else {
+      const first = childElements[0];
+      const branch = type.particle.elements.find((candidate) => xsdMatchesDeclaration(first, candidate));
+      if (branch === undefined) {
+        xsdAddIssue(issues, first, "element", "Unexpected element " + first.name + ".");
+      } else {
+        xsdValidateElementNode(first, branch.type, issues);
+      }
+      for (let index = 1; index < childElements.length; index++) {
+        xsdAddIssue(issues, childElements[index], "element",
+          "Unexpected element " + childElements[index].name + ".");
+      }
+    }
+  }
+  // Direct text/CDATA content: whitespace-only is ignored.
+  for (const child of node.children) {
+    if ((child.kind === "text" || child.kind === "cdata") && XSD_NON_WHITESPACE_RE.test(child.value)) {
+      xsdAddIssue(issues, child, "text", "Unexpected text content.");
+    }
+  }
+}
+
+function xsdValidateInstance(rootElement, compiled) {
+  const issues = [];
+  const declaration = compiled.globalElements.find((candidate) =>
+    candidate.name === rootElement.localName && candidate.namespace === rootElement.namespaceUri);
+  if (declaration === undefined) {
+    xsdAddIssue(issues, rootElement, "element",
+      "Unexpected root element " + rootElement.name + ".");
+    return issues;
+  }
+  xsdValidateElementNode(rootElement, declaration.type, issues);
+  return issues;
+}
+
+/**
+ * Validate an XML document against a local XML Schema (XSD) subset.
+ *
+ * Pure inspection: nothing is fetched, executed, stored, or mutated, and no
+ * DTD is read. The schema is prechecked in full first (structure, attribute
+ * values, duplicates, named types including unused ones, type resolution
+ * and cycles, facets); any unsupported or malformed construct fails with a
+ * schema error before instance validation runs. On success the result
+ * carries `valid` and the deterministic issue list, where every issue is
+ * `{ path, line, column, keyword, message }` taken from the parsed instance
+ * node (element, attribute, or text/CDATA as specified).
+ *
+ * @param {string} source Exact XML document text.
+ * @param {string} schemaText Exact XSD schema text.
+ * @returns {{ ok: true, valid: boolean, issues: Array } |
+ *   { ok: false, error: { message: string } }}
+ */
+export function validateXmlSchema(source, schemaText) {
+  if (typeof source !== "string") return xsdFailure("Input must be a string.");
+  if (typeof schemaText !== "string") return xsdFailure("Schema must be a string.");
+  const parsed = parseXml(source);
+  if (!parsed.ok) return xsdFailure("Document is not valid XML.");
+  const rootElement = parsed.root.children.find((child) => child.kind === "element");
+  if (!rootElement) return xsdFailure("Document is not valid XML.");
+  const compiled = xsdCompileSchemaDocument(schemaText);
+  if (!compiled.ok) return compiled;
+  const issues = xsdValidateInstance(rootElement, compiled.compiled);
+  return { ok: true, valid: issues.length === 0, issues };
+}

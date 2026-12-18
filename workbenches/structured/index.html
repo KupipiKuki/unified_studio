@@ -120,6 +120,14 @@
         <button id="st-validate" type="button">Validate JSON document</button>
         <div id="st-validation-status" aria-live="polite">Not validated.</div>
         <div id="st-validation" role="list"></div>
+        <h2>XML Schema validation (XML only, local and read-only)</h2>
+        <label for="st-xsd">XSD local text</label>
+        <textarea id="st-xsd" rows="4" spellcheck="false" aria-label="XSD local text"></textarea>
+        <label for="st-xsd-file">Local XSD file</label>
+        <input type="file" id="st-xsd-file" accept=".xsd,.xml,application/xml,text/xml">
+        <button id="st-validate-xsd" type="button">Validate XML document</button>
+        <div id="st-xsd-status" aria-live="polite">Not validated.</div>
+        <div id="st-xsd-validation" role="list"></div>
       </div>
       <div class="panel">
         <h2>Variables</h2>
