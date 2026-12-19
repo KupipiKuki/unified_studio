@@ -33,8 +33,9 @@ const BASE = "30abd9b1d1c17ec713435c94eb228d9f1aa2356b";
 const AUTHORIZED = new Set([
   "workbenches/structured/index.html", "workbenches/structured/structured-ui.js",
   "workbenches/structured/structured-core.js", "adapters/structured/workbench-derivation.json",
-  "README.md", "docs/architecture.md", "docs/handoffs/structured-json-tree-edit.md", "docs/handoffs/csv-last-workspace.md", "docs/handoffs/structured-xml-tree-edit.md", "docs/handoffs/structured-html-tree-edit.md", "docs/handoffs/structured-serializers.md", "docs/handoffs/structured-json-schema.md", "docs/handoffs/structured-xml-schema.md",
-  "scripts/check-csv-last-workspace.mjs", "scripts/check-structured-xml-tree-edit.mjs", "scripts/check-structured-html-tree-edit.mjs", "scripts/check-structured-serializers.mjs", "scripts/check-structured-json-schema.mjs", "scripts/check-structured-xml-schema.mjs", "launcher/main.ts", "scripts/package-mg3.mjs",
+  "workbenches/csv/csv-core.js", "workbenches/csv/csv-ui.js", "workbenches/csv/index.html", "adapters/csv/workbench-derivation.json",
+  "README.md", "docs/architecture.md", "docs/handoffs/structured-json-tree-edit.md", "docs/handoffs/csv-last-workspace.md", "docs/handoffs/structured-xml-tree-edit.md", "docs/handoffs/structured-html-tree-edit.md", "docs/handoffs/structured-serializers.md", "docs/handoffs/structured-json-schema.md", "docs/handoffs/structured-xml-schema.md", "docs/handoffs/csv-schema-validation.md",
+  "scripts/check-csv-schema-validation.mjs", "scripts/check-csv-last-workspace.mjs", "scripts/check-structured-xml-tree-edit.mjs", "scripts/check-structured-html-tree-edit.mjs", "scripts/check-structured-serializers.mjs", "scripts/check-structured-json-schema.mjs", "scripts/check-structured-xml-schema.mjs", "launcher/main.ts", "scripts/package-mg3.mjs",
   "scripts/check-structured-tree-edit.mjs",
   "scripts/check-structured-launcher.mjs", "scripts/check-structured-editing.mjs",
   "scripts/check-structured-xml.mjs", "scripts/check-structured-html.mjs",
@@ -44,9 +45,9 @@ const AUTHORIZED = new Set([
 const FROZEN = [
   "launcher/exec.ts", "launcher/exec.html", "launcher/exec.js", "launcher/app.js", "launcher/index.html", "launcher/transfer.ts",
   "contracts", "model", "scripts/fixtures",
-  "adapters/csv", "adapters/notepad", "adapters/markdown", "adapters/notebook",
+  "adapters/csv/csv-workbench-adapter.js", "adapters/csv/derive.mjs", "adapters/notepad", "adapters/markdown", "adapters/notebook",
   "adapters/structured/structured-workbench-adapter.js", "adapters/structured/derive.mjs",
-  "workbenches/csv", "scripts/verify-pins.mjs", "scripts/release-rehearse.mjs",
+  "workbenches/csv/csv-calc.js", "scripts/verify-pins.mjs", "scripts/release-rehearse.mjs",
   "scripts/check-structured.mjs", "scripts/check-csv.mjs", "scripts/check-csv-calc.mjs",
   "scripts/check-mg3.mjs", "scripts/check-mg4.mjs", "scripts/check-mg4-markdown.mjs",
   "scripts/check-mg4-notebook.mjs", "scripts/check-mg5.mjs", "scripts/check-mg6.mjs",

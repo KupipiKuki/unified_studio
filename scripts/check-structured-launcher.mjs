@@ -53,6 +53,7 @@ const AUTHORIZED = new Set([
   "scripts/check-csv-last-workspace.mjs",
   "scripts/check-structured-xml-tree-edit.mjs",
   "scripts/check-structured-html-tree-edit.mjs", "scripts/check-structured-serializers.mjs", "scripts/check-structured-json-schema.mjs", "scripts/check-structured-xml-schema.mjs",
+  "workbenches/csv/csv-core.js", "workbenches/csv/csv-ui.js", "workbenches/csv/index.html", "adapters/csv/workbench-derivation.json", "docs/handoffs/csv-schema-validation.md", "scripts/check-csv-schema-validation.mjs",
   "scripts/check-release-0.2.0.mjs", "scripts/check-release-0.3.0.mjs",
   "scripts/check-structured-xml.mjs",
   "opencode.json",
@@ -62,8 +63,8 @@ const AUTHORIZED = new Set([
 ]);
 const FROZEN = [
   "scripts/check-structured.mjs", "scripts/fixtures/structured",
-  "scripts/fixtures/structured-xml", "scripts/fixtures/structured-html", "workbenches/csv",
-  "adapters/csv", "adapters/notepad", "adapters/markdown", "adapters/notebook",
+  "scripts/fixtures/structured-xml", "scripts/fixtures/structured-html", "workbenches/csv/csv-calc.js",
+  "adapters/csv/csv-workbench-adapter.js", "adapters/csv/derive.mjs", "adapters/notepad", "adapters/markdown", "adapters/notebook",
   "model", "launcher/exec.ts", "launcher/exec.html", "launcher/exec.js",
   "scripts/check-csv.mjs", "scripts/check-csv-calc.mjs",
   "scripts/check-mg3.mjs", "scripts/check-mg4.mjs", "scripts/check-mg4-markdown.mjs",

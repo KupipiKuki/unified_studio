@@ -35,7 +35,9 @@ const RELEASE_TAG_COMMIT = "e08c0b6cf6929b1c487d99c62031c1114f216af5";
 const AUTHORIZED = new Set([
   "workbenches/structured/index.html", "workbenches/structured/structured-ui.js",
   "workbenches/structured/structured-core.js", "adapters/structured/workbench-derivation.json",
+  "workbenches/csv/csv-core.js", "workbenches/csv/csv-ui.js", "workbenches/csv/index.html", "adapters/csv/workbench-derivation.json",
   "README.md", "docs/architecture.md", "docs/handoffs/structured-xml-schema.md",
+  "docs/handoffs/csv-schema-validation.md", "scripts/check-csv-schema-validation.mjs",
   "scripts/check-structured-xml-schema.mjs",
   "scripts/check-structured-json-schema.mjs", "scripts/check-structured-serializers.mjs",
   "scripts/check-structured-html-tree-edit.mjs", "scripts/check-structured-xml-tree-edit.mjs",
@@ -47,9 +49,9 @@ const AUTHORIZED = new Set([
 ]);
 const FROZEN = [
   "launcher", "contracts", "model", "scripts/fixtures",
-  "adapters/csv", "adapters/notepad", "adapters/markdown", "adapters/notebook",
+  "adapters/csv/csv-workbench-adapter.js", "adapters/csv/derive.mjs", "adapters/notepad", "adapters/markdown", "adapters/notebook",
   "adapters/structured/structured-workbench-adapter.js", "adapters/structured/derive.mjs",
-  "workbenches/csv", "scripts/package-mg3.mjs", "scripts/verify-pins.mjs", "scripts/release-rehearse.mjs",
+  "workbenches/csv/csv-calc.js", "scripts/package-mg3.mjs", "scripts/verify-pins.mjs", "scripts/release-rehearse.mjs",
   "scripts/check-structured.mjs", "scripts/check-csv.mjs", "scripts/check-csv-calc.mjs",
   "scripts/check-csv-last-workspace.mjs",
   "scripts/check-mg3.mjs", "scripts/check-mg4.mjs", "scripts/check-mg4-markdown.mjs",

@@ -56,15 +56,16 @@ const AUTHORIZED = new Set([
   "adapters/structured/workbench-derivation.json", "docs/handoffs/structured-json-tree-edit.md", "scripts/check-structured-tree-edit.mjs",
   "docs/handoffs/csv-last-workspace.md", "scripts/check-csv-last-workspace.mjs",
   "launcher/main.ts", "scripts/package-mg3.mjs",
+  "workbenches/csv/csv-core.js", "workbenches/csv/csv-ui.js", "workbenches/csv/index.html", "adapters/csv/workbench-derivation.json", "docs/handoffs/csv-schema-validation.md", "scripts/check-csv-schema-validation.mjs",
   "docs/handoffs/structured-xml-tree-edit.md", "scripts/check-structured-xml-tree-edit.mjs",
   "docs/handoffs/structured-html-tree-edit.md", "scripts/check-structured-html-tree-edit.mjs",
   "docs/handoffs/structured-serializers.md", "scripts/check-structured-serializers.mjs", "docs/handoffs/structured-json-schema.md", "scripts/check-structured-json-schema.mjs", "docs/handoffs/structured-xml-schema.md", "scripts/check-structured-xml-schema.mjs", "scripts/check-release-0.3.0.mjs",
 ]);
 const FROZEN = [
   "launcher/exec.ts", "launcher/exec.html", "launcher/exec.js",
-  "adapters/csv", "adapters/notepad", "adapters/markdown", "adapters/notebook",
+  "adapters/csv/csv-workbench-adapter.js", "adapters/csv/derive.mjs", "adapters/notepad", "adapters/markdown", "adapters/notebook",
   "adapters/structured/structured-workbench-adapter.js", "adapters/structured/derive.mjs",
-  "workbenches/csv", "model", "scripts/fixtures",
+  "workbenches/csv/csv-calc.js", "model", "scripts/fixtures",
   "scripts/verify-pins.mjs", "scripts/release-rehearse.mjs",
   "scripts/check-structured.mjs", "scripts/check-csv.mjs", "scripts/check-csv-calc.mjs",
   "scripts/check-mg3.mjs", "scripts/check-mg4.mjs", "scripts/check-mg4-markdown.mjs",

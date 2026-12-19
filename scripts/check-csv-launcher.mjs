@@ -37,6 +37,8 @@ const AUTHORIZED = new Set([
   "adapters/csv/derive.mjs",
   "adapters/csv/workbench-derivation.json",
   "workbenches/csv/csv-ui.js",
+  "workbenches/csv/csv-core.js", "workbenches/csv/index.html",
+  "docs/handoffs/csv-schema-validation.md", "scripts/check-csv-schema-validation.mjs",
   "launcher/main.ts",
   "launcher/transfer.ts",
   "launcher/app.js",
@@ -50,7 +52,7 @@ const AUTHORIZED = new Set([
   "README.md",
 ]);
 const FROZEN_PATHS = [
-  "workbenches/csv/csv-core.js", "workbenches/csv/csv-calc.js", "workbenches/csv/index.html",
+  "workbenches/csv/csv-calc.js",
   "scripts/check-csv.mjs", "scripts/check-csv-calc.mjs", "scripts/fixtures/csv", "scripts/fixtures/csv-calc",
   "model", "adapters/notepad", "adapters/markdown", "adapters/notebook",
   "launcher/exec.ts", "launcher/exec.html", "launcher/exec.js",

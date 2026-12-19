@@ -36,6 +36,7 @@ const AUTHORIZED = new Set([
   "docs/handoffs/csv-transfers.md", "docs/handoffs/structured-transfers.md", "docs/handoffs/structured-json-tree-edit.md", "docs/handoffs/csv-last-workspace.md", "docs/handoffs/structured-xml-tree-edit.md", "docs/handoffs/structured-html-tree-edit.md", "docs/handoffs/structured-serializers.md", "docs/handoffs/structured-json-schema.md", "docs/handoffs/structured-xml-schema.md",
   "scripts/check-csv-transfers.mjs", "scripts/check-structured-transfers.mjs", "scripts/check-structured-tree-edit.mjs", "scripts/check-csv-last-workspace.mjs", "scripts/check-structured-xml-tree-edit.mjs", "scripts/check-structured-html-tree-edit.mjs", "scripts/check-structured-serializers.mjs", "scripts/check-structured-json-schema.mjs", "scripts/check-structured-xml-schema.mjs",
   "launcher/main.ts", "scripts/package-mg3.mjs",
+  "workbenches/csv/csv-core.js", "workbenches/csv/csv-ui.js", "workbenches/csv/index.html", "adapters/csv/workbench-derivation.json", "docs/handoffs/csv-schema-validation.md", "scripts/check-csv-schema-validation.mjs",
   "workbenches/structured/index.html", "workbenches/structured/structured-ui.js", "workbenches/structured/structured-core.js",
   "adapters/structured/workbench-derivation.json",
   "scripts/check-structured-launcher.mjs", "scripts/check-structured-editing.mjs",
@@ -44,9 +45,9 @@ const AUTHORIZED = new Set([
 ]);
 const FROZEN = [
   "launcher/exec.ts", "launcher/exec.html", "launcher/exec.js",
-  "adapters/csv", "adapters/notepad", "adapters/markdown", "adapters/notebook",
+  "adapters/csv/csv-workbench-adapter.js", "adapters/csv/derive.mjs", "adapters/notepad", "adapters/markdown", "adapters/notebook",
   "adapters/structured/structured-workbench-adapter.js", "adapters/structured/derive.mjs",
-  "workbenches/csv", "model", "scripts/fixtures",
+  "workbenches/csv/csv-calc.js", "model", "scripts/fixtures",
   "scripts/verify-pins.mjs", "scripts/release-rehearse.mjs",
   "scripts/check-structured.mjs", "scripts/check-csv.mjs", "scripts/check-csv-calc.mjs",
   "scripts/check-mg3.mjs", "scripts/check-mg4.mjs", "scripts/check-mg4-markdown.mjs",
