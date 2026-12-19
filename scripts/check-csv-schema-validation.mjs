@@ -570,7 +570,7 @@ if (opt.browser) {
         invalidOutcome.buttons[2].text === 'Row 3, field "id" (4:1) unique: Value "2" is not unique.' &&
         invalidOutcome.buttons[3].text === 'Row 3, field "id" (4:1) primaryKey: Duplicate primary key value.' &&
         invalidOutcome.st.dirty === false && eq(invalidOutcome.st.table.rows, [["1", "AB", "ok"], ["2", "x", "hi"], ["2", "CD", "yo"]]) &&
-        invalidOutcome.st.error === null, invalidOutcome);
+        invalidOutcome.st.parseError === null, invalidOutcome);
       await standalone.locator("#csv-validation button").nth(1).click();
       await standalone.waitForFunction(() => { const s = window.csvStudio.getState(); return s.selected?.rowIndex === 1 && s.selected?.columnIndex === 1; }, null, { timeout: 10000 });
       const linked = await standalone.evaluate(() => {
