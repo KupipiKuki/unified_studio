@@ -4,10 +4,10 @@
   "note": "Suite-owned US-006 CSV increment record. The standalone page is unchanged; GET /csv-workbench.html serves these derived bytes (source + exactly one inserted same-origin adapter reference before the csv-ui.js module script). There is no peer pin: CSV Studio is suite-owned. The launcher re-verifies every field at start.",
   "sourceFile": "workbenches/csv/index.html",
   "insertedLine": "<script src=\"/csv-workbench-adapter.js\"></script>",
-  "insertIndex": 6937,
-  "sourceBytes": 7006,
-  "sourceSha256": "7db077437a993b08aef39ebd0c931f417e6da49ffc89e18633c9e68ead1aecde",
+  "insertIndex": 7563,
+  "sourceBytes": 7632,
+  "sourceSha256": "7e0111da88d2f9a503b6fb128ff50bc8e5b4d74d05ac5858eb52072b31d1bf0e",
   "adapterSha256": "d869144e95a6168c0660dbab4b4428f62f8c88d8bfcf0ea048a9de0f3be06f09",
-  "derivedBytes": 7056,
-  "derivedSha256": "9cd1b017ccc6942cce9eb045786443cec7dbbdaf5df1f6b079d8760efb899614"
+  "derivedBytes": 7682,
+  "derivedSha256": "6c16bee8c6c4615bc54692606420356f474f3186c1fcffefc149a3ff338f31c4"
 }

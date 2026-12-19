@@ -139,6 +139,17 @@
     <table id="csv-chart-table"></table>
   </section>
 
+  <section class="panel">
+    <div class="section-title">Validation (local Table Schema, read-only)</div>
+    <label for="csv-schema">Table Schema local text</label>
+    <textarea id="csv-schema" rows="4" spellcheck="false" aria-label="Table Schema local text"></textarea>
+    <label for="csv-schema-file">Local schema file</label>
+    <input type="file" id="csv-schema-file" accept=".json,application/json">
+    <button id="csv-validate" type="button">Validate table</button>
+    <div id="csv-validation-status" aria-live="polite">Not validated.</div>
+    <div id="csv-validation" role="list"></div>
+  </section>
+
   <label id="csv-export-calc-label"><input type="checkbox" id="csv-export-calc"> Include calculated columns in export</label>
 
   <textarea id="csv-source" aria-label="CSV source text" spellcheck="false"></textarea>

@@ -48,6 +48,11 @@ const els = {
   chartStatus: document.getElementById("csv-chart-status"),
   chartTable: document.getElementById("csv-chart-table"),
   exportCalc: document.getElementById("csv-export-calc"),
+  schema: document.getElementById("csv-schema"),
+  schemaFile: document.getElementById("csv-schema-file"),
+  validateButton: document.getElementById("csv-validate"),
+  validationStatus: document.getElementById("csv-validation-status"),
+  validation: document.getElementById("csv-validation"),
 };
 
 const state = {
@@ -66,6 +71,7 @@ const state = {
   summary: null,        // summarizeColumn result
   chart: null,          // prepareChart result
   includeCalculatedInExport: false,
+  validation: null,     // { valid, issues } from the last Table Schema validation
 };
 
 function currentControls() {
@@ -341,6 +347,7 @@ function refreshAfterTableChange() {
   renderDerived();
   renderSource();
   updateUndoButton();
+  clearValidation();
 }
 
 // ---------- derived state (summary, calculated columns, chart) ----------
@@ -1229,6 +1236,143 @@ function markSaved() {
   renderStatus();
 }
 
+// ---------- Table Schema validation (increment 6, read-only) ----------
+
+// Validation failures write only the error display and never set
+// state.parseError, so the shared error clearing is gated on parseError.
+function clearValidation() {
+  state.validation = null;
+  els.validation.textContent = "";
+  els.validationStatus.textContent = "Not validated.";
+  if (state.parseError === null) els.error.textContent = "";
+}
+
+function validationFailure(message) {
+  state.validation = null;
+  els.validation.textContent = "";
+  els.validationStatus.textContent = "Validation failed.";
+  els.error.textContent = message;
+  els.status.textContent = "Schema validation failed; the table is unchanged.";
+  return { ok: false, error: { message } };
+}
+
+// Source line (1-based) and column (1-based) of a data-row field in the
+// current serialized source view, from the serializeDelimited offsets.
+function locateCsvIssue(issue) {
+  const headerOn = currentControls().header && state.table.header != null;
+  const dataRowIndex = issue.row - 1;
+  const record = headerOn ? dataRowIndex + 1 : dataRowIndex;
+  const recordOffsets = state.sourceOffsets[record];
+  let fieldOffsets = recordOffsets ? recordOffsets[issue.column] : undefined;
+  if (!fieldOffsets) {
+    fieldOffsets = recordOffsets && recordOffsets.length ? recordOffsets[0] : null;
+  }
+  const offset = fieldOffsets ? fieldOffsets.start : 0;
+  const before = state.sourceText.slice(0, offset);
+  const line = before.split("\n").length;
+  const sourceColumn = offset - before.lastIndexOf("\n");
+  return { line, sourceColumn };
+}
+
+function renderValidation(issues) {
+  els.validation.textContent = "";
+  for (const issue of issues) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "csv-issue";
+    button.dataset.rowIndex = String(issue.row - 1);
+    button.dataset.columnIndex = String(issue.column);
+    button.dataset.keyword = issue.keyword;
+    button.textContent =
+      "Row " + issue.row + ", field \"" + issue.field + "\" (" +
+      issue.line + ":" + issue.sourceColumn + ") " + issue.keyword + ": " + issue.message;
+    button.addEventListener("click", () => selectCell(issue.row - 1, issue.column));
+    els.validation.appendChild(button);
+  }
+}
+
+function validateCsvSchema(schemaText) {
+  const schema = schemaText === undefined ? els.schema.value : schemaText;
+  if (!state.table) {
+    return validationFailure("No data loaded.");
+  }
+  let result;
+  try {
+    result = core.validateCsvSchema(state.table, schema);
+  } catch (err) {
+    return validationFailure(err && err.message ? err.message : "Schema validation failed.");
+  }
+  if (!result.ok) {
+    return validationFailure(result.error.message);
+  }
+  const issues = result.issues.map((issue) => {
+    const location = locateCsvIssue(issue);
+    return {
+      row: issue.row,
+      column: issue.column,
+      field: issue.field,
+      keyword: issue.keyword,
+      message: issue.message,
+      line: location.line,
+      sourceColumn: location.sourceColumn,
+    };
+  });
+  state.validation = { valid: result.valid, issues };
+  els.error.textContent = "";
+  renderValidation(issues);
+  const count = issues.length;
+  els.validationStatus.textContent = result.valid
+    ? "Valid."
+    : "Invalid: " + count + (count === 1 ? " issue." : " issues.");
+  els.status.textContent = result.valid
+    ? "Table Schema validation passed: 0 issues."
+    : "Table Schema validation found " + count + (count === 1 ? " issue." : " issues.");
+  return {
+    ok: true,
+    valid: result.valid,
+    issues: issues.map((issue) => ({
+      row: issue.row,
+      column: issue.column,
+      field: issue.field,
+      keyword: issue.keyword,
+      message: issue.message,
+      line: issue.line,
+      sourceColumn: issue.sourceColumn,
+    })),
+  };
+}
+
+function getValidation() {
+  if (!state.validation) return null;
+  return {
+    valid: state.validation.valid,
+    issues: state.validation.issues.map((issue) => ({
+      row: issue.row,
+      column: issue.column,
+      field: issue.field,
+      keyword: issue.keyword,
+      message: issue.message,
+      line: issue.line,
+      sourceColumn: issue.sourceColumn,
+    })),
+  };
+}
+
+async function onSchemaFileChange() {
+  const file = els.schemaFile.files && els.schemaFile.files[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    els.schema.value = text;
+    clearValidation();
+    els.error.textContent = "";
+    els.status.textContent = "Schema loaded from " + file.name + ".";
+  } catch (err) {
+    els.error.textContent = "Could not read schema file.";
+    els.status.textContent = "Schema file load failed.";
+  }
+}
+
 // ---------- automation surface ----------
 
 function getState() {
@@ -1278,14 +1422,16 @@ const csvStudio = {
   removeCalculatedColumn,
   setSummary,
   setChart,
+  validateCsvSchema,
+  getValidation,
 };
 window.csvStudio = csvStudio;
 
 // ---------- wiring ----------
 
 els.file.addEventListener("change", () => { void onFileChange(); });
-els.delimiter.addEventListener("change", () => { renderSource(); renderStatus(); });
-els.header.addEventListener("change", () => { renderSource(); renderStatus(); });
+els.delimiter.addEventListener("change", () => { clearValidation(); renderSource(); renderStatus(); });
+els.header.addEventListener("change", () => { clearValidation(); renderSource(); renderStatus(); });
 els.importEncoding.addEventListener("change", renderStatus);
 els.filter.addEventListener("input", () => {
   state.filter = els.filter.value;
@@ -1297,7 +1443,7 @@ els.filter.addEventListener("input", () => {
 els.sortMode.addEventListener("change", refreshView);
 els.exportEncoding.addEventListener("change", renderStatus);
 els.exportBom.addEventListener("change", renderStatus);
-els.eol.addEventListener("change", () => { renderSource(); renderStatus(); });
+els.eol.addEventListener("change", () => { clearValidation(); renderSource(); renderStatus(); });
 els.exportScope.addEventListener("change", renderStatus);
 els.export.addEventListener("click", doExport);
 els.addRow.addEventListener("click", addRow);
@@ -1320,6 +1466,9 @@ els.calcAdd.addEventListener("click", () => {
   const result = addCalculatedColumn(els.calcName.value, els.calcExpression.value);
   if (!result.ok) els.calcStatus.textContent = result.error.message;
 });
+els.validateButton.addEventListener("click", () => { validateCsvSchema(els.schema.value); });
+els.schema.addEventListener("input", () => { clearValidation(); });
+els.schemaFile.addEventListener("change", () => { void onSchemaFileChange(); });
 
 renderSource();
 renderStatus();

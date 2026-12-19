@@ -581,3 +581,357 @@ export function buildExport(table, options = {}) {
     rows: exportRows.length,
   };
 }
+
+// ---------- Frictionless Table Schema validation (increment 6) ----------
+//
+// Pure validator over the parsed table shape { header, rows, ... }: no DOM,
+// no Window, no storage, no network, no import/require, no eval. Inputs are
+// never mutated; nothing is fetched, executed, stored, or rendered. The
+// supported subset, exact messages, and issue semantics are specified in
+// docs/handoffs/csv-schema-validation.md.
+
+const SCHEMA_TOP_ANNOTATIONS = new Set(["$schema", "title", "description"]);
+const SCHEMA_TOP_SUPPORTED = new Set(["fields", "primaryKey", "missingValues"]);
+const SCHEMA_FIELD_ANNOTATIONS = new Set(["title", "description"]);
+const SCHEMA_FIELD_SUPPORTED = new Set(["name", "type", "constraints"]);
+const SCHEMA_CONSTRAINT_KEYWORDS = new Set([
+  "required", "unique", "minLength", "maxLength", "pattern", "enum", "minimum", "maximum",
+]);
+const SCHEMA_TYPES = new Set(["string", "integer", "number", "boolean", "date"]);
+
+function isPlainJsonObject(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+// Lexical trimming for integer/number/boolean/date: ASCII whitespace only.
+// `string` values are never trimmed.
+function trimSchemaAscii(text) {
+  return text.replace(/^[ \t\r\n]+/, "").replace(/[ \t\r\n]+$/, "");
+}
+
+function isValidSchemaDate(text) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year < 1 || month < 1 || month > 12) return false;
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const monthDays = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return day >= 1 && day <= monthDays[month - 1];
+}
+
+function matchesSchemaType(type, raw) {
+  const trimmed = trimSchemaAscii(raw);
+  switch (type) {
+    case "string":
+      return true;
+    case "integer":
+      return /^[+-]?\d+$/.test(trimmed);
+    case "number":
+      return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(trimmed);
+    case "boolean":
+      return /^(?:true|false|1|0)$/.test(trimmed);
+    case "date":
+      return isValidSchemaDate(trimmed);
+    default:
+      return false;
+  }
+}
+
+function emptySchemaConstraints() {
+  return {
+    required: false,
+    unique: false,
+    minLength: null,
+    maxLength: null,
+    pattern: null,
+    patternSource: null,
+    enumValues: null,
+    minimum: null,
+    maximum: null,
+  };
+}
+
+function compileSchemaConstraints(type, constraints) {
+  const compiled = emptySchemaConstraints();
+  for (const key of Object.keys(constraints)) {
+    if (!SCHEMA_CONSTRAINT_KEYWORDS.has(key)) {
+      return { error: "Unsupported schema constraint: " + key + "." };
+    }
+    const value = constraints[key];
+    switch (key) {
+      case "required":
+      case "unique":
+        if (typeof value !== "boolean") {
+          return { error: "Invalid schema constraint: " + key + "." };
+        }
+        compiled[key] = value;
+        break;
+      case "minLength":
+      case "maxLength":
+        if (type !== "string" || !Number.isInteger(value) || value < 0) {
+          return { error: "Invalid schema constraint: " + key + "." };
+        }
+        compiled[key] = value;
+        break;
+      case "pattern": {
+        if (type !== "string" || typeof value !== "string") {
+          return { error: "Invalid schema constraint: " + key + "." };
+        }
+        let regex = null;
+        try {
+          regex = new RegExp(value);
+        } catch (err) {
+          return { error: "Invalid schema pattern: " + value + "." };
+        }
+        compiled.pattern = regex;
+        compiled.patternSource = value;
+        break;
+      }
+      case "enum":
+        if (!Array.isArray(value) || value.length === 0 ||
+            !value.every((item) => typeof item === "string")) {
+          return { error: "Invalid schema constraint: " + key + "." };
+        }
+        compiled.enumValues = value;
+        break;
+      case "minimum":
+      case "maximum":
+        if ((type !== "integer" && type !== "number") ||
+            typeof value !== "number" || !Number.isFinite(value)) {
+          return { error: "Invalid schema constraint: " + key + "." };
+        }
+        compiled[key] = value;
+        break;
+      default:
+        return { error: "Unsupported schema constraint: " + key + "." };
+    }
+  }
+  return { compiled };
+}
+
+function compileSchemaField(descriptor) {
+  for (const key of Object.keys(descriptor)) {
+    if (!SCHEMA_FIELD_ANNOTATIONS.has(key) && !SCHEMA_FIELD_SUPPORTED.has(key)) {
+      return { error: "Unsupported schema keyword: " + key + "." };
+    }
+  }
+  const name = descriptor.name;
+  if (typeof name !== "string" || name === "") {
+    return { error: "Invalid schema keyword: name." };
+  }
+  const type = descriptor.type === undefined ? "string" : descriptor.type;
+  if (typeof type !== "string") {
+    return { error: "Invalid schema keyword: type." };
+  }
+  if (!SCHEMA_TYPES.has(type)) {
+    return { error: "Unsupported schema type: " + type + "." };
+  }
+  if (descriptor.constraints === undefined) {
+    return { field: { name, type, constraints: emptySchemaConstraints() } };
+  }
+  if (!isPlainJsonObject(descriptor.constraints)) {
+    return { error: "Invalid schema keyword: constraints." };
+  }
+  const compiled = compileSchemaConstraints(type, descriptor.constraints);
+  if (compiled.error) return compiled;
+  return { field: { name, type, constraints: compiled.compiled } };
+}
+
+function compileTableSchema(schemaText) {
+  if (typeof schemaText !== "string") {
+    return { error: "Schema must be a string." };
+  }
+  let root;
+  try {
+    root = JSON.parse(schemaText);
+  } catch (err) {
+    return { error: "Schema is not valid JSON." };
+  }
+  if (!isPlainJsonObject(root)) {
+    return { error: "Schema must be a JSON object." };
+  }
+  for (const key of Object.keys(root)) {
+    if (!SCHEMA_TOP_ANNOTATIONS.has(key) && !SCHEMA_TOP_SUPPORTED.has(key)) {
+      return { error: "Unsupported schema keyword: " + key + "." };
+    }
+  }
+  if (!Array.isArray(root.fields) || root.fields.length === 0 ||
+      !root.fields.every((descriptor) => isPlainJsonObject(descriptor))) {
+    return { error: "Invalid schema keyword: fields." };
+  }
+  const fields = [];
+  const declared = new Set();
+  for (const descriptor of root.fields) {
+    const compiled = compileSchemaField(descriptor);
+    if (compiled.error) return compiled;
+    if (declared.has(compiled.field.name)) {
+      return { error: "Duplicate schema field: " + compiled.field.name + "." };
+    }
+    declared.add(compiled.field.name);
+    fields.push(compiled.field);
+  }
+  let missingValues = [""];
+  if (root.missingValues !== undefined) {
+    if (!Array.isArray(root.missingValues) ||
+        !root.missingValues.every((item) => typeof item === "string")) {
+      return { error: "Invalid schema keyword: missingValues." };
+    }
+    missingValues = root.missingValues;
+  }
+  let primaryKey = null;
+  if (root.primaryKey !== undefined) {
+    let names = null;
+    if (typeof root.primaryKey === "string") {
+      names = root.primaryKey === "" ? null : [root.primaryKey];
+    } else if (Array.isArray(root.primaryKey) && root.primaryKey.length > 0) {
+      names = root.primaryKey;
+    }
+    if (names === null ||
+        !names.every((item) => typeof item === "string" && item !== "") ||
+        new Set(names).size !== names.length) {
+      return { error: "Invalid schema keyword: primaryKey." };
+    }
+    for (const pkName of names) {
+      if (!declared.has(pkName)) {
+        return { error: "Unknown primary key field: " + pkName + "." };
+      }
+    }
+    primaryKey = names;
+  }
+  return { schema: { fields, missingValues, primaryKey } };
+}
+
+function checkTableSchemaShape(table) {
+  if (!isPlainJsonObject(table) || !Array.isArray(table.rows)) {
+    return "Table must have a rows array.";
+  }
+  if (table.header != null &&
+      (!Array.isArray(table.header) || !table.header.every((h) => typeof h === "string"))) {
+    return "Table header must be an array of strings.";
+  }
+  for (const row of table.rows) {
+    if (!Array.isArray(row) || !row.every((cell) => typeof cell === "string")) {
+      return "Table rows must be arrays of strings.";
+    }
+  }
+  return null;
+}
+
+/**
+ * Validate a parsed CSV table against a Frictionless Table Schema subset.
+ *
+ * See docs/handoffs/csv-schema-validation.md for the exact semantics. Rows are
+ * visited in table order (1-based `row`), fields in schema order (0-based
+ * `column`), and primary-key checks run after all field checks of a row.
+ * Issues are `{ row, column, field, keyword, message }`; nothing is mutated.
+ *
+ * @param {{ header?: string[] | null, rows: string[][] }} table
+ * @param {string} schemaText Local Table Schema JSON text.
+ * @returns {{ ok: true, valid: boolean, issues: { row: number, column: number,
+ *   field: string, keyword: string, message: string }[] } |
+ *   { ok: false, error: { message: string } }}
+ */
+export function validateCsvSchema(table, schemaText) {
+  const shapeError = checkTableSchemaShape(table);
+  if (shapeError) {
+    return { ok: false, error: { message: shapeError } };
+  }
+  const compiled = compileTableSchema(schemaText);
+  if (compiled.error) {
+    return { ok: false, error: { message: compiled.error } };
+  }
+  const { fields, missingValues, primaryKey } = compiled.schema;
+
+  const issues = [];
+  const uniqueSeen = fields.map(() => new Set());
+  const primaryKeyIndexes = primaryKey === null
+    ? []
+    : primaryKey.map((pkName) => fields.findIndex((field) => field.name === pkName));
+  const primaryKeySeen = new Set();
+
+  const addIssue = (row, column, field, keyword, message) => {
+    issues.push({ row, column, field, keyword, message });
+  };
+  const isMissing = (row, column) =>
+    column >= row.length || missingValues.includes(row[column]);
+
+  for (let r = 0; r < table.rows.length; r++) {
+    const row = table.rows[r];
+    const rowNumber = r + 1;
+
+    for (let c = 0; c < fields.length; c++) {
+      const field = fields[c];
+      if (isMissing(row, c)) {
+        if (field.constraints.required) {
+          addIssue(rowNumber, c, field.name, "required",
+            'Missing required value in field "' + field.name + '".');
+        }
+        continue;
+      }
+      const raw = row[c];
+      if (!matchesSchemaType(field.type, raw)) {
+        addIssue(rowNumber, c, field.name, "type",
+          "Value " + JSON.stringify(raw) + " is not a valid " + field.type + ".");
+        continue;
+      }
+      const constraints = field.constraints;
+      if (constraints.minLength !== null && Array.from(raw).length < constraints.minLength) {
+        addIssue(rowNumber, c, field.name, "minLength",
+          "String length must be >= " + constraints.minLength + ".");
+      }
+      if (constraints.maxLength !== null && Array.from(raw).length > constraints.maxLength) {
+        addIssue(rowNumber, c, field.name, "maxLength",
+          "String length must be <= " + constraints.maxLength + ".");
+      }
+      if (constraints.pattern !== null && !constraints.pattern.test(raw)) {
+        addIssue(rowNumber, c, field.name, "pattern",
+          'String does not match pattern "' + constraints.patternSource + '".');
+      }
+      if (constraints.enumValues !== null && !constraints.enumValues.includes(raw)) {
+        addIssue(rowNumber, c, field.name, "enum",
+          "Value is not one of the allowed enum values.");
+      }
+      if (constraints.minimum !== null && Number(trimSchemaAscii(raw)) < constraints.minimum) {
+        addIssue(rowNumber, c, field.name, "minimum",
+          "Value must be >= " + String(constraints.minimum) + ".");
+      }
+      if (constraints.maximum !== null && Number(trimSchemaAscii(raw)) > constraints.maximum) {
+        addIssue(rowNumber, c, field.name, "maximum",
+          "Value must be <= " + String(constraints.maximum) + ".");
+      }
+      if (constraints.unique) {
+        if (uniqueSeen[c].has(raw)) {
+          addIssue(rowNumber, c, field.name, "unique",
+            "Value " + JSON.stringify(raw) + " is not unique.");
+        } else {
+          uniqueSeen[c].add(raw);
+        }
+      }
+    }
+
+    if (primaryKeyIndexes.length > 0) {
+      let anyMissing = false;
+      for (const c of primaryKeyIndexes) {
+        if (isMissing(row, c)) {
+          addIssue(rowNumber, c, fields[c].name, "primaryKey",
+            'Missing primary key value in field "' + fields[c].name + '".');
+          anyMissing = true;
+        }
+      }
+      if (!anyMissing) {
+        const key = JSON.stringify(primaryKeyIndexes.map((c) => row[c]));
+        if (primaryKeySeen.has(key)) {
+          const first = primaryKeyIndexes[0];
+          addIssue(rowNumber, first, fields[first].name, "primaryKey",
+            "Duplicate primary key value.");
+        } else {
+          primaryKeySeen.add(key);
+        }
+      }
+    }
+  }
+
+  return { ok: true, valid: issues.length === 0, issues };
+}
