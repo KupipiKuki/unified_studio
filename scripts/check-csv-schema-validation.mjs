@@ -300,7 +300,7 @@ await run("CSV-SCHEMA-CORE-01", "Pure Frictionless Table Schema validator exact 
   const pkComposite = JSON.stringify({ fields: [{ name: "a", type: "string" }, { name: "b", type: "string" }], primaryKey: ["a", "b"] });
   expectIssues(tableOf([["x", "1"], ["x", "1"], ["x", "2"], ["", "1"], ["y", ""]]), pkComposite, [
     [2, 0, "a", "primaryKey", "Duplicate primary key value."],
-    [4, 1, "b", "primaryKey", 'Missing primary key value in field "b".'],
+    [4, 0, "a", "primaryKey", 'Missing primary key value in field "a".'],
     [5, 1, "b", "primaryKey", 'Missing primary key value in field "b".'],
   ], "composite primary key duplicate and missing components");
   expectIssues(tableOf([[""], ["x"], ["x"]]), JSON.stringify({ fields: [{ name: "a", constraints: { required: true, unique: true } }], primaryKey: "a" }), [
