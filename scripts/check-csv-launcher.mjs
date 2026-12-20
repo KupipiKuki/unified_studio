@@ -48,7 +48,7 @@ const AUTHORIZED = new Set([
   "scripts/check-csv-transfers.mjs",
   "scripts/check-csv-last-workspace.mjs",
   "VERSION", "scripts/check-mg7.mjs", "scripts/check-mg7-remediation.mjs", "contracts/v1/index.ts",
-  "model/README.md", "scripts/check-release-0.4.0.mjs", "scripts/release-rehearse-0.4.0.mjs",
+  "model/README.md", "scripts/check-release-0.4.0.mjs", "scripts/release-rehearse-0.4.0.mjs", "scripts/check-release-0.4.1.mjs", "scripts/release-rehearse-0.4.1.mjs", "LICENSE", "NOTICE",
   ".gitattributes",
   "README.md",
 ]);

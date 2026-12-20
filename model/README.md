@@ -13,7 +13,7 @@
 | US-007 | [Workbench](../docs/handoffs/workbenches.md) | Parsed paths, source ranges, value inspection, malformed files, inert HTML, and local JSON/XML Schema validation |
 | US-008 | [Cross-Studio](../docs/handoffs/cross-studio.md) | Windows/Linux and Chromium/Firefox evidence tied to exact revisions |
 
-Active release wording: Structured Studio execution is closed as data-only (not offered), matching CSV Studio; Notebook remains the only execution host under US-005. Local JSON Schema, XML Schema (XSD), and Frictionless Table Schema validation inspection are delivered read-only capabilities; HTML stays inert and is never rendered or executed, and remote schema resolution/entity expansion remain unsupported.
+Active release wording: Structured Studio execution is closed as data-only (not offered), matching CSV Studio; Notebook remains the only execution host under US-005. Local JSON Schema, XML Schema (XSD), and Frictionless Table Schema validation inspection are delivered read-only capabilities; HTML stays inert and is never rendered or executed, and remote schema resolution/entity expansion remain unsupported. Release 0.4.1 (2026-12-20) adds the Apache-2.0 source license (LICENSE/NOTICE) and GitHub publication decision while carrying the 0.4.0 product increments unchanged; `package.json` keeps `"private": true` to prevent npm publication.
 
 Use `node scripts/check-foundation.mjs` to check requirement trace coverage and relative links. Use a SysML v2 parser or modeler for syntax and semantic validation. Record the validator and version in the phase evidence. The trace lists verification intent until QA records actual results.
 

@@ -1,32 +1,40 @@
-# Unified Studio release record - 0.4.0
+# Unified Studio release record - 0.4.1
 
-This is the 0.4.0 release record (2026-12-19), prepared at the frozen 0.4.0 candidate and
-superseding the MG7 0.1.0, 0.2.0, and 0.3.0 release records while retaining their
-evidence; the 0.4.0 release gate records acceptance after pre-tag verification and
+This is the 0.4.1 release record (2026-12-20), prepared at the frozen 0.4.1 candidate and
+superseding the MG7 0.1.0, 0.2.0, 0.3.0, and 0.4.0 release records while retaining their
+evidence; the 0.4.1 release gate records acceptance after pre-tag verification and
 independent review. It records the documented, verifiable, upgradeable, and reversible
-private setup at version `0.4.0` with the post-0.3.0 product increments: Structured
-Studio (US-007) increments 11-12
-(JSON Schema validation inspection and XML Schema / XSD validation inspection) and CSV
-Studio (US-006) increment 6 (Frictionless Table Schema validation inspection), together
-with the recorded backlog decisions: Structured Studio execution closed as data-only
-(not offered), format conversion deferred, HTML and broader schema safety kept
-fail-closed, runtime size limits documented separately, the private/unlicensed posture
-retained, and peer-owned items recorded. Binding handoffs: [MG7](handoffs/mg7.md),
+local setup at version `0.4.1`: the post-0.3.0 product increments delivered in 0.4.0 are
+carried unchanged (Structured Studio (US-007) increments 11-12: JSON Schema validation
+inspection and XML Schema / XSD validation inspection; CSV Studio (US-006) increment 6:
+Frictionless Table Schema validation inspection), together with the recorded backlog
+decisions: Structured Studio execution closed as data-only (not offered), format
+conversion deferred, HTML and broader schema safety kept fail-closed, runtime size limits
+documented separately, peer-owned items recorded, and the 2026-12-20 license/publication
+decision (7A): the suite source is licensed under Apache-2.0 (LICENSE/NOTICE) and
+published through the GitHub repository's main branch and version tags, while
+`package.json` keeps `"private": true` to prevent accidental npm publication and
+installer/auto-update/telemetry/offline assets/execution/heap cap remain out of scope.
+Binding handoffs: [MG7](handoffs/mg7.md),
 [post-MG7 remediation](handoffs/post-mg7-remediation.md),
 [0.2.0 release gate](handoffs/release-0.2.0.md),
-[0.3.0 release gate](handoffs/release-0.3.0.md), and the
-[0.4.0 release gate](handoffs/release-0.4.0.md).
+[0.3.0 release gate](handoffs/release-0.3.0.md),
+[0.4.0 release gate](handoffs/release-0.4.0.md), and the
+[0.4.1 release gate](handoffs/release-0.4.1.md).
 
-**Version:** `0.4.0` (recorded in [VERSION](../VERSION), carried into every package's
-`release-manifest.json` and the package README banner; the annotated tag `v0.4.0` is
-applied to the exact reviewed commit (the frozen 0.4.0 candidate) only after pre-tag gate
-verification and independent review, as recorded in the [0.4.0 release gate](handoffs/release-0.4.0.md)).
+**Version:** `0.4.1` (recorded in [VERSION](../VERSION), carried into every package's
+`release-manifest.json` and the package README banner; the annotated tag `v0.4.1` is
+applied to the exact reviewed commit (the frozen 0.4.1 candidate) only after pre-tag gate
+verification and independent review, as recorded in the [0.4.1 release gate](handoffs/release-0.4.1.md)).
 
 ## Release form
 
-Unified Studio is a **private, documented setup**, not a public distribution. The project
-is `"private": true` and carries no license grant. The package contains suite-owned files
-only: the [launcher](../launcher/main.ts) and its shell, the shared
+Unified Studio is a documented local setup whose source is licensed under the
+[Apache License, Version 2.0](../LICENSE) (see [NOTICE](../NOTICE)) and published through
+the GitHub repository's main branch and version tags. The repository `package.json`
+keeps `"private": true` only to prevent accidental npm publication; the source license
+grant is Apache-2.0. The package contains suite-owned files only: the
+[launcher](../launcher/main.ts) and its shell, the shared
 [contracts](../contracts/v1/index.ts), the three pinned-peer adapter directories with
 their derivation builders and manifests, the suite-owned CSV Studio assets
 (`adapters/csv`, `workbenches/csv`), and the suite-owned Structured Studio assets
@@ -89,7 +97,7 @@ node scripts/package-mg3.mjs C:\new\output\directory
 
 The build copies the allowlisted suite runtime files, writes the package README banner,
 and generates `release-manifest.json` (see [Release manifest](#release-manifest-fields)
-below). For 0.4.0 the package contains 30 allowlisted runtime files (launcher/shell,
+below). For 0.4.1 the package contains 30 allowlisted runtime files (launcher/shell,
 contracts, the three pinned-peer adapter triples, seven CSV Studio assets, and six
 Structured Studio assets), the generated `README.md`, and `release-manifest.json` -
 32 package entries in total (31 hashed files plus the manifest). Two builds from the same revision produce byte-identical manifests and file
@@ -172,23 +180,24 @@ readiness, and Notebook execution.
 
 ## Upgrade and rollback
 
-The 0.4.0 rehearsal command exercises the immediate upgrade and rollback sequence
+The 0.4.1 rehearsal command exercises the immediate upgrade and rollback sequence
 outside the checkout:
 
 ```powershell
-node scripts/release-rehearse-0.4.0.mjs --peer-root C:\Git --out C:\new\evidence-directory [--expect-head <sha>]
+node scripts/release-rehearse-0.4.1.mjs --peer-root C:\Git --out C:\new\evidence-directory [--expect-head <sha>]
 ```
 
-It builds the current 0.4.0 package and the immediate previous-baseline package at
-annotated tag `v0.3.0` (commit `e08c0b6cf6929b1c487d99c62031c1114f216af5`, cloned
-read-only into the external evidence directory), installs the current package, rolls
-back to the `v0.3.0` baseline, and upgrades back to current against one workspace
-fixture, asserting that workspace bytes, journal files, and the three served pin hashes
-are unchanged at every step. It records the baseline honestly: `v0.3.0` supports
-transfers and the execution host but predates the 0.4.0 validation panels (no
-`csv-validate`, `st-validate`, or `st-validate-xsd` controls). The historical
-MG4-baseline rehearsal remains available as `scripts/release-rehearse.mjs` for the prior
-release records.
+It builds the current 0.4.1 package and the immediate previous-baseline package at
+annotated tag `v0.4.0` (commit `940aeb4e3e547b87fe5d9f74502c6968b23bc158`, tree
+`43df4515a1221b2172bfc2fe566ca80affd1f5ef`, cloned read-only into the external evidence
+directory), installs the current package, rolls back to the `v0.4.0` baseline, and
+upgrades back to current against one workspace fixture, asserting that workspace bytes,
+journal files, and the three served pin hashes are unchanged at every step. The `v0.4.0`
+baseline supports the validation panels and workspace contract, so it is a full
+feature-parity rollback for the exercised capabilities; only release metadata and the
+source license changed in 0.4.1. The historical 0.4.0 rehearsal
+`scripts/release-rehearse-0.4.0.mjs` and MG4-baseline rehearsal
+`scripts/release-rehearse.mjs` remain available for prior release records.
 
 Manual procedure (the release route this rehearsal proves):
 
@@ -199,11 +208,12 @@ Manual procedure (the release route this rehearsal proves):
    by install, upgrade, or rollback; a `pending` journal record reconciles deterministically
    at startup, and replaying a committed `transferId` returns the stored receipt without
    writing.
-2. **Rollback (suite-level).** Stop the launcher. Start the **previous `v0.3.0` package
+2. **Rollback (suite-level).** Stop the launcher. Start the **previous `v0.4.0` package
    directory** the same way. Workspace documents, journal records, and standalone pages
-   survive; `v0.3.0` reads and writes the same workspace contract and serves the same
-   pinned peer pages at the same pins, but it lacks the 0.4.0 validation panels. The
-   documented upgrade path restores those panels without migrating workspace data.
+   survive; `v0.4.0` reads and writes the same workspace contract, serves the same
+   pinned peer pages at the same pins, and includes the 0.4.0 validation panels. The
+   documented upgrade path restores the 0.4.1 package metadata and source license without
+   migrating workspace data.
 3. **Rollback (standalone, the permanent escape hatch).** Stop the launcher and open the
    unchanged pinned standalone page from its own checkout, exactly as before the suite
    existed (for example `git -C C:\Git\notepad_studio cat-file blob
@@ -212,30 +222,37 @@ Manual procedure (the release route this rehearsal proves):
 
 ## Licenses and notices
 
-- The suite itself is a **private, unlicensed project** (`"private": true`); this release
-  grants no license to the suite.
+- The suite source is licensed under the **Apache License, Version 2.0**
+  ([LICENSE](../LICENSE)); copyright and attribution are recorded in [NOTICE](../NOTICE)
+  (Copyright 2026 KupipiKuki). `package.json` keeps `"private": true` to prevent
+  accidental npm publication; this does not limit the source license.
 - The three peers — Notepad Studio, Markdown Studio, and Notebook Studio — are **GPLv3**
   and stay in their own repositories at their pinned commits. **Peer bytes are not
   distributed** in any package; the launcher serves the user's own pinned checkout blobs
   at run time. No peer license text is copied into the package.
 - **Pyodide** (0.25.1) and other CDN assets are fetched at run time from their pinned
   origins and are **not distributed**.
-- The package README records the same facts; this section is the release notice.
+- The package README records that peers and CDN assets are not distributed; the source
+  LICENSE and NOTICE live at the repository root. If a built package is redistributed,
+  include the repository LICENSE and NOTICE with it.
 
 ## Limitations
 
-- **Distribution posture:** stay private/unlicensed (2026-12-17); no public distribution
-  or license grant. No installer, no auto-update, no telemetry, and no public
-  distribution channel. Setup is documented manual steps against a peer root the user
-  provides. The suite is a **private, unlicensed project** (`"private": true`); GPLv3
-  peer repositories and CDN assets (including Pyodide) are never bundled or distributed.
+- **License and publication posture:** source is licensed under Apache-2.0 (2026-12-20;
+  see LICENSE and NOTICE) and published through the GitHub repository's main branch and
+  version tags; repository visibility remains as configured by the owner. No installer,
+  no auto-update, and no telemetry are implemented. Setup is documented manual steps
+  against a peer root the user provides. `package.json` keeps `"private": true` to
+  prevent accidental npm publication; GPLv3 peer repositories and CDN assets (including
+  Pyodide) are never bundled or distributed. The earlier stay private/unlicensed posture
+  (2026-12-17) is superseded for licensing by decision 7A.
 - Verified platform scope: Windows (this environment) and WSL2 per the gate evidence
   rows; other platforms are untested.
 - Execution requires the pinned CDN at run time; offline execution fails honestly, and
   the Notepad and Notebook editors are not offline-ready (see the measured table above).
   Offline editor assets/execution and the Pyodide WASM heap cap (measured only where the
-  browser exposes it, never capped) remain out of scope/undelivered under the private
-  setup.
+  browser exposes it, never capped) remain out of scope/undelivered under the documented
+  local setup.
 - **Filesystem:** create-only saves install the target with a hard link, so the workspace
   filesystem must permit hard links (and the launcher refuses linked or multiply-linked
   targets). A filesystem or sandbox that returns `EPERM` for `link(2)` cannot complete a
@@ -289,11 +306,11 @@ Manual procedure (the release route this rehearsal proves):
   (not offered); Notebook Studio remains the only execution host. HTML remains inert
   and is never rendered or executed. Known low edge notes: applying an edit that inserts a literal U+FEFF at the start of an already-BOM'd document can serialize both BOM byte sequences; a failed adapter `new` leaves the prior path/create-only state so a later Save fails closed on conflict; the XSD schema precheck conservatively rejects the literal `<!DOCTYPE` anywhere in schema text, including inside an otherwise ignored schema comment, as a conservative fail-closed check (actual schema DTD declarations remain rejected; this limitation is recorded as accepted rather than a product change in this release gate).
 
-## Delivered workbenches (0.4.0)
+## Delivered workbenches (0.4.0, carried in 0.4.1)
 
-CSV Studio (US-006) and Structured Studio (US-007) are **delivered** in 0.4.0 as
-suite-owned workbenches integrated into the launcher, with their standalone pages as the
-rollback paths.
+CSV Studio (US-006) and Structured Studio (US-007) are **delivered** in 0.4.0 and carried
+unchanged in 0.4.1 as suite-owned workbenches integrated into the launcher, with their
+standalone pages as the rollback paths.
 
 - **CSV Studio (US-006):** increments 1-6 accepted 2026-12-13, 2026-12-14, 2026-12-16,
   and 2026-12-19: standalone raw-text inspection, filtering, stable sorting, exact-decimal
@@ -362,7 +379,7 @@ Windows and WSL2 are the supported verification hosts, with Chromium and Firefox
 | Field | Content |
 | --- | --- |
 | `kind`, `schemaVersion` | `unified-studio-release-manifest`, `1` |
-| `version` | The checkout's `VERSION` (`0.4.0` for this release) |
+| `version` | The checkout's `VERSION` (`0.4.1` for this release) |
 | `node` | Node version used at build time |
 | `suite.revision`, `suite.tree` | The suite checkout's `git rev-parse HEAD` / `HEAD^{tree}` |
 | `inputsVerifiedAgainst` | The build checkout's `git rev-parse HEAD`; records that every allowlisted input was compared byte-for-byte against that same commit before packaging |
@@ -373,6 +390,14 @@ Determinism: two builds from the same revision produce identical manifest bytes 
 identical file hashes.
 
 ## Verification history
+
+0.4.1 release gate (2026-12-20): [docs/handoffs/release-0.4.1.md](handoffs/release-0.4.1.md#gate-evidence)
+records VERSION `0.4.1`, the annotated `v0.4.1` tag on the exact reviewed release
+candidate after separate pre-tag verification, the Apache-2.0 source license
+(`LICENSE`/`NOTICE`) and GitHub publication decision 7A, two deterministic package
+builds with the 0.4.1 release manifest bound to the suite revision and tree, the
+immediate `v0.4.0` upgrade and rollback rehearsal, and the carried 0.4.0 validator
+regressions and backlog decisions with no product byte changes.
 
 0.4.0 release gate (2026-12-19): [docs/handoffs/release-0.4.0.md](handoffs/release-0.4.0.md#gate-evidence)
 records VERSION `0.4.0`, the annotated `v0.4.0` tag on the exact reviewed release

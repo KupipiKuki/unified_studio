@@ -30,13 +30,13 @@ if (positionals.length !== 1 || !path.isAbsolute(positionals[0] || "") || !out |
 }
 const peerRoot = path.resolve(opt["peer-root"]);
 const BASE = "6b8430dc95895c3484bee2c8a5023cd03be6cdc8";
-const RELEASE_VERSION = "0.4.0";
+const RELEASE_VERSION = "0.4.1";
 const RELEASE_TAG_COMMIT = "e08c0b6cf6929b1c487d99c62031c1114f216af5";
 const AUTHORIZED = new Set([
   "workbenches/structured/index.html", "workbenches/structured/structured-ui.js",
   "workbenches/structured/structured-core.js", "adapters/structured/workbench-derivation.json",
   "workbenches/csv/csv-core.js", "workbenches/csv/csv-ui.js", "workbenches/csv/index.html", "adapters/csv/workbench-derivation.json",
-  "VERSION", "README.md", "docs/release.md", "docs/architecture.md", "model/README.md", "docs/handoffs/release-0.4.0.md", "scripts/check-release-0.4.0.mjs", "scripts/release-rehearse-0.4.0.mjs", "scripts/check-mg7.mjs", "scripts/check-mg7-remediation.mjs",
+  "VERSION", "README.md", "docs/release.md", "docs/architecture.md", "model/README.md", "docs/handoffs/release-0.4.0.md", "docs/handoffs/release-0.4.1.md", "scripts/check-release-0.4.0.mjs", "scripts/check-release-0.4.1.mjs", "scripts/release-rehearse-0.4.0.mjs", "scripts/release-rehearse-0.4.1.mjs", "scripts/check-mg7.mjs", "scripts/check-mg7-remediation.mjs", "LICENSE", "NOTICE",
   "docs/handoffs/structured-xml-schema.md",
   "docs/handoffs/csv-schema-validation.md", "scripts/check-csv-schema-validation.mjs",
   "scripts/check-structured-xml-schema.mjs",
@@ -117,7 +117,7 @@ await run("SXS-SELF-01", "Frozen identity, clean tree, exact scope, route and fr
   const files = {};
   for (const p of ["workbenches/structured/index.html", "workbenches/structured/structured-ui.js",
     "workbenches/structured/structured-core.js", "adapters/structured/workbench-derivation.json",
-    "VERSION", "README.md", "docs/release.md", "docs/architecture.md", "model/README.md", "docs/handoffs/release-0.4.0.md", "scripts/check-release-0.4.0.mjs", "scripts/release-rehearse-0.4.0.mjs", "scripts/check-mg7.mjs", "scripts/check-mg7-remediation.mjs",
+    "VERSION", "README.md", "docs/release.md", "docs/architecture.md", "model/README.md", "docs/handoffs/release-0.4.0.md", "docs/handoffs/release-0.4.1.md", "scripts/check-release-0.4.0.mjs", "scripts/check-release-0.4.1.mjs", "scripts/release-rehearse-0.4.0.mjs", "scripts/release-rehearse-0.4.1.mjs", "scripts/check-mg7.mjs", "scripts/check-mg7-remediation.mjs", "LICENSE", "NOTICE",
   "docs/handoffs/structured-xml-schema.md",
     "scripts/check-structured-xml-schema.mjs"]) {
     files[p] = sha(await read(p));
@@ -624,7 +624,7 @@ await run("SXS-STATIC-01", "Page ids, automation exports, manifest binding, docs
   assert(/structured execution is closed as data-only \(not offered\)/i.test(readme), "README does not record closed data-only structured execution");
   assert(!/execution remains planned/i.test(readme), "README still says execution remains planned");
   assert(!/serializers and execution remain planned/i.test(readme), "README still says serializers are planned");
-  assert(/stay private\/unlicensed \(2026-12-17\)/i.test(readme), "README lost confirmed private/unlicensed posture");
+  assert(/Apache-2\.0/i.test(readme) && /LICENSE/.test(readme) && /GitHub/.test(readme), "README does not record Apache-2.0 source license and GitHub publication");
   const arch = (await read("docs/architecture.md")).toString("utf8");
   assert(arch.includes("structured-xml-schema.md#gate-evidence"), "architecture roadmap does not link the XML Schema gate");
   assert(arch.includes("structured-json-schema.md#gate-evidence"), "architecture lost JSON Schema gate link");
@@ -634,7 +634,7 @@ await run("SXS-STATIC-01", "Page ids, automation exports, manifest binding, docs
   assert(arch.includes("structured-serializers.md#gate-evidence") && arch.includes("structured-html-tree-edit.md#gate-evidence") &&
     arch.includes("structured-xml-tree-edit.md#gate-evidence") && arch.includes("structured-json-tree-edit.md#gate-evidence"),
     "architecture lost prior tree-edit/serializer gate links");
-  assert(/stay private\/unlicensed \(2026-12-17\)/i.test(arch), "architecture lost confirmed private/unlicensed posture");
+  assert(/Apache-2\.0/i.test(arch) && /LICENSE/.test(arch) && /GitHub/.test(arch), "architecture does not record Apache-2.0 source license and GitHub publication");
   const manifest = JSON.parse((await read("adapters/structured/workbench-derivation.json")).toString("utf8"));
   const sourceBytes = await read("workbenches/structured/index.html");
   const adapterBytes = await read("adapters/structured/structured-workbench-adapter.js");

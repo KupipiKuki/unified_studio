@@ -28,7 +28,7 @@ const peerRoot = path.resolve(opt["peer-root"]);
 const sha = b => createHash("sha256").update(b).digest("hex");
 const git = (args, cwd = root) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 const BATTERY = "scripts/check-mg7.mjs";
-const VERSION = "0.4.0";
+const VERSION = "0.4.1";
 const PACKAGED = [
   "launcher/main.ts", "launcher/transfer.ts",
   "launcher/exec.ts", "launcher/exec.html",
@@ -315,9 +315,13 @@ await run("MG7-REH-01", "Upgrade and rollback rehearsal preserves workspace, jou
 // ---------------------------------------------------------------- licenses
 await run("MG7-LIC-01", "Licenses and notices are recorded and no peer bytes are distributed", "US-008", async () => {
   const doc = (await file("docs/release.md")).toString();
-  for (const needle of ["0.4.0", "GPL", "not distributed", "private"]) {
+  for (const needle of ["0.4.1", "GPL", "not distributed", "Apache-2.0"]) {
     if (!doc.toLowerCase().includes(needle.toLowerCase())) throw Error(`release doc missing ${JSON.stringify(needle)}`);
   }
+  const licenseText = (await file("LICENSE")).toString("utf8");
+  if (!/Apache License/i.test(licenseText) || !/Version 2\.0/.test(licenseText) || !/Copyright 2026 KupipiKuki/.test(licenseText)) throw Error("LICENSE is not the Apache-2.0 text with the recorded copyright");
+  const noticeText = (await file("NOTICE")).toString("utf8");
+  if (!/Unified Studio/.test(noticeText) || !/Copyright 2026 KupipiKuki/.test(noticeText)) throw Error("NOTICE is missing the recorded copyright");
   const licenses = {};
   for (const app of ["notepad", "markdown", "notebook"]) {
     const text = (await readFile(path.join(peerRoot, `${app}_studio`, "LICENSE"))).toString();
@@ -325,10 +329,10 @@ await run("MG7-LIC-01", "Licenses and notices are recorded and no peer bytes are
     licenses[app] = "GPL-3.0";
   }
   if (built) {
-    const bad = built.files.filter(f => /(^|\/)(LICEN[CS]E|COPYING|NOTICE)$/i.test(f));
-    if (bad.length) throw Error(`package contains license/notice files it must not: ${JSON.stringify(bad)}`);
+    const bad = built.files.filter(f => /(^|\/)(LICEN[CS]E|COPYING|NOTICE)$/i.test(f) && !["LICENSE", "NOTICE"].includes(f));
+    if (bad.length) throw Error(`package contains unexpected nested/peer license or notice files: ${JSON.stringify(bad)}`);
   }
-  return { suite: "private/unlicensed", peers: licenses, peerBytesDistributed: false, pyodideDistributed: false };
+  return { suite: "Apache-2.0", peers: licenses, peerBytesDistributed: false, pyodideDistributed: false };
 });
 
 // ---------------------------------------------------------------- offline

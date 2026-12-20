@@ -1,0 +1,8 @@
+Unified Studio
+Copyright 2026 KupipiKuki
+
+This product includes software developed by KupipiKuki.
+
+The three peer repositories (Notepad Studio, Markdown Studio, and Notebook Studio)
+remain separate GPLv3 projects and are not bundled or distributed with this package.
+Pyodide and other CDN assets are fetched at run time and are not distributed.

@@ -144,7 +144,7 @@ await run("STX-SELF-01", "Battery self-check: tracked, clean tree, recorded hash
     "scripts/package-mg3.mjs", "README.md", "opencode.json", "scripts/check-structured-editing.mjs",
     "scripts/check-csv-transfers.mjs", "scripts/check-structured-transfers.mjs", "scripts/check-structured-tree-edit.mjs", "scripts/check-release-0.2.0.mjs", "scripts/check-release-0.3.0.mjs", "scripts/check-csv-last-workspace.mjs", "scripts/check-structured-xml-tree-edit.mjs", "scripts/check-structured-html-tree-edit.mjs", "scripts/check-structured-serializers.mjs", "scripts/check-structured-json-schema.mjs", "scripts/check-structured-xml-schema.mjs", "scripts/check-csv-schema-validation.mjs",
     "workbenches/csv/csv-core.js", "workbenches/csv/csv-ui.js", "workbenches/csv/index.html", "adapters/csv/workbench-derivation.json", "docs/handoffs/csv-schema-validation.md",
-    "VERSION", "model/README.md", "scripts/check-mg7.mjs", "scripts/check-mg7-remediation.mjs", "scripts/check-release-0.4.0.mjs", "scripts/release-rehearse-0.4.0.mjs", "launcher/transfer.ts", "contracts/v1/index.ts",
+    "VERSION", "model/README.md", "scripts/check-mg7.mjs", "scripts/check-mg7-remediation.mjs", "scripts/check-release-0.4.0.mjs", "scripts/release-rehearse-0.4.0.mjs", "scripts/check-release-0.4.1.mjs", "scripts/release-rehearse-0.4.1.mjs", "LICENSE", "NOTICE", "launcher/transfer.ts", "contracts/v1/index.ts",
   ]);
   const outside = changed.filter((p) => !allowed.has(p) && !integrationPaths.has(p) &&
     !p.startsWith("docs/") && !p.startsWith("scripts/fixtures/structured-xml/") &&

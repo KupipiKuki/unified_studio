@@ -30,12 +30,12 @@ if (positionals.length !== 1 || !path.isAbsolute(positionals[0] || "") || !out |
 }
 const peerRoot = path.resolve(opt["peer-root"]);
 const BASE = "31e0a98167b039bf56a95efee89170c78bfc6c4c";
-const RELEASE_VERSION = "0.4.0";
+const RELEASE_VERSION = "0.4.1";
 const RELEASE_TAG_COMMIT = "e08c0b6cf6929b1c487d99c62031c1114f216af5";
 const AUTHORIZED = new Set([
   "workbenches/csv/csv-core.js", "workbenches/csv/csv-ui.js", "workbenches/csv/index.html",
   "adapters/csv/workbench-derivation.json",
-  "VERSION", "README.md", "docs/release.md", "docs/architecture.md", "model/README.md", "docs/handoffs/release-0.4.0.md", "scripts/check-release-0.4.0.mjs", "scripts/release-rehearse-0.4.0.mjs", "scripts/check-mg7.mjs", "scripts/check-mg7-remediation.mjs",
+  "VERSION", "README.md", "docs/release.md", "docs/architecture.md", "model/README.md", "docs/handoffs/release-0.4.0.md", "docs/handoffs/release-0.4.1.md", "scripts/check-release-0.4.0.mjs", "scripts/check-release-0.4.1.mjs", "scripts/release-rehearse-0.4.0.mjs", "scripts/release-rehearse-0.4.1.mjs", "scripts/check-mg7.mjs", "scripts/check-mg7-remediation.mjs", "LICENSE", "NOTICE",
   "docs/architecture.md",
   "docs/handoffs/csv-schema-validation.md", "scripts/check-csv-schema-validation.mjs",
   "scripts/check-csv-launcher.mjs", "scripts/check-csv-transfers.mjs",
@@ -421,14 +421,14 @@ await run("CSV-SCHEMA-STATIC-01", "Page ids, automation exports, manifest bindin
   assert(/increment 6/i.test(readme) || /increments? 1-6/i.test(readme), "README roadmap does not record increment 6");
   for (const n of ["increment 4", "increment 5"]) assert(new RegExp(n, "i").test(readme), `README roadmap lost ${n} wording`);
   assert(/CSV execution (?:is |remains )?closed as data-only|closed as data-only/i.test(readme), "README lost CSV data-only execution decision");
-  assert(/stay private\/unlicensed \(2026-12-17\)/i.test(readme), "README lost confirmed private/unlicensed posture");
+  assert(/Apache-2\.0/i.test(readme) && /LICENSE/.test(readme) && /GitHub/.test(readme), "README does not record Apache-2.0 source license and GitHub publication");
   const arch = (await read("docs/architecture.md")).toString("utf8");
   assert(arch.includes("csv-schema-validation.md#gate-evidence"), "architecture roadmap does not link the CSV schema validation gate");
   assert(/increments? 1-6/i.test(arch), "architecture roadmap does not record CSV increments 1-6");
   assert(arch.includes("csv-last-workspace.md#gate-evidence") && arch.includes("csv-transfers.md#gate-evidence") &&
     arch.includes("csv-calculations-charts.md#gate-evidence") && arch.includes("csv-data-foundation.md#gate-evidence"),
     "architecture lost prior CSV increment links");
-  assert(/stay private\/unlicensed \(2026-12-17\)/i.test(arch), "architecture lost confirmed private/unlicensed posture");
+  assert(/Apache-2\.0/i.test(arch) && /LICENSE/.test(arch) && /GitHub/.test(arch), "architecture does not record Apache-2.0 source license and GitHub publication");
   const manifest = JSON.parse((await read("adapters/csv/workbench-derivation.json")).toString("utf8"));
   const sourceBytes = await read("workbenches/csv/index.html");
   const adapterBytes = await read("adapters/csv/csv-workbench-adapter.js");
