@@ -102,6 +102,9 @@ const gitTry = (args) => {
 };
 const read = (p) => readFile(path.join(root, p));
 const gitFile = (commit, p) => execFileSync("git", ["show", `${commit}:${p}`], { cwd: root, maxBuffer: 1 << 28 });
+const releaseRecordMatches = (doc) => doc.includes(VERSION) && doc.includes(TAG) &&
+  /This is the 0\.4\.0 release record \(2026-12-19\), prepared at the frozen 0\.4\.0 candidate/.test(doc) &&
+  /\*\*Version:\*\* `0\.4\.0`/.test(doc);
 
 const report = {
   kind: `Unified Studio ${VERSION} independent release-gate battery (${PHASE})`,
@@ -152,7 +155,7 @@ if (PHASE === "final-tag") {
     const tagMessage = git(["for-each-ref", `refs/tags/${TAG}`, "--format=%(contents)"]);
     assert(/0\.4\.0/.test(tagMessage), `tag annotation does not name 0.4.0: ${JSON.stringify(tagMessage.slice(0, 160))}`);
     const tagReleaseDoc = gitFile(tagCommit, "docs/release.md").toString("utf8");
-    assert(tagReleaseDoc.includes(TAG) && /release record for Unified Studio `0\.4\.0`/.test(tagReleaseDoc), "tagged release record does not describe 0.4.0/tag");
+    assert(releaseRecordMatches(tagReleaseDoc), "tagged release record does not match the 0.4.0/tag release-record predicate");
     let reviewedAncestor = false;
     try { execFileSync("git", ["merge-base", "--is-ancestor", reviewedHead, report.candidate.head], { cwd: root }); reviewedAncestor = true; } catch { reviewedAncestor = false; }
     assert(reviewedAncestor, `reviewed commit ${reviewedHead} is not an ancestor of HEAD ${report.candidate.head}`);
@@ -273,6 +276,7 @@ await run("REL-DOCS-01", "Release record, README, architecture, and requirement 
   const arch = (await read("docs/architecture.md")).toString("utf8");
   const modelReadme = (await read("model/README.md")).toString("utf8");
   const lower = releaseDoc.toLowerCase();
+  assert(releaseRecordMatches(releaseDoc), "release record does not match the shared 0.4.0/tag predicate (same check used in final-tag phase)");
   for (const needle of ["0.4.0", "v0.4.0", "gpl", "not distributed", "private", "cdn", "offline"]) {
     assert(lower.includes(needle), `release doc missing ${JSON.stringify(needle)}`);
   }

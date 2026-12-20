@@ -95,17 +95,18 @@ const initialStatus = gitOut(["status", "--porcelain"]).split(/\r?\n/).filter(Bo
 report.suite.worktreeStatus = initialStatus;
 const initialTrackedDiff = gitOut(["diff", "HEAD"]);
 const requestedOut = opts.out ? path.resolve(opts.out) : null;
+let base;
 if (requestedOut) {
   try {
-    await stat(requestedOut);
-    console.error(`--out must be a new directory that does not already exist: ${requestedOut}`);
-    process.exit(2);
+    await mkdir(requestedOut);
   } catch (error) {
-    if (error.code !== "ENOENT") { console.error(`Cannot inspect --out destination ${requestedOut}: ${error.message}`); process.exit(2); }
+    if (error.code === "EEXIST") { console.error(`--out must be a new directory that does not already exist: ${requestedOut}`); process.exit(2); }
+    console.error(`Cannot create --out destination ${requestedOut}: ${error.message}`); process.exit(2);
   }
+  base = requestedOut;
+} else {
+  base = await mkdtemp(path.join(tmpdir(), "release-rehearse-040-"));
 }
-const base = requestedOut || await mkdtemp(path.join(tmpdir(), "release-rehearse-040-"));
-await mkdir(base, { recursive: true });
 
 // ---------------------------------------------------------------- utilities
 async function listDir(dir) {
