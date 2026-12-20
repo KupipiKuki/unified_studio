@@ -24,7 +24,6 @@ const { values: opt, positionals } = parseArgs({ options: {
   "expect-head": { type: "string" },
   "reviewed-head": { type: "string" },
   phase: { type: "string", default: "pre-tag" },
-  tag: { type: "string", default: "v0.4.0" },
 }, allowPositionals: true, strict: true });
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -45,7 +44,7 @@ if (PHASE === "final-tag" && !/^[0-9a-f]{40}$/.test(opt["reviewed-head"] || ""))
   process.exit(2);
 }
 const peerRoot = opt["peer-root"] ? path.resolve(opt["peer-root"]) : null;
-const TAG = opt.tag || "v0.4.0";
+const TAG = "v0.4.0";
 const BASE = "0fe75b2e79ab8e72d7ca654a33a5c56b9b597b80";
 const VERSION = "0.4.0";
 const PRIOR_TAG = "v0.3.0";
@@ -140,6 +139,7 @@ if (PHASE === "final-tag") {
   const reviewedHead = opt["reviewed-head"];
   report.reviewedHead = reviewedHead;
   await run("REL-TAG-01", "Annotated v0.4.0 tag resolves exactly to the reviewed frozen commit and historical tags remain intact", "US-002, US-008", async () => {
+    assert(!report.candidate.error, `candidate identity error: ${report.candidate.error}`);
     const tagType = git(["cat-file", "-t", `refs/tags/${TAG}`]);
     assert(tagType === "tag", `refs/tags/${TAG} is type ${tagType}, not annotated tag`);
     const tagCommit = git(["rev-parse", `${TAG}^{commit}`]);
@@ -180,6 +180,7 @@ if (PHASE === "final-tag") {
       tagAnnotationSha256: sha(Buffer.from(tagMessage)), tagMessage: tagMessage.slice(0, 240) };
   });
   await run("REL-TAG-SELF-02", "Final tag check: clean worktree, battery bytes tracked and unchanged, tag still exactly reviewed commit", "US-008", async () => {
+    assert(!report.candidate.error, `candidate identity error: ${report.candidate.error}`);
     const status = git(["status", "--porcelain", "-uall"]);
     assert(status === "", `worktree became dirty during final tag check:\n${status}`);
     assert(git(["ls-files", "--error-unmatch", "scripts/check-release-0.4.0.mjs"]) === "scripts/check-release-0.4.0.mjs", "battery is not tracked");
@@ -187,8 +188,18 @@ if (PHASE === "final-tag") {
     const committed = gitFile("HEAD", "scripts/check-release-0.4.0.mjs");
     assert(disk.equals(committed), `battery bytes differ from HEAD (${sha(disk)} vs ${sha(committed)})`);
     assert(git(["rev-parse", `${TAG}^{commit}`]) === reviewedHead, `${TAG} no longer resolves exactly to reviewed commit ${reviewedHead}`);
+    const priorType = git(["cat-file", "-t", `refs/tags/${PRIOR_TAG}`]);
+    assert(priorType === "tag" && git(["rev-parse", `${PRIOR_TAG}^{commit}`]) === PRIOR_TAG_COMMIT && git(["rev-parse", `${PRIOR_TAG}^{tree}`]) === PRIOR_TAG_TREE, "historical v0.3.0 tag changed during final tag check");
+    const earlierType = git(["cat-file", "-t", `refs/tags/${EARLIER_TAG}`]);
+    assert(earlierType === "tag" && git(["rev-parse", `${EARLIER_TAG}^{commit}`]) === EARLIER_TAG_COMMIT, "historical v0.2.0 tag changed during final tag check");
+    let priorAncestor = false;
+    try { execFileSync("git", ["merge-base", "--is-ancestor", PRIOR_TAG_COMMIT, report.candidate.head], { cwd: root }); priorAncestor = true; } catch { priorAncestor = false; }
+    assert(priorAncestor, "historical v0.3.0 release commit is not an ancestor of HEAD");
+    let earlierAncestor = false;
+    try { execFileSync("git", ["merge-base", "--is-ancestor", EARLIER_TAG_COMMIT, report.candidate.head], { cwd: root }); earlierAncestor = true; } catch { earlierAncestor = false; }
+    assert(earlierAncestor, "historical v0.2.0 release commit is not an ancestor of HEAD");
     assert(git(["rev-parse", "HEAD^{commit}"]) === report.candidate.head, "HEAD moved during final tag check");
-    return { head: report.candidate.head, tree: report.candidate.tree, clean: true, batterySha256: sha(disk), tag: TAG, reviewedHead };
+    return { head: report.candidate.head, tree: report.candidate.tree, clean: true, batterySha256: sha(disk), tag: TAG, reviewedHead, historicalTagsIntact: true };
   });
   report.statusVector = report.checks.map((c) => `${c.id}=${c.status}`).join("\n");
   report.statusVectorSha256 = sha(Buffer.from(report.statusVector));
@@ -213,8 +224,11 @@ await run("REL-SELF-01", "Frozen identity, clean tree, exact 0.4.0 release scope
   assert(git(["ls-files", "--error-unmatch", "scripts/check-release-0.4.0.mjs"]) === "scripts/check-release-0.4.0.mjs", "battery file is not tracked");
   assert(!report.candidate.error, `candidate identity error: ${report.candidate.error}`);
   const main = (await read("launcher/main.ts")).toString("utf8");
+  const transfer = (await read("launcher/transfer.ts")).toString("utf8");
   const routes = [...new Set([...main.matchAll(/["'](\/api\/v1\/[^"']+)["']/g)].map((m) => m[1]))].sort();
   assert(eq(routes, ["/api/v1/read", "/api/v1/save"]), `main.ts API route literals changed: ${JSON.stringify(routes)}`);
+  const launcherRoutes = [...new Set([...(main + "\n" + transfer).matchAll(/["'](\/api\/v1\/[^"']+)["']/g)].map((m) => m[1]))].sort();
+  assert(eq(launcherRoutes, ["/api/v1/read", "/api/v1/save", "/api/v1/transfer"]), `launcher API route literals changed: ${JSON.stringify(launcherRoutes)}`);
   const changed = git(["diff", "--name-only", `${BASE}..HEAD`]).split(/\r?\n/).filter(Boolean);
   const outside = changed.filter((p) => !AUTHORIZED.has(p));
   assert(outside.length === 0, `paths outside the authorized set since ${BASE}: ${JSON.stringify(outside)}`);
@@ -286,6 +300,10 @@ await run("REL-DOCS-01", "Release record, README, architecture, and requirement 
   assert(/records delivered workbench delivery status separately from the remaining backlog decisions/i.test(readme), "README roadmap intro does not separate delivered work and remaining decisions");
   assert(/Runtime size limits \| Documented and enforced separately: the JSON request cap is 2 MiB/i.test(readme) && /workspace file cap is 32 MiB/i.test(readme), "README limits not documented separately");
   assert(/stay private\/unlicensed \(2026-12-17\)/i.test(readme), "README missing private/unlicensed posture");
+  assert(readme.includes("scripts/release-rehearse-0.4.0.mjs") && /exact reviewed candidate only after the pre-tag gate and independent review/i.test(readme), "README does not direct users to the immediate v0.3.0 rehearsal and post-gate tagging wording");
+  assert(/applied to the exact reviewed commit \(the frozen 0\.4\.0 candidate\) only after pre-tag gate\s+verification/i.test(releaseDoc) && /prepared at the frozen 0\.4\.0 candidate/i.test(releaseDoc), "release record claims tag/acceptance completed before pre-tag gate");
+  assert(/use only loopback service requests and make no external network requests/i.test(releaseDoc) && /no loopback, external, or XHR\/fetch requests during validation/i.test(releaseDoc), "release record does not distinguish loopback local operations from zero-request validation");
+  assert(/literal `<!DOCTYPE` anywhere in schema text, including inside an otherwise ignored schema comment/i.test(releaseDoc) && /conservative fail-closed/i.test(releaseDoc), "release record does not record the accepted XSD comment precheck limitation");
   assert(!/execution remains planned/i.test(readme), "README still says execution remains planned");
   for (const needle of ["0.4.0", "v0.4.0", "release-0.4.0.md#gate-evidence", "delivered in 0.4.0",
     "Format conversion and batch transform | Deferred", "HTML rendering/preview/execution and broader schema safety | Out of scope/fail-closed",
@@ -506,7 +524,7 @@ await run("REL-MG7-01", "Version-amended MG7 release battery passes its service 
   const rep = r.parsed;
   const counts = rep.summary || {};
   assert(r.exit === 0 && counts.fail === 0 && (counts.blocked || 0) === 0, `MG7 battery failed exit=${r.exit} ${JSON.stringify(counts)}: ${r.stderr.slice(-500)}`);
-  const required = ["MG7-ID-01", "MG7-PINS-01", "MG7-PKG-01", "MG7-SETUP-01", "MG7-REH-01", "MG7-LIC-01", "MG7-OFF-01"];
+  const required = ["MG7-ID-01", "MG7-PINS-01", "MG7-PKG-01", "MG7-SETUP-01", "MG7-REH-01", "MG7-LIC-01", "MG7-OFF-01", "MG7-SELF-01"];
   for (const id of required) {
     const c = rep.checks.find((x) => x.id === id);
     assert(c && c.status === "pass", `${id} is not pass: ${JSON.stringify(c && c.status)}`);
@@ -515,6 +533,7 @@ await run("REL-MG7-01", "Version-amended MG7 release battery passes its service 
     const c = rep.checks.find((x) => x.id === id);
     assert(c && c.status === "unrun", `${id} expected unrun without browser: ${JSON.stringify(c && c.status)}`);
   }
+  assert((counts.pass || 0) === 8 && (counts.unrun || 0) === 3, `MG7 summary expected 8 pass / 3 unrun, observed ${JSON.stringify(counts)}`);
   return { summary: counts, required: required.length, unrun: ["MG7-REG-01", "MG7-PLAT-01", "MG7-PLAT-02"], reportSha256: sha(r.bytes) };
 });
 
@@ -545,8 +564,10 @@ await run("REL-SELF-02", "Final pre-tag self-check: clean worktree, battery byte
   assert(disk.equals(committed), `battery bytes differ from HEAD (${sha(disk)} vs ${sha(committed)})`);
   assert(!gitTry(["rev-parse", "--verify", "--quiet", `refs/tags/${TAG}`]).ok, `${TAG} was created before pre-tag gate completion`);
   assert(git(["rev-parse", `${PRIOR_TAG}^{commit}`]) === PRIOR_TAG_COMMIT, "historical v0.3.0 tag changed");
+  const earlierType = git(["cat-file", "-t", `refs/tags/${EARLIER_TAG}`]);
+  assert(earlierType === "tag" && git(["rev-parse", `${EARLIER_TAG}^{commit}`]) === EARLIER_TAG_COMMIT, "historical v0.2.0 tag changed");
   assert(git(["rev-parse", "HEAD^{commit}"]) === report.candidate.head, "HEAD moved during verification");
-  return { head: report.candidate.head, tree: report.candidate.tree, clean: true, batterySha256: sha(disk), tag: TAG, tagPending: true };
+  return { head: report.candidate.head, tree: report.candidate.tree, clean: true, batterySha256: sha(disk), tag: TAG, tagPending: true, historicalTagsIntact: true };
 });
 
 report.statusVector = report.checks.map((c) => `${c.id}=${c.status}`).join("\n");

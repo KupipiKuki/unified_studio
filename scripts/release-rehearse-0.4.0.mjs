@@ -11,7 +11,7 @@
 // writes into the checkout.
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { tmpdir, release } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -72,10 +72,6 @@ function verify(name, ok, detail) {
   if (!ok) report.limitations = (report.limitations || []).concat([{ name, detail }]);
 }
 
-const base = opts.out ? path.resolve(opts.out) : await mkdtemp(path.join(tmpdir(), "release-rehearse-040-"));
-await rm(base, { recursive: true, force: true });
-await mkdir(base, { recursive: true });
-
 const gitOut = (args, cwd = root) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 function gitStep(desc, fn) {
   const before = gitOut(["rev-parse", "HEAD"]);
@@ -98,6 +94,18 @@ report.suite.tree = treeAtStart;
 const initialStatus = gitOut(["status", "--porcelain"]).split(/\r?\n/).filter(Boolean);
 report.suite.worktreeStatus = initialStatus;
 const initialTrackedDiff = gitOut(["diff", "HEAD"]);
+const requestedOut = opts.out ? path.resolve(opts.out) : null;
+if (requestedOut) {
+  try {
+    await stat(requestedOut);
+    console.error(`--out must be a new directory that does not already exist: ${requestedOut}`);
+    process.exit(2);
+  } catch (error) {
+    if (error.code !== "ENOENT") { console.error(`Cannot inspect --out destination ${requestedOut}: ${error.message}`); process.exit(2); }
+  }
+}
+const base = requestedOut || await mkdtemp(path.join(tmpdir(), "release-rehearse-040-"));
+await mkdir(base, { recursive: true });
 
 // ---------------------------------------------------------------- utilities
 async function listDir(dir) {

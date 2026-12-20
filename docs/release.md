@@ -1,9 +1,11 @@
 # Unified Studio release record - 0.4.0
 
-This is the release record for Unified Studio `0.4.0` (2026-12-19), superseding the
-MG7 0.1.0, 0.2.0, and 0.3.0 release records while retaining their evidence. It records
-the documented, verifiable, upgradeable, and reversible private setup at version `0.4.0`
-with the post-0.3.0 product gates accepted: Structured Studio (US-007) increments 11-12
+This is the 0.4.0 release record (2026-12-19), prepared at the frozen 0.4.0 candidate and
+superseding the MG7 0.1.0, 0.2.0, and 0.3.0 release records while retaining their
+evidence; the 0.4.0 release gate records acceptance after pre-tag verification and
+independent review. It records the documented, verifiable, upgradeable, and reversible
+private setup at version `0.4.0` with the post-0.3.0 product increments: Structured
+Studio (US-007) increments 11-12
 (JSON Schema validation inspection and XML Schema / XSD validation inspection) and CSV
 Studio (US-006) increment 6 (Frictionless Table Schema validation inspection), together
 with the recorded backlog decisions: Structured Studio execution closed as data-only
@@ -16,8 +18,9 @@ retained, and peer-owned items recorded. Binding handoffs: [MG7](handoffs/mg7.md
 [0.4.0 release gate](handoffs/release-0.4.0.md).
 
 **Version:** `0.4.0` (recorded in [VERSION](../VERSION), carried into every package's
-`release-manifest.json` and the package README banner, and tagged `v0.4.0` on the
-verified release candidate).
+`release-manifest.json` and the package README banner; the annotated tag `v0.4.0` is
+applied to the exact reviewed commit (the frozen 0.4.0 candidate) only after pre-tag gate
+verification and independent review, as recorded in the [0.4.0 release gate](handoffs/release-0.4.0.md)).
 
 ## Release form
 
@@ -152,15 +155,16 @@ The three standalone pages and the workbench frames they provide are **not unifo
 | Notepad workbench **editor** | **Not ready**: CodeMirror and fonts are loaded from CDNs, so the editor does not initialize with the network blocked. |
 | Notebook workbench **editor** | **Not ready**: CodeMirror, fonts, and the app's other CDN assets do not load. |
 | Notebook execution | Requires the pinned Pyodide CDN; fails honestly offline. |
-| CSV workbench in the launcher | Suite-owned assets served locally; inspection, filtering, sorting, calculations, charts, raw export, Save/Save As/New, transfers, opt-in last-workspace pointer operations, and the read-only local Frictionless Table Schema validation inspection make no network requests (accepted battery static and browser checks). Not part of the 2026-12-13 fresh-profile peer measurement. |
-| Structured workbench in the launcher | Suite-owned assets served locally; inspection, source editing, Save/Save As/New, transfers, JSON/XML/HTML tree edits, canonical serializers/pretty-printers, inert HTML, and the read-only local JSON Schema and XML Schema (XSD) validation inspections make no network requests (accepted battery static and browser checks). Not part of the 2026-12-13 fresh-profile peer measurement. |
+| CSV workbench in the launcher | Suite-owned assets served locally; inspection, filtering, sorting, calculations, charts, raw export, Save/Save As/New, transfers, and opt-in last-workspace pointer operations use only loopback service requests and make no external network requests, while the read-only local Frictionless Table Schema validation inspection makes no network requests at all (no loopback, external, or XHR/fetch requests during validation) (accepted battery static and browser checks). Not part of the 2026-12-13 fresh-profile peer measurement. |
+| Structured workbench in the launcher | Suite-owned assets served locally; inspection, source editing, Save/Save As/New, transfers, JSON/XML/HTML tree edits, canonical serializers/pretty-printers, and inert HTML use only loopback service requests and make no external network requests, while the read-only local JSON Schema and XML Schema (XSD) validation inspections make no network requests at all (no loopback, external, or XHR/fetch requests during validation) (accepted battery static and browser checks). Not part of the 2026-12-13 fresh-profile peer measurement. |
 
 The suite does not bundle those CDN assets. A network-restricted deployment should be
 treated as an unsupported mode for the Notepad, Markdown, and Notebook editors until a
 distribution decision provides local assets; Markdown mounts its editor but loses
 preview, highlighting, fonts, and initial content. This replaces the earlier blanket
 statement that the standalone pages work offline. The two suite-owned workbenches make no
-external requests and their assets are served locally; they were not part of that
+external requests (integrated saves and transfers use loopback service requests only;
+validation makes no requests at all) and their assets are served locally; they were not part of that
 fresh-profile peer measurement and no fresh-profile offline matrix claim is made for them
 beyond the accepted battery checks. The 0.4.0 local validation inspections are read-only
 and local-only, so they preserve this distinction between local pin serving, editor
@@ -283,10 +287,7 @@ Manual procedure (the release route this rehearsal proves):
   normalization, not a lossless round-trip), and local JSON Schema and XML Schema (XSD)
   validation inspections are delivered. Structured execution is closed as data-only
   (not offered); Notebook Studio remains the only execution host. HTML remains inert
-  and is never rendered or executed. Known low edge notes: applying an edit that inserts
-  a literal U+FEFF at the start of an already-BOM'd document can serialize both BOM byte
-  sequences; a failed adapter `new` leaves the prior path/create-only state so a later
-  Save fails closed on conflict.
+  and is never rendered or executed. Known low edge notes: applying an edit that inserts a literal U+FEFF at the start of an already-BOM'd document can serialize both BOM byte sequences; a failed adapter `new` leaves the prior path/create-only state so a later Save fails closed on conflict; the XSD schema precheck conservatively rejects the literal `<!DOCTYPE` anywhere in schema text, including inside an otherwise ignored schema comment, as a conservative fail-closed check (actual schema DTD declarations remain rejected; this limitation is recorded as accepted rather than a product change in this release gate).
 
 ## Delivered workbenches (0.4.0)
 
