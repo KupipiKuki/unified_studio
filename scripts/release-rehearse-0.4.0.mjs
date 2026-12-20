@@ -31,7 +31,7 @@ const FIXTURES = {
   "docs/sample.csv": Buffer.from("name,value\nalpha,1\n", "utf8"),
 };
 const TRANSFER_TARGET = "transferred/rehearsal.md";
-const TRANSFER_ID = "upgrade-0.4.0-t1";
+const TRANSFER_ID = "upgrade-040-t1";
 
 const sha256 = (b) => createHash("sha256").update(b).digest("hex");
 const gitBlobOid = (b) => createHash("sha1").update(`blob ${b.length}\0`).update(b).digest("hex");
