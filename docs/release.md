@@ -11,9 +11,10 @@ Frictionless Table Schema validation inspection), together with the recorded bac
 decisions: Structured Studio execution closed as data-only (not offered), format
 conversion deferred, HTML and broader schema safety kept fail-closed, runtime size limits
 documented separately, peer-owned items recorded, and the 2026-12-20 license/publication
-decision (7A): the suite source is licensed under Apache-2.0 (LICENSE/NOTICE) and
-published through the GitHub repository's main branch and version tags, while
-`package.json` keeps `"private": true` to prevent accidental npm publication and
+decision (7A): the suite source is licensed under Apache-2.0 (LICENSE/NOTICE) and the
+publication target is the GitHub repository's main branch and version tags (publication
+occurs after the release gate), while `package.json` keeps `"private": true` to prevent
+accidental npm publication and
 installer/auto-update/telemetry/offline assets/execution/heap cap remain out of scope.
 Binding handoffs: [MG7](handoffs/mg7.md),
 [post-MG7 remediation](handoffs/post-mg7-remediation.md),
@@ -30,10 +31,11 @@ verification and independent review, as recorded in the [0.4.1 release gate](han
 ## Release form
 
 Unified Studio is a documented local setup whose source is licensed under the
-[Apache License, Version 2.0](../LICENSE) (see [NOTICE](../NOTICE)) and published through
-the GitHub repository's main branch and version tags. The repository `package.json`
-keeps `"private": true` only to prevent accidental npm publication; the source license
-grant is Apache-2.0. The package contains suite-owned files only: the
+[Apache License, Version 2.0](../LICENSE) (see [NOTICE](../NOTICE)); the 2026-12-20
+publication decision (7A) targets the GitHub repository's main branch and version tags
+after the release gate (repository visibility remains as configured by the owner). The
+repository `package.json` keeps `"private": true` only to prevent accidental npm
+publication; the source license grant is Apache-2.0. The package contains suite-owned files only: the
 [launcher](../launcher/main.ts) and its shell, the shared
 [contracts](../contracts/v1/index.ts), the three pinned-peer adapter directories with
 their derivation builders and manifests, the suite-owned CSV Studio assets
@@ -239,8 +241,9 @@ Manual procedure (the release route this rehearsal proves):
 ## Limitations
 
 - **License and publication posture:** source is licensed under Apache-2.0 (2026-12-20;
-  see LICENSE and NOTICE) and published through the GitHub repository's main branch and
-  version tags; repository visibility remains as configured by the owner. No installer,
+  see LICENSE and NOTICE) and prepared for publication through the GitHub repository's
+  main branch and version tags (decision 7A; publication occurs after the release gate);
+  repository visibility remains as configured by the owner. No installer,
   no auto-update, and no telemetry are implemented. Setup is documented manual steps
   against a peer root the user provides. `package.json` keeps `"private": true` to
   prevent accidental npm publication; GPLv3 peer repositories and CDN assets (including
@@ -392,10 +395,11 @@ identical file hashes.
 ## Verification history
 
 0.4.1 release gate (2026-12-20): [docs/handoffs/release-0.4.1.md](handoffs/release-0.4.1.md#gate-evidence)
-records VERSION `0.4.1`, the annotated `v0.4.1` tag on the exact reviewed release
-candidate after separate pre-tag verification, the Apache-2.0 source license
-(`LICENSE`/`NOTICE`) and GitHub publication decision 7A, two deterministic package
-builds with the 0.4.1 release manifest bound to the suite revision and tree, the
+records VERSION `0.4.1`, the release gate for applying the annotated `v0.4.1` tag to the
+exact reviewed release candidate only after separate pre-tag verification and
+independent review, the Apache-2.0 source license (`LICENSE`/`NOTICE`) and GitHub
+publication decision 7A (publication occurs after the release gate), two deterministic
+package builds with the 0.4.1 release manifest bound to the suite revision and tree, the
 immediate `v0.4.0` upgrade and rollback rehearsal, and the carried 0.4.0 validator
 regressions and backlog decisions with no product byte changes.
 
