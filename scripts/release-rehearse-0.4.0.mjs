@@ -234,7 +234,7 @@ gitStep("verify v0.3.0 baseline tag identity", () => {
   const commit = gitOut(["rev-parse", `${BASELINE_TAG}^{commit}`]);
   const tree = gitOut(["rev-parse", `${BASELINE_TAG}^{tree}`]);
   const version = gitOut(["show", `${commit}:VERSION`]);
-  if (type !== "tag" || commit !== BASELINE_COMMIT || tree !== BASELINE_TREE || version !== `${BASELINE_VERSION}\n`) {
+  if (type !== "tag" || commit !== BASELINE_COMMIT || tree !== BASELINE_TREE || version !== BASELINE_VERSION) {
     throw new Error(`v0.3.0 baseline mismatch: ${JSON.stringify({ type, commit, tree, version })}`);
   }
   return { type, commit, tree };

@@ -89,7 +89,6 @@ const FROZEN = [
   "docs/handoffs/csv-schema-validation.md",
   "scripts/check-mg3.mjs", "scripts/check-mg4.mjs", "scripts/check-mg4-markdown.mjs",
   "scripts/check-mg4-notebook.mjs", "scripts/check-mg5.mjs", "scripts/check-mg6.mjs",
-  "scripts/check-mg7.mjs", "scripts/check-mg7-remediation.mjs",
   "opencode.json", "package.json", ".gitattributes",
 ];
 // check-mg7* and check-structured-* scope/doc amendments for 0.4.0 are authorized,
@@ -288,7 +287,7 @@ await run("REL-DOCS-01", "Release record, README, architecture, and requirement 
   assert(/Runtime size limits \| Documented and enforced separately: the JSON request cap is 2 MiB/i.test(readme) && /workspace file cap is 32 MiB/i.test(readme), "README limits not documented separately");
   assert(/stay private\/unlicensed \(2026-12-17\)/i.test(readme), "README missing private/unlicensed posture");
   assert(!/execution remains planned/i.test(readme), "README still says execution remains planned");
-  for (const needle of ["0.4.0", "v0.4.0", "release-0.4.0.md#gate-evidence", "delivered 0.4.0",
+  for (const needle of ["0.4.0", "v0.4.0", "release-0.4.0.md#gate-evidence", "delivered in 0.4.0",
     "Format conversion and batch transform | Deferred", "HTML rendering/preview/execution and broader schema safety | Out of scope/fail-closed",
     "Structured Studio execution | Closed as data-only/not offered in 0.4.0", "Runtime size limits | Documented and enforced separately",
     "stay private/unlicensed (2026-12-17)", "XS-01", "XS-02", "XS-03", ".ipynb"]) {
