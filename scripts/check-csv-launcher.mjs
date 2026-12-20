@@ -48,13 +48,14 @@ const AUTHORIZED = new Set([
   "scripts/check-csv-transfers.mjs",
   "scripts/check-csv-last-workspace.mjs",
   "VERSION", "scripts/check-mg7.mjs", "scripts/check-mg7-remediation.mjs", "contracts/v1/index.ts",
+  "model/README.md", "scripts/check-release-0.4.0.mjs", "scripts/release-rehearse-0.4.0.mjs",
   ".gitattributes",
   "README.md",
 ]);
 const FROZEN_PATHS = [
   "workbenches/csv/csv-calc.js",
   "scripts/check-csv.mjs", "scripts/check-csv-calc.mjs", "scripts/fixtures/csv", "scripts/fixtures/csv-calc",
-  "model", "adapters/notepad", "adapters/markdown", "adapters/notebook",
+  "model/unified-studio.sysml", "adapters/notepad", "adapters/markdown", "adapters/notebook",
   "launcher/exec.ts", "launcher/exec.html", "launcher/exec.js",
   "scripts/verify-pins.mjs", "scripts/release-rehearse.mjs", "scripts/check-mg3.mjs",
   "scripts/check-mg4.mjs", "scripts/check-mg4-markdown.mjs", "scripts/check-mg4-notebook.mjs",

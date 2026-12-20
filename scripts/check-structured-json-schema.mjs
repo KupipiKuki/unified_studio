@@ -30,13 +30,14 @@ if (positionals.length !== 1 || !path.isAbsolute(positionals[0] || "") || !out |
 }
 const peerRoot = path.resolve(opt["peer-root"]);
 const BASE = "ce0aa4988f22ce8c5314ec5b61695fb41f030a2c";
-const RELEASE_VERSION = "0.3.0";
+const RELEASE_VERSION = "0.4.0";
 const RELEASE_TAG_COMMIT = "e08c0b6cf6929b1c487d99c62031c1114f216af5";
 const AUTHORIZED = new Set([
   "workbenches/structured/index.html", "workbenches/structured/structured-ui.js",
   "workbenches/structured/structured-core.js", "adapters/structured/workbench-derivation.json",
   "workbenches/csv/csv-core.js", "workbenches/csv/csv-ui.js", "workbenches/csv/index.html", "adapters/csv/workbench-derivation.json",
-  "README.md", "docs/architecture.md", "docs/handoffs/structured-json-schema.md",
+  "VERSION", "README.md", "docs/release.md", "docs/architecture.md", "model/README.md", "docs/handoffs/release-0.4.0.md", "scripts/check-release-0.4.0.mjs", "scripts/release-rehearse-0.4.0.mjs", "scripts/check-mg7.mjs", "scripts/check-mg7-remediation.mjs",
+  "docs/handoffs/structured-json-schema.md",
   "scripts/check-structured-json-schema.mjs",
   "docs/handoffs/structured-xml-schema.md", "scripts/check-structured-xml-schema.mjs",
   "docs/handoffs/csv-schema-validation.md", "scripts/check-csv-schema-validation.mjs",
@@ -49,7 +50,7 @@ const AUTHORIZED = new Set([
   "scripts/check-release-0.2.0.mjs", "scripts/check-release-0.3.0.mjs",
 ]);
 const FROZEN = [
-  "launcher", "contracts", "model", "scripts/fixtures",
+  "launcher", "contracts", "model/unified-studio.sysml", "scripts/fixtures",
   "adapters/csv/csv-workbench-adapter.js", "adapters/csv/derive.mjs", "adapters/notepad", "adapters/markdown", "adapters/notebook",
   "adapters/structured/structured-workbench-adapter.js", "adapters/structured/derive.mjs",
   "workbenches/csv/csv-calc.js", "scripts/package-mg3.mjs", "scripts/verify-pins.mjs", "scripts/release-rehearse.mjs",
@@ -57,8 +58,7 @@ const FROZEN = [
   "scripts/check-csv-last-workspace.mjs",
   "scripts/check-mg3.mjs", "scripts/check-mg4.mjs", "scripts/check-mg4-markdown.mjs",
   "scripts/check-mg4-notebook.mjs", "scripts/check-mg5.mjs", "scripts/check-mg6.mjs",
-  "scripts/check-mg7.mjs", "scripts/check-mg7-remediation.mjs",
-  "VERSION", "docs/release.md", "docs/handoffs/release-0.2.0.md", "docs/handoffs/release-0.3.0.md",
+  "docs/handoffs/release-0.2.0.md", "docs/handoffs/release-0.3.0.md",
   "docs/handoffs/csv-last-workspace.md", "docs/handoffs/structured-json-tree-edit.md",
   "docs/handoffs/structured-xml-tree-edit.md", "docs/handoffs/structured-html-tree-edit.md",
   "docs/handoffs/structured-serializers.md",
@@ -374,14 +374,16 @@ await run("SJ-STATIC-01", "Page ids, automation exports, manifest binding, docs 
   for (const n of ["increment 7", "increment 8", "increment 9", "increment 10"]) {
     assert(new RegExp(n, "i").test(readme), `README roadmap lost ${n} wording`);
   }
-  assert(/execution remains planned/i.test(readme), "README planned clause not narrowed to execution");
+  assert(/structured execution is closed as data-only \(not offered\)/i.test(readme), "README does not record closed data-only structured execution");
+  assert(!/execution remains planned/i.test(readme), "README still says execution remains planned");
   assert(!/serializers and execution remain planned/i.test(readme), "README still says serializers are planned");
   assert(/stay private\/unlicensed \(2026-12-17\)/i.test(readme), "README does not record confirmed private/unlicensed posture");
   assert(!/Public distribution and licensing \| Out of scope/i.test(readme), "README still has old public-distribution status");
   const arch = (await read("docs/architecture.md")).toString("utf8");
   assert(arch.includes("structured-json-schema.md#gate-evidence"), "architecture roadmap does not link the JSON Schema gate");
   assert(/increments? 1-11|increment 11/i.test(arch), "architecture roadmap does not record increment 11");
-  assert(/execution remains planned/i.test(arch), "architecture planned clause not narrowed to execution");
+  assert(/structured execution is closed as data-only \(not offered\)/i.test(arch), "architecture does not record closed data-only structured execution");
+  assert(!/execution remains planned/i.test(arch), "architecture still says execution remains planned");
   assert(arch.includes("structured-serializers.md#gate-evidence") && arch.includes("structured-html-tree-edit.md#gate-evidence") &&
     arch.includes("structured-xml-tree-edit.md#gate-evidence") && arch.includes("structured-json-tree-edit.md#gate-evidence"),
     "architecture lost prior tree-edit/serializer gate links");
@@ -406,7 +408,7 @@ await run("SJ-STATIC-01", "Page ids, automation exports, manifest binding, docs 
   assert(git(["rev-parse", "v0.3.0^{commit}"]) === RELEASE_TAG_COMMIT, "v0.3.0 tag no longer peels to its release commit");
   try { execFileSync("git", ["merge-base", "--is-ancestor", "v0.3.0^{commit}", "HEAD"], { cwd: root }); }
   catch { throw Error("v0.3.0 release commit is not an ancestor of HEAD"); }
-  const releaseUnchanged = git(["diff", "--name-only", `${BASE}..HEAD`, "--", "docs/release.md", "docs/handoffs/release-0.2.0.md", "docs/handoffs/release-0.3.0.md", "launcher", "scripts/package-mg3.mjs", "contracts"]).split(/\r?\n/).filter(Boolean);
+  const releaseUnchanged = git(["diff", "--name-only", `${BASE}..HEAD`, "--", "docs/handoffs/release-0.2.0.md", "docs/handoffs/release-0.3.0.md", "launcher", "scripts/package-mg3.mjs", "contracts"]).split(/\r?\n/).filter(Boolean);
   assert(releaseUnchanged.length === 0, `frozen release/launcher/contracts changed: ${JSON.stringify(releaseUnchanged)}`);
   return { requiredIds: required.length, manifestBound: true, adapterSha256: manifest.adapterSha256,
     sourceBytes: sourceBytes.length, derivedBytes: derivedBytes.length, releaseVersion: RELEASE_VERSION, releaseTagAncestor: true };

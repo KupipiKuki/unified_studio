@@ -41,7 +41,7 @@ await mkdir(out, { recursive: true });
 const sha = b => createHash("sha256").update(b).digest("hex");
 const git = (args, cwd = root) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 const BATTERY = "scripts/check-mg7-remediation.mjs";
-const VERSION = "0.3.0";
+const VERSION = "0.4.0";
 const ACCEPTED_MG4 = "b256d75ecf2001a9c51ce68ead5063b6d4847c34";
 const ACCEPTED_MG5 = "09253aa41a66c1ba8016c57f9ecc5ee407e3ab97";
 const ACCEPTED_MG6 = "c3e1ff583acfd6b2d9c1209bd32c2694d92dcd60";

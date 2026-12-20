@@ -1,18 +1,22 @@
-# Unified Studio release record - 0.3.0
+# Unified Studio release record - 0.4.0
 
-This is the release record for Unified Studio `0.3.0` (2026-12-17), superseding the
-MG7 0.1.0 and 0.2.0 release records while retaining their evidence. It records the
-documented, verifiable, upgradeable, and reversible private setup at version `0.3.0`
-with the post-0.2.0 product gates accepted: CSV Studio (US-006) increments 4-5
-(transfers, opt-in last-workspace reopening, and closing CSV execution as data-only)
-and Structured Studio (US-007) increments 6-10 (transfers, JSON/XML/HTML tree edits,
-and canonical serializers/pretty-printers). Binding handoffs: [MG7](handoffs/mg7.md),
+This is the release record for Unified Studio `0.4.0` (2026-12-19), superseding the
+MG7 0.1.0, 0.2.0, and 0.3.0 release records while retaining their evidence. It records
+the documented, verifiable, upgradeable, and reversible private setup at version `0.4.0`
+with the post-0.3.0 product gates accepted: Structured Studio (US-007) increments 11-12
+(JSON Schema validation inspection and XML Schema / XSD validation inspection) and CSV
+Studio (US-006) increment 6 (Frictionless Table Schema validation inspection), together
+with the recorded backlog decisions: Structured Studio execution closed as data-only
+(not offered), format conversion deferred, HTML and broader schema safety kept
+fail-closed, runtime size limits documented separately, the private/unlicensed posture
+retained, and peer-owned items recorded. Binding handoffs: [MG7](handoffs/mg7.md),
 [post-MG7 remediation](handoffs/post-mg7-remediation.md),
-[0.2.0 release gate](handoffs/release-0.2.0.md), and the
-[0.3.0 release gate](handoffs/release-0.3.0.md).
+[0.2.0 release gate](handoffs/release-0.2.0.md),
+[0.3.0 release gate](handoffs/release-0.3.0.md), and the
+[0.4.0 release gate](handoffs/release-0.4.0.md).
 
-**Version:** `0.3.0` (recorded in [VERSION](../VERSION), carried into every package's
-`release-manifest.json` and the package README banner, and tagged `v0.3.0` on the
+**Version:** `0.4.0` (recorded in [VERSION](../VERSION), carried into every package's
+`release-manifest.json` and the package README banner, and tagged `v0.4.0` on the
 verified release candidate).
 
 ## Release form
@@ -82,7 +86,7 @@ node scripts/package-mg3.mjs C:\new\output\directory
 
 The build copies the allowlisted suite runtime files, writes the package README banner,
 and generates `release-manifest.json` (see [Release manifest](#release-manifest-fields)
-below). For 0.3.0 the package contains 30 allowlisted runtime files (launcher/shell,
+below). For 0.4.0 the package contains 30 allowlisted runtime files (launcher/shell,
 contracts, the three pinned-peer adapter triples, seven CSV Studio assets, and six
 Structured Studio assets), the generated `README.md`, and `release-manifest.json` -
 32 package entries in total (31 hashed files plus the manifest). Two builds from the same revision produce byte-identical manifests and file
@@ -148,8 +152,8 @@ The three standalone pages and the workbench frames they provide are **not unifo
 | Notepad workbench **editor** | **Not ready**: CodeMirror and fonts are loaded from CDNs, so the editor does not initialize with the network blocked. |
 | Notebook workbench **editor** | **Not ready**: CodeMirror, fonts, and the app's other CDN assets do not load. |
 | Notebook execution | Requires the pinned Pyodide CDN; fails honestly offline. |
-| CSV workbench in the launcher | Suite-owned assets served locally; inspection, filtering, calculations, charts, raw export, Save/Save As/New, transfers, and opt-in last-workspace pointer operations make no network requests (accepted battery static and browser checks). Not part of the 2026-12-13 fresh-profile peer measurement. |
-| Structured workbench in the launcher | Suite-owned assets served locally; inspection, source editing, Save/Save As/New, transfers, JSON/XML/HTML tree edits, canonical serializers/pretty-printers, and inert HTML make no network requests (accepted battery static and browser checks). Not part of the 2026-12-13 fresh-profile peer measurement. |
+| CSV workbench in the launcher | Suite-owned assets served locally; inspection, filtering, sorting, calculations, charts, raw export, Save/Save As/New, transfers, opt-in last-workspace pointer operations, and the read-only local Frictionless Table Schema validation inspection make no network requests (accepted battery static and browser checks). Not part of the 2026-12-13 fresh-profile peer measurement. |
+| Structured workbench in the launcher | Suite-owned assets served locally; inspection, source editing, Save/Save As/New, transfers, JSON/XML/HTML tree edits, canonical serializers/pretty-printers, inert HTML, and the read-only local JSON Schema and XML Schema (XSD) validation inspections make no network requests (accepted battery static and browser checks). Not part of the 2026-12-13 fresh-profile peer measurement. |
 
 The suite does not bundle those CDN assets. A network-restricted deployment should be
 treated as an unsupported mode for the Notepad, Markdown, and Notebook editors until a
@@ -158,23 +162,29 @@ preview, highlighting, fonts, and initial content. This replaces the earlier bla
 statement that the standalone pages work offline. The two suite-owned workbenches make no
 external requests and their assets are served locally; they were not part of that
 fresh-profile peer measurement and no fresh-profile offline matrix claim is made for them
-beyond the accepted battery checks.
+beyond the accepted battery checks. The 0.4.0 local validation inspections are read-only
+and local-only, so they preserve this distinction between local pin serving, editor
+readiness, and Notebook execution.
 
 ## Upgrade and rollback
 
-The rehearsal command exercises exactly this sequence outside the checkout:
+The 0.4.0 rehearsal command exercises the immediate upgrade and rollback sequence
+outside the checkout:
 
 ```powershell
-node scripts/release-rehearse.mjs --peer-root C:\Git [--out C:\new\evidence-directory]
+node scripts/release-rehearse-0.4.0.mjs --peer-root C:\Git --out C:\new\evidence-directory [--expect-head <sha>]
 ```
 
-It builds the current package and the previous-baseline package (the accepted MG4
-revision `b256d75ecf2001a9c51ce68ead5063b6d4847c34`, exported read-only with
-`git archive`), installs the current package, rolls back to the baseline, and upgrades
-back to current against one workspace fixture, asserting that workspace bytes, journal
-files, and the three served pin hashes are unchanged at every step. It records the
-baseline honestly: its `POST /api/v1/transfer` is 404 and it advertises no execution
-origin.
+It builds the current 0.4.0 package and the immediate previous-baseline package at
+annotated tag `v0.3.0` (commit `e08c0b6cf6929b1c487d99c62031c1114f216af5`, cloned
+read-only into the external evidence directory), installs the current package, rolls
+back to the `v0.3.0` baseline, and upgrades back to current against one workspace
+fixture, asserting that workspace bytes, journal files, and the three served pin hashes
+are unchanged at every step. It records the baseline honestly: `v0.3.0` supports
+transfers and the execution host but predates the 0.4.0 validation panels (no
+`csv-validate`, `st-validate`, or `st-validate-xsd` controls). The historical
+MG4-baseline rehearsal remains available as `scripts/release-rehearse.mjs` for the prior
+release records.
 
 Manual procedure (the release route this rehearsal proves):
 
@@ -185,11 +195,11 @@ Manual procedure (the release route this rehearsal proves):
    by install, upgrade, or rollback; a `pending` journal record reconciles deterministically
    at startup, and replaying a committed `transferId` returns the stored receipt without
    writing.
-2. **Rollback (suite-level).** Stop the launcher. Start the **previous package directory**
-   the same way. Workspace documents survive; standalone pages and adapter behavior are
-   byte-identical at the same pins. Rolling back past MG5 means the transfer route and
-   the journal's suite-side handling disappear (records stay on disk inert); the
-   documented upgrade path restores them.
+2. **Rollback (suite-level).** Stop the launcher. Start the **previous `v0.3.0` package
+   directory** the same way. Workspace documents, journal records, and standalone pages
+   survive; `v0.3.0` reads and writes the same workspace contract and serves the same
+   pinned peer pages at the same pins, but it lacks the 0.4.0 validation panels. The
+   documented upgrade path restores those panels without migrating workspace data.
 3. **Rollback (standalone, the permanent escape hatch).** Stop the launcher and open the
    unchanged pinned standalone page from its own checkout, exactly as before the suite
    existed (for example `git -C C:\Git\notepad_studio cat-file blob
@@ -210,12 +220,18 @@ Manual procedure (the release route this rehearsal proves):
 
 ## Limitations
 
-- No installer, no auto-update, no telemetry, and no public distribution channel. Setup
-  is documented manual steps against a peer root the user provides.
+- **Distribution posture:** stay private/unlicensed (2026-12-17); no public distribution
+  or license grant. No installer, no auto-update, no telemetry, and no public
+  distribution channel. Setup is documented manual steps against a peer root the user
+  provides. The suite is a **private, unlicensed project** (`"private": true`); GPLv3
+  peer repositories and CDN assets (including Pyodide) are never bundled or distributed.
 - Verified platform scope: Windows (this environment) and WSL2 per the gate evidence
   rows; other platforms are untested.
 - Execution requires the pinned CDN at run time; offline execution fails honestly, and
   the Notepad and Notebook editors are not offline-ready (see the measured table above).
+  Offline editor assets/execution and the Pyodide WASM heap cap (measured only where the
+  browser exposes it, never capped) remain out of scope/undelivered under the private
+  setup.
 - **Filesystem:** create-only saves install the target with a hard link, so the workspace
   filesystem must permit hard links (and the launcher refuses linked or multiply-linked
   targets). A filesystem or sandbox that returns `EPERM` for `link(2)` cannot complete a
@@ -230,51 +246,72 @@ Manual procedure (the release route this rehearsal proves):
   backups.
 - **Execution boundary:** isolation is a browser origin plus a terminated Web Worker, not
   an OS sandbox; the Pyodide heap is measured where the platform exposes it, not capped.
-- Workspace writes are capped (32 MiB files, 2 MiB JSON requests); the service trusts the
-  local filesystem namespace and is not a hostile-filesystem or same-user TOCTOU barrier
-  (see the [MG3 handoff](handoffs/mg3.md)). Keep ordinary backups for valuable data.
+- **Runtime size limits (separate):** workspace files are capped at 32 MiB per file;
+  JSON API request bodies are capped at 2 MiB including request framing and encoded
+  document text, so the effective saved document payload can be smaller than 2 MiB.
+  Changing either limit requires a contract revision; the service trusts the local
+  filesystem namespace and is not a hostile-filesystem or same-user TOCTOU barrier (see
+  the [MG3 handoff](handoffs/mg3.md)). Keep ordinary backups for valuable data.
+- **Format conversion and batch transform:** deferred; JSON/XML/HTML serializers remain
+  same-format canonical normalization (not cross-format conversion). The Batch Transform
+  research candidate remains a proposal until a recurring multi-file use case exists.
+- **HTML and broader schema safety:** the delivered validation subsets are read-only
+  local JSON Schema (JSON), XML Schema / XSD (XML), and Frictionless Table Schema (CSV)
+  inspections; validation never modifies, dirties, saves, or sends the document or
+  schema, and unsupported schema features fail closed with explicit errors. HTML stays
+  inert and is never rendered or executed; HTML rendering/preview/execution, HTML,
+  RelaxNG, and XSD 1.1 schema validation, remote schema resolution/import/fetch, DTD
+  entity expansion, and per-workbench streaming size caps remain out of scope. The XSD
+  validator rejects schema DTD declarations; the document inspector preserves supported
+  `DOCTYPE` text as inert source; remote schema resolution and entity expansion are
+  unsupported.
+- **Peer-owned backlog:** XS-01, XS-02, and XS-03 remain open and peer-owned; `.ipynb`
+  save-back is out of scope (documents use the `.nb` envelope). The suite does not
+  modify peer repositories or resolve peer defects.
 - **CSV Studio (US-006):** raw-text inspection, filtering, stable sorting, exact-decimal
   summaries, calculated columns, bar/line charts, explicit raw export, shared
   open/save/save-as persistence, transfers as a source and target, opt-in last-workspace
-  reopening, and the closed data-only execution decision (CSV execution is not offered;
-  Notebook remains the only execution host) are delivered. A remembered workspace
-  pointer lives outside the workspace and grants no authority without
-  `--reopen-last-workspace`.
+  reopening, the closed data-only execution decision (CSV execution is not offered;
+  Notebook remains the only execution host), and the read-only local Frictionless Table
+  Schema validation inspection are delivered. A remembered workspace pointer lives
+  outside the workspace and grants no authority without `--reopen-last-workspace`.
 - **Structured Studio (US-007):** read-only JSON/XML/inert HTML inspection, launcher
   integration, source-text editing/persistence (Open/Save/Save As/New with exact UTF-8
   source bytes, original BOM presence, and CRLF/LF line endings), transfers as a source
-  and target, JSON/XML/HTML source-splice tree edits, and explicit canonical
-  JSON/XML/HTML serializers/pretty-printers (output adopted as a dirty unsaved source
-  edit; canonical normalization, not a lossless round-trip) are delivered; HTML remains
-  inert and is never rendered or executed. Format conversion, schema validation, DTD or
-  entity expansion, structured execution, HTML rendering/preview, and per-workbench
-  streaming size caps remain out of scope. Known low edge notes: applying an edit that
-  inserts a literal U+FEFF at the start of an already-BOM'd document can serialize both
-  BOM byte sequences; a failed adapter `new` leaves the prior path/create-only state so
-  a later Save fails closed on conflict.
+  and target, JSON/XML/HTML source-splice tree edits, explicit canonical JSON/XML/HTML
+  serializers/pretty-printers (output adopted as a dirty unsaved source edit; canonical
+  normalization, not a lossless round-trip), and local JSON Schema and XML Schema (XSD)
+  validation inspections are delivered. Structured execution is closed as data-only
+  (not offered); Notebook Studio remains the only execution host. HTML remains inert
+  and is never rendered or executed. Known low edge notes: applying an edit that inserts
+  a literal U+FEFF at the start of an already-BOM'd document can serialize both BOM byte
+  sequences; a failed adapter `new` leaves the prior path/create-only state so a later
+  Save fails closed on conflict.
 
-## Delivered workbenches (0.3.0)
+## Delivered workbenches (0.4.0)
 
-CSV Studio (US-006) and Structured Studio (US-007) are **delivered** in 0.3.0 as
+CSV Studio (US-006) and Structured Studio (US-007) are **delivered** in 0.4.0 as
 suite-owned workbenches integrated into the launcher, with their standalone pages as the
 rollback paths.
 
-- **CSV Studio (US-006):** increments 1-5 accepted 2026-12-13, 2026-12-14, and
-  2026-12-16: standalone raw-text inspection, filtering, stable sorting, exact-decimal
+- **CSV Studio (US-006):** increments 1-6 accepted 2026-12-13, 2026-12-14, 2026-12-16,
+  and 2026-12-19: standalone raw-text inspection, filtering, stable sorting, exact-decimal
   summaries, calculated columns, bar/line charts, and explicit all/visible raw export
   ([increment 1](handoffs/csv-data-foundation.md#gate-evidence),
   [increment 2](handoffs/csv-calculations-charts.md#gate-evidence),
   [increment 3](handoffs/csv-launcher-integration.md#gate-evidence)); launcher-integrated
   with shared open/save/save-as persistence and create-only New; CSV transfers as a
   source and target through the durable MG5 Transfer pane
-  ([increment 4](handoffs/csv-transfers.md#gate-evidence)); and the closed data-only CSV
-  execution decision (CSV execution is not offered; Notebook remains the only execution
-  host) plus opt-in last-workspace reopening through a user-scoped pointer
-  ([increment 5](handoffs/csv-last-workspace.md#gate-evidence)).
-- **Structured Studio (US-007):** increments 1-10 accepted 2026-12-14, 2026-12-15,
-  2026-12-16, and 2026-12-17: read-only JSON, XML, and inert HTML inspection sharing the
-  tree, verbatim source, typed inspector, and filterable variables views
-  ([increment 1](handoffs/structured-json-inspection.md#gate-evidence),
+  ([increment 4](handoffs/csv-transfers.md#gate-evidence)); opt-in last-workspace
+  reopening through a user-scoped pointer with explicit flags
+  ([increment 5](handoffs/csv-last-workspace.md#gate-evidence)); and the read-only local
+  Frictionless Table Schema validation inspection
+  ([increment 6](handoffs/csv-schema-validation.md#gate-evidence)). CSV execution is
+  closed as data-only (not offered); Notebook Studio remains the only execution host.
+- **Structured Studio (US-007):** increments 1-12 accepted 2026-12-14, 2026-12-15,
+  2026-12-16, 2026-12-17, 2026-12-18, and 2026-12-19: read-only JSON, XML, and inert HTML
+  inspection sharing the tree, verbatim source, typed inspector, and filterable variables
+  views ([increment 1](handoffs/structured-json-inspection.md#gate-evidence),
   [increment 2](handoffs/structured-xml-inspection.md#gate-evidence),
   [increment 3](handoffs/structured-html-inspection.md#gate-evidence)), launcher
   integration ([increment 4](handoffs/structured-launcher-integration.md#gate-evidence)),
@@ -286,12 +323,17 @@ rollback paths.
   editing through lossless source splices
   ([increment 8](handoffs/structured-xml-tree-edit.md#gate-evidence)), HTML-only tree
   editing through inert lossless source splices
-  ([increment 9](handoffs/structured-html-tree-edit.md#gate-evidence)), and explicit
+  ([increment 9](handoffs/structured-html-tree-edit.md#gate-evidence)), explicit
   canonical serializers and pretty-printers for JSON, XML, and HTML (canonical
   normalization, not a lossless round-trip; dirty unsaved source output)
-  ([increment 10](handoffs/structured-serializers.md#gate-evidence)). Structured
-  execution remains planned; HTML is never rendered or executed and no HTML rendering or
-  preview is offered.
+  ([increment 10](handoffs/structured-serializers.md#gate-evidence)), the read-only local
+  JSON Schema validation inspection
+  ([increment 11](handoffs/structured-json-schema.md#gate-evidence)), and the read-only
+  local XML Schema (XSD) validation inspection
+  ([increment 12](handoffs/structured-xml-schema.md#gate-evidence)). Structured execution
+  is closed as data-only (not offered); Notebook Studio remains the only execution host.
+  HTML is never rendered or executed and no HTML rendering or preview is offered; format
+  conversion remains deferred.
 
 ## Verification hosts and where reports live
 
@@ -319,7 +361,7 @@ Windows and WSL2 are the supported verification hosts, with Chromium and Firefox
 | Field | Content |
 | --- | --- |
 | `kind`, `schemaVersion` | `unified-studio-release-manifest`, `1` |
-| `version` | The checkout's `VERSION` (`0.3.0` for this release) |
+| `version` | The checkout's `VERSION` (`0.4.0` for this release) |
 | `node` | Node version used at build time |
 | `suite.revision`, `suite.tree` | The suite checkout's `git rev-parse HEAD` / `HEAD^{tree}` |
 | `inputsVerifiedAgainst` | The build checkout's `git rev-parse HEAD`; records that every allowlisted input was compared byte-for-byte against that same commit before packaging |
@@ -330,6 +372,17 @@ Determinism: two builds from the same revision produce identical manifest bytes 
 identical file hashes.
 
 ## Verification history
+
+0.4.0 release gate (2026-12-19): [docs/handoffs/release-0.4.0.md](handoffs/release-0.4.0.md#gate-evidence)
+records VERSION `0.4.0`, the annotated `v0.4.0` tag on the exact reviewed release
+candidate after separate pre-tag verification, two deterministic package builds with the
+0.4.0 release manifest bound to the suite revision and tree, the immediate `v0.3.0`
+upgrade and rollback rehearsal, the delivered post-0.3.0 validation increments
+(Structured increments 11-12 and CSV increment 6), the validator regressions with
+Chromium and Firefox on Windows and WSL2, and the recorded backlog decisions (closed
+data-only Structured execution, deferred format conversion, fail-closed HTML/schema
+safety, separate runtime size limits, private/unlicensed posture, and peer-owned
+items).
 
 0.3.0 release gate (2026-12-17): [docs/handoffs/release-0.3.0.md](handoffs/release-0.3.0.md#gate-evidence)
 records VERSION `0.3.0`, the annotated `v0.3.0` tag on the verified candidate, two

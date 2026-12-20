@@ -9,9 +9,11 @@
 | US-003 | [MG5](../docs/handoffs/mg5.md) | Durable journal, receipt after write, retry and replay without duplicate insertion, conflict handling |
 | US-004 | [Cross-Studio](../docs/handoffs/cross-studio.md) | Exact source, expected receiver language, and file round-trip |
 | US-005 | [AG0](../docs/handoffs/ag0.md) | Inert opening, explicit execution and trust-boundary design |
-| US-006 | [Workbench](../docs/handoffs/workbenches.md) | Delimited-file fixtures, view controls, formulas, charts and export |
-| US-007 | [Workbench](../docs/handoffs/workbenches.md) | Parsed paths, source ranges, value inspection and malformed files |
+| US-006 | [Workbench](../docs/handoffs/workbenches.md) | Delimited-file fixtures, view controls, formulas, charts, explicit export, and local Frictionless Table Schema validation |
+| US-007 | [Workbench](../docs/handoffs/workbenches.md) | Parsed paths, source ranges, value inspection, malformed files, inert HTML, and local JSON/XML Schema validation |
 | US-008 | [Cross-Studio](../docs/handoffs/cross-studio.md) | Windows/Linux and Chromium/Firefox evidence tied to exact revisions |
+
+Active release wording: Structured Studio execution is closed as data-only (not offered), matching CSV Studio; Notebook remains the only execution host under US-005. Local JSON Schema, XML Schema (XSD), and Frictionless Table Schema validation inspection are delivered read-only capabilities; HTML stays inert and is never rendered or executed, and remote schema resolution/entity expansion remain unsupported.
 
 Use `node scripts/check-foundation.mjs` to check requirement trace coverage and relative links. Use a SysML v2 parser or modeler for syntax and semantic validation. Record the validator and version in the phase evidence. The trace lists verification intent until QA records actual results.
 
