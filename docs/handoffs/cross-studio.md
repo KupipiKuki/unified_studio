@@ -6,11 +6,15 @@
 
 ## Baseline
 
-| Application | Git revision exercised or used to identify the app | App blob |
+| Application | Source (read from `main`) | App blob |
 | --- | --- | --- |
-| [Notebook Studio](https://github.com/KupipiKuki/notebook_studio/tree/c5b76606cab0744fb2116a77a10fe8ae6b855b45) | `wp/phase1` · `c5b76606cab0744fb2116a77a10fe8ae6b855b45` | `84342be6cd84f3ad312ac747aeb2d1c70e76a33c` |
-| [Notepad Studio](https://github.com/KupipiKuki/notepad_studio/tree/f9e0dedc13b3902e617e8df8307acccbfcc91a49) | `wp/phase2` · `f9e0dedc13b3902e617e8df8307acccbfcc91a49` | `3d4bda0f04634bf5feffa1876316a9f0e1084018` |
-| [Markdown Studio](https://github.com/KupipiKuki/markdown_studio/tree/cc35dcf872af4d696f65c2b342e33a9cd6dedd4f) | `main` · `cc35dcf872af4d696f65c2b342e33a9cd6dedd4f` | `567402aac4d087dd1695309fd2a561c8d033de9d` |
+| [Notebook Studio](https://github.com/KupipiKuki/notebook_studio) | `main` · recorded `1f953d97ea95acddf591c429e0c62de65b2258e6` | `84342be6cd84f3ad312ac747aeb2d1c70e76a33c` |
+| [Notepad Studio](https://github.com/KupipiKuki/notepad_studio) | `main` · recorded `615d618fcd58be415828d25ec2d50aa05492c1a1` | `3d4bda0f04634bf5feffa1876316a9f0e1084018` |
+| [Markdown Studio](https://github.com/KupipiKuki/markdown_studio) | `main` · recorded `cc35dcf872af4d696f65c2b342e33a9cd6dedd4f` | `567402aac4d087dd1695309fd2a561c8d033de9d` |
+
+Each app file is read from its repository's `main` branch (`origin/main`); no branch or
+commit checkout is required. The recorded commit is the provenance anchor used by
+`scripts/verify-pins.mjs`. Blobs were unchanged by the 2026-12-24 re-pin.
 
 The prior Notebook review reran 26 targeted rollback and Studio Bus tests and 90 stability checks. Its live peer probes used Chromium on Windows and same-origin loopback HTTP. The final Notebook G6 report covers that project's remediation scope. [Notebook cross-Studio protocol](https://github.com/KupipiKuki/notebook_studio/blob/c5b76606cab0744fb2116a77a10fe8ae6b855b45/docs/remediation/Notebook_Studio_Phase4_Cross_Studio_Protocol.md)
 

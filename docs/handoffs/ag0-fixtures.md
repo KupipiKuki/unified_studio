@@ -6,24 +6,23 @@
 **Inputs** · [AG0 handoff](ag0.md), [Cross-Studio handoff](cross-studio.md), [architecture](../architecture.md), [SysML verification trace](../../model/README.md).
 **Rollback** · Remove the suite's fixture procedure and its link. Generated fixture directories can be discarded after use.
 
-## 1. Pinned baseline (read-only)
+## 1. Peer apps (read-only, from `main`)
 
-Peers are used exactly as pinned in [cross-studio.md](cross-studio.md) §Baseline. Verify before every run; never modify a peer tree. Extraction, if a temp copy is needed, goes through Node `execFileSync('git', ['cat-file','blob', <id>])` capturing a Buffer — never a shell redirect.
+Peers are read from each repository's `main` branch as recorded in [cross-studio.md](cross-studio.md) §Baseline. Never modify a peer tree. Extraction goes through Node `execFileSync('git', ['show', 'origin/main:<file>'])` capturing a Buffer — never a shell redirect.
 
-| App | Local path (read-only) | Branch · commit | App blob (git) |
+| App | Local path (read-only) | Recorded commit (on `main`) | App blob (git) |
 | --- | --- | --- | --- |
-| Notebook Studio | `C:\Git\notebook_studio` | `wp/phase1` · `c5b76606cab0744fb2116a77a10fe8ae6b855b45` | `84342be6cd84f3ad312ac747aeb2d1c70e76a33c` |
-| Notepad Studio | `C:\Git\notepad_studio` | `wp/phase2` · `f9e0dedc13b3902e617e8df8307acccbfcc91a49` | `3d4bda0f04634bf5feffa1876316a9f0e1084018` |
-| Markdown Studio | `C:\Git\markdown_studio` | `main` · `cc35dcf872af4d696f65c2b342e33a9cd6dedd4f` | `567402aac4d087dd1695309fd2a561c8d033de9d` |
+| Notebook Studio | `C:\Git\notebook_studio` | `1f953d97ea95acddf591c429e0c62de65b2258e6` | `84342be6cd84f3ad312ac747aeb2d1c70e76a33c` |
+| Notepad Studio | `C:\Git\notepad_studio` | `615d618fcd58be415828d25ec2d50aa05492c1a1` | `3d4bda0f04634bf5feffa1876316a9f0e1084018` |
+| Markdown Studio | `C:\Git\markdown_studio` | `cc35dcf872af4d696f65c2b342e33a9cd6dedd4f` | `567402aac4d087dd1695309fd2a561c8d033de9d` |
 
-For each peer, verify that the checkout is clean and that both the commit and the path's blob match the pin. For example:
+Verify the app file on `main` before a run; no branch or commit checkout is required:
 
 ```text
-git -C C:\Git\notebook_studio status --short
-git -C C:\Git\notebook_studio rev-parse HEAD HEAD:scripts/notebook-studio.html
+git -C C:\Git\notebook_studio show origin/main:scripts/notebook-studio.html | git hash-object --stdin
 ```
 
-Serve the pinned blob's exact bytes even when a checkout or archive normalizes line endings. Verify an extracted copy with `git hash-object --no-filters <file>` (must equal the blob ID) and record the SHA-256 and byte count of the bytes served.
+Serve the file's exact bytes even when a checkout or archive normalizes line endings. Verify an extracted copy with `git hash-object --no-filters <file>` (must equal the blob ID) and record the SHA-256 and byte count of the bytes served.
 
 ## 2. Environment record (template — fill at run time)
 

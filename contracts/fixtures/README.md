@@ -32,14 +32,15 @@ attribute each rejection.
 
 ## Pinned sources (read-only references)
 
-App pins are unchanged from [cross-studio.md §Baseline](../../docs/handoffs/cross-studio.md)
-and were re-verified on 2026-12-06 (clean trees; `HEAD` and app-blob identities match):
+App files are read from each repository's `main` branch, matching
+[cross-studio.md §Baseline](../../docs/handoffs/cross-studio.md), and were re-pinned to
+main on 2026-12-24 (app blobs unchanged from the 2026-12-06 verification):
 
-| App | Branch · commit | App blob |
+| App | Recorded commit (on `main`) | App blob |
 | --- | --- | --- |
-| notebook | `wp/phase1` · `c5b76606cab0744fb2116a77a10fe8ae6b855b45` | `84342be6cd84f3ad312ac747aeb2d1c70e76a33c` |
-| notepad | `wp/phase2` · `f9e0dedc13b3902e617e8df8307acccbfcc91a49` | `3d4bda0f04634bf5feffa1876316a9f0e1084018` |
-| markdown | `main` · `cc35dcf872af4d696f65c2b342e33a9cd6dedd4f` | `567402aac4d087dd1695309fd2a561c8d033de9d` |
+| notebook | `1f953d97ea95acddf591c429e0c62de65b2258e6` | `84342be6cd84f3ad312ac747aeb2d1c70e76a33c` |
+| notepad | `615d618fcd58be415828d25ec2d50aa05492c1a1` | `3d4bda0f04634bf5feffa1876316a9f0e1084018` |
+| markdown | `cc35dcf872af4d696f65c2b342e33a9cd6dedd4f` | `567402aac4d087dd1695309fd2a561c8d033de9d` |
 
 Legacy capability statements below cite the pinned
 [Phase 4 cross-studio protocol](https://github.com/KupipiKuki/notebook_studio/blob/c5b76606cab0744fb2116a77a10fe8ae6b855b45/docs/remediation/Notebook_Studio_Phase4_Cross_Studio_Protocol.md)

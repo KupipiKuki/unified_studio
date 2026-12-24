@@ -1,14 +1,17 @@
 #!/usr/bin/env node
 // MG7 pin verification (US-002, US-008). Standalone, read-only pre-launch check:
 // `node scripts/verify-pins.mjs --peer-root <absolute-dir>` reads the three
-// adapters/<app>/workbench-derivation.json manifests and verifies, for each
-// peer, that HEAD equals sourceCommits.launcherPin and that
-// `git show <launcherPin>:<sourceFile>` reproduces the recorded sourceBlob
-// (git blob OID), sourceBytes (raw blob length), and sourceSha256 when the
-// manifest records one. Prints one JSON line per peer and a final summary
-// line; exits 0 only when all three peers match, non-zero otherwise with the
-// exact expected/observed mismatch recorded per field. Requires no workspace,
-// starts no listener, and writes nothing.
+// adapters/<app>/workbench-derivation.json manifests and, for each peer, reads
+// the app file from the repository's `main` branch (`origin/main`, falling back
+// to `main`) and verifies that `git show <mainRef>:<sourceFile>` reproduces the
+// recorded sourceBlob (git blob OID), sourceBytes (raw blob length), and
+// sourceSha256 when the manifest records one. It also proves provenance: the
+// recorded sourceCommits.launcherPin must be reachable from that main ref. No
+// exact branch or commit checkout is required; a plain clone of main is enough.
+// Prints one JSON line per peer and a final summary line; exits 0 only when all
+// three peers match, non-zero otherwise with the exact expected/observed
+// mismatch recorded per field. Requires no workspace, starts no listener, and
+// writes nothing.
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
@@ -77,16 +80,34 @@ for (const app of APPS) {
     if (!repoOk) {
       add("repo", `existing git repository at ${repoDir}`, "missing or not a directory");
     } else {
+      let mainRef = null;
+      for (const candidate of ["origin/main", "main"]) {
+        try { git(["-C", repoDir, "rev-parse", "--verify", candidate], "utf8"); mainRef = candidate; break; }
+        catch { /* try the next main ref */ }
+      }
+      record.mainRef = mainRef;
+      if (!mainRef) add("main", "a resolvable origin/main or main ref", "missing");
       let head = null;
-      try { head = git(["-C", repoDir, "rev-parse", "HEAD"], "utf8").trim(); }
-      catch (error) { head = `error: ${String(error.message).trim().slice(0, 160)}`; }
+      if (mainRef) {
+        try { head = git(["-C", repoDir, "rev-parse", mainRef], "utf8").trim(); }
+        catch (error) { head = `error: ${String(error.message).trim().slice(0, 160)}`; }
+      }
       record.observedHead = head;
-      if (head !== record.expectedCommit) add("head", record.expectedCommit, head);
+      let reachable = false;
+      if (mainRef) {
+        try { git(["-C", repoDir, "merge-base", "--is-ancestor", record.expectedCommit, mainRef], "utf8"); reachable = true; }
+        catch { reachable = false; }
+      }
+      if (mainRef && !reachable) {
+        add("launcherPin", `${record.expectedCommit} reachable from ${mainRef}`, "not reachable from main history");
+      }
       let bytes = null;
-      try { bytes = git(["-C", repoDir, "show", `${record.expectedCommit}:${record.sourceFile}`]); }
-      catch (error) {
-        const message = String(error.message).trim().split("\n").slice(0, 2).join(" ").slice(0, 200);
-        add("blob", `${record.expectedBlob} at ${record.expectedCommit}:${record.sourceFile}`, `git show failed: ${message}`);
+      if (mainRef) {
+        try { bytes = git(["-C", repoDir, "show", `${mainRef}:${record.sourceFile}`]); }
+        catch (error) {
+          const message = String(error.message).trim().split("\n").slice(0, 2).join(" ").slice(0, 200);
+          add("blob", `${record.expectedBlob} at ${mainRef}:${record.sourceFile}`, `git show failed: ${message}`);
+        }
       }
       if (bytes) {
         record.observedBlob = gitBlobOid(bytes);

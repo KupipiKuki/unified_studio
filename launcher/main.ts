@@ -18,8 +18,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MAX_REQUEST = 2 * 1024 * 1024;
 const MAX_FILE = 32 * 1024 * 1024;
 const PINS = [
-  { id: "notebook", repo: "notebook_studio", commit: "c5b76606cab0744fb2116a77a10fe8ae6b855b45", blob: "84342be6cd84f3ad312ac747aeb2d1c70e76a33c", source: "scripts/notebook-studio.html" },
-  { id: "notepad", repo: "notepad_studio", commit: "f9e0dedc13b3902e617e8df8307acccbfcc91a49", blob: "3d4bda0f04634bf5feffa1876316a9f0e1084018", source: "scripts/notepad-studio.html" },
+  { id: "notebook", repo: "notebook_studio", commit: "1f953d97ea95acddf591c429e0c62de65b2258e6", blob: "84342be6cd84f3ad312ac747aeb2d1c70e76a33c", source: "scripts/notebook-studio.html" },
+  { id: "notepad", repo: "notepad_studio", commit: "615d618fcd58be415828d25ec2d50aa05492c1a1", blob: "3d4bda0f04634bf5feffa1876316a9f0e1084018", source: "scripts/notepad-studio.html" },
   { id: "markdown", repo: "markdown_studio", commit: "cc35dcf872af4d696f65c2b342e33a9cd6dedd4f", blob: "567402aac4d087dd1695309fd2a561c8d033de9d", source: "scripts/markdown-studio.html" },
 ];
 const USAGE = "Usage: node launcher/main.ts --peer-root <absolute-directory> [--workspace <absolute-existing-directory> [--remember-workspace] | --reopen-last-workspace] [--close-on-stdin-end]\n       node launcher/main.ts --help";

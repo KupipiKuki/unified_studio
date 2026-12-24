@@ -32,7 +32,7 @@ const peerRoot = path.resolve(opt["peer-root"]);
 const sha = b => createHash("sha256").update(b).digest("hex");
 const gitBlob = b => createHash("sha1").update(`blob ${b.length}\0`).update(b).digest("hex");
 const git = (args, cwd=root) => execFileSync("git", args, { cwd, encoding:"utf8" }).trim();
-const NB_PIN_COMMIT = "c5b76606cab0744fb2116a77a10fe8ae6b855b45";
+const NB_PIN_COMMIT = "1f953d97ea95acddf591c429e0c62de65b2258e6";
 const NB_PIN_BLOB = "84342be6cd84f3ad312ac747aeb2d1c70e76a33c";
 const NB_PIN_BYTES = 250240;
 const NB_PIN_SHA256 = "85db8df95468aa246934c894a25e2e8907b7a2cd7b22dbf79d8db276730e1440";

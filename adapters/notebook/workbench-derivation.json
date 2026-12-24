@@ -8,7 +8,7 @@
   "sourceSha256": "85db8df95468aa246934c894a25e2e8907b7a2cd7b22dbf79d8db276730e1440",
   "sourceCommits": {
     "mg2Candidate": "4add6d2e9c1ddb07969b2a0b11dfa603aa0f042a",
-    "launcherPin": "c5b76606cab0744fb2116a77a10fe8ae6b855b45"
+    "launcherPin": "1f953d97ea95acddf591c429e0c62de65b2258e6"
   },
   "sourceBytes": 250240,
   "anchor": "<script> (unique bare line; byte 46630, char 46578; preceded by a blank line)",

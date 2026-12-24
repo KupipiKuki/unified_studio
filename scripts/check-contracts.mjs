@@ -19,9 +19,9 @@ if (values.help || !values['peer-root']) {
 }
 
 const pins = {
-  notepad: ['f9e0dedc13b3902e617e8df8307acccbfcc91a49', '3d4bda0f04634bf5feffa1876316a9f0e1084018'],
+  notepad: ['615d618fcd58be415828d25ec2d50aa05492c1a1', '3d4bda0f04634bf5feffa1876316a9f0e1084018'],
   markdown: ['cc35dcf872af4d696f65c2b342e33a9cd6dedd4f', '567402aac4d087dd1695309fd2a561c8d033de9d'],
-  notebook: ['c5b76606cab0744fb2116a77a10fe8ae6b855b45', '84342be6cd84f3ad312ac747aeb2d1c70e76a33c'],
+  notebook: ['1f953d97ea95acddf591c429e0c62de65b2258e6', '84342be6cd84f3ad312ac747aeb2d1c70e76a33c'],
 };
 const types = ['document', 'workspace', 'transfer', 'error', 'capability'];
 const fixturePath = new URL('../contracts/fixtures/manifest.json', import.meta.url);

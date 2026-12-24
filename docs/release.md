@@ -53,30 +53,32 @@ time.
   Playwright from the Notebook peer checkout; that is a development input, never a
   package input).
 
-## Obtaining the three peers at their pins
+## Obtaining the three legacy peers from their main branches
 
-Clone each peer repository to a peer root of your choice (below, `C:\Git`), then check
-out the exact pinned commit. The suite launcher requires each peer's `HEAD` at these
-commits when the release check runs:
+Clone each peer repository to a peer root of your choice (below, `C:\Git`). No branch or
+commit checkout is required: the suite reads each app file from the repository's `main`
+branch (`origin/main`) and verifies it against the recorded blob, raw byte length, and
+SHA-256. A plain `git clone` of `main` is enough, and each peer's `HEAD` may be any commit
+on main:
 
 ```powershell
 git clone https://github.com/KupipiKuki/notepad_studio   C:\Git\notepad_studio
 git clone https://github.com/KupipiKuki/markdown_studio  C:\Git\markdown_studio
 git clone https://github.com/KupipiKuki/notebook_studio  C:\Git\notebook_studio
-git -C C:\Git\notepad_studio   checkout f9e0dedc13b3902e617e8df8307acccbfcc91a49
-git -C C:\Git\markdown_studio  checkout cc35dcf872af4d696f65c2b342e33a9cd6dedd4f
-git -C C:\Git\notebook_studio  checkout c5b76606cab0744fb2116a77a10fe8ae6b855b45
 ```
 
-| Peer | Pinned commit | Pinned blob | Raw bytes | SHA-256 (when recorded) |
+| Peer | App file on `main` | Expected blob | Raw bytes | SHA-256 (when recorded) |
 | --- | --- | --- | --- | --- |
-| notepad_studio | `f9e0dedc13b3902e617e8df8307acccbfcc91a49` | `3d4bda0f04634bf5feffa1876316a9f0e1084018` | 175828 | not recorded |
-| markdown_studio | `cc35dcf872af4d696f65c2b342e33a9cd6dedd4f` | `567402aac4d087dd1695309fd2a561c8d033de9d` | 237594 | not recorded |
-| notebook_studio | `c5b76606cab0744fb2116a77a10fe8ae6b855b45` | `84342be6cd84f3ad312ac747aeb2d1c70e76a33c` | 250240 | `85db8df95468aa246934c894a25e2e8907b7a2cd7b22dbf79d8db276730e1440` |
+| notepad_studio | `scripts/notepad-studio.html` | `3d4bda0f04634bf5feffa1876316a9f0e1084018` | 175828 | not recorded |
+| markdown_studio | `scripts/markdown-studio.html` | `567402aac4d087dd1695309fd2a561c8d033de9d` | 237594 | not recorded |
+| notebook_studio | `scripts/notebook-studio.html` | `84342be6cd84f3ad312ac747aeb2d1c70e76a33c` | 250240 | `85db8df95468aa246934c894a25e2e8907b7a2cd7b22dbf79d8db276730e1440` |
 
-The pins and their verification data come from the three
+The expected values come from the three
 [`workbench-derivation.json`](../adapters/notepad/workbench-derivation.json) manifests in
-[adapters/](../adapters/).
+[adapters/](../adapters/). Each manifest also records `sourceCommits.launcherPin`, a commit
+on that repository's `main`, used as the provenance anchor. If a peer's `main` later
+changes the app file, the verification below fails closed until the manifests are re-pinned
+to the new bytes.
 
 ## Verifying the pins before launch
 
@@ -84,12 +86,15 @@ The pins and their verification data come from the three
 node scripts/verify-pins.mjs --peer-root C:\Git
 ```
 
-The check reads the three manifests, requires each peer's `HEAD` to equal the recorded
-`sourceCommits.launcherPin`, and verifies that `git show <pin>:<file>` reproduces the
-recorded git blob OID, raw byte length, and — where the manifest records one — the
-SHA-256. It prints one JSON line per peer plus a summary line, exits 0 only when all
-three match, and otherwise exits non-zero with the exact `field / expected / observed`
-mismatch for each failure. It needs no workspace, starts nothing, and writes nothing.
+The check reads the three manifests and, for each peer, reads the app file from the
+repository's `main` branch (`origin/main`, falling back to `main`). It verifies that the
+file reproduces the recorded git blob OID, raw byte length, and — where the manifest
+records one — the SHA-256, and that the recorded `sourceCommits.launcherPin` is reachable
+from that main history. No branch or commit checkout is required, and a peer's `HEAD` may
+be any commit on main. It prints one JSON line per peer plus a summary line, exits 0 only
+when all three match, and otherwise exits non-zero with the exact
+`field / expected / observed` mismatch for each failure. It needs no workspace, starts
+nothing, and writes nothing.
 
 ## Building the package
 
